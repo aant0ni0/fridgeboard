@@ -6,7 +6,7 @@ This document records every significant technical decision made for Fridgeboard:
 
 - **T1–T11** – foundational decisions from the technical discovery (October 2026).
 - **S1–S7** – synchronization and conflict rules.
-- **D1–D24** – detailed design decisions made before implementation (October–November 2026).
+- **D1–D26** – detailed design decisions made before implementation (October–November 2026).
 - A decision is never silently changed. If it is revised, the old entry stays and points to the new one (**Amended by** / **Detailed in**).
 
 ## Index
@@ -38,7 +38,7 @@ This document records every significant technical decision made for Fridgeboard:
 | [D5](#d5) | Cards are composables; one `graphicsLayer` for the board | Accepted |
 | [D6](#d6) | Free-form zoomable board and its gesture grammar | Accepted |
 | [D7](#d7) | Board geometry, card size, z-order and card limit | Accepted |
-| [D8](#d8) | Git workflow: trunk-based, PRs, squash merge, CI | Accepted |
+| [D8](#d8) | Git workflow: trunk-based, PRs, squash merge, CI | Amended by D25 |
 | [D9](#d9) | Ktor Client (OkHttp) on Android, Ktor (Netty) on the server | Accepted |
 | [D10](#d10) | Mutation IDs per client; UUIDs for entities | Accepted |
 | [D11](#d11) | Per-house `Mutex` on the server | Accepted |
@@ -55,6 +55,8 @@ This document records every significant technical decision made for Fridgeboard:
 | [D22](#d22) | Public GitHub repository | Accepted |
 | [D23](#d23) | Board reducer in `shared`, used by the app and the server | Accepted |
 | [D24](#d24) | Spotless with ktlint for code formatting | Accepted |
+| [D25](#d25) | One branch and one Pull Request per roadmap stage; CI on every push | Accepted |
+| [D26](#d26) | Gestures validated on the real board screen, no separate prototype | Accepted |
 
 ---
 
@@ -238,6 +240,7 @@ The reducer `(state, Op) → state` with a `sealed interface Op` and `when` live
 
 - **Why:** No accidental moves; the long press is familiar from the Android home screen; addresses the course supervisor's feedback on screen proportions.
 - **Validation:** a gesture prototype on a real phone at the start of stage 1.
+- **Amended by [D26](#d26):** gestures are validated on the real board screen instead of a separate prototype.
 
 ### D7
 
@@ -257,6 +260,7 @@ The reducer `(state, Op) → state` with a `sealed interface Op` and `when` live
 
 - **Why:** The history shows progress stage by stage; a green CI and the convergence test running in CI are strong evidence at the project defense.
 - **Repository visibility:** see [D22](#d22).
+- **Amended by [D25](#d25):** one branch and one Pull Request per stage instead of per task; CI on every push.
 
 ### D9
 
@@ -440,3 +444,25 @@ Server repositories sit behind interfaces (e.g. `OperationRepository`) with a Po
 
 - **Why:** One command for all modules, one source of rules (`.editorconfig`), widely used in Android projects.
 - **Rejected:** the `ktlint-gradle` plugin (Kotlin only, less actively developed than Spotless); IDE formatting only (CI would not catch violations).
+
+### D25
+
+**One branch and one Pull Request per roadmap stage; CI on every push.** Amends [D8](#d8).
+
+- A stage gets one branch (e.g. `feat/local-board`). **Each roadmap step is one commit** on it (Conventional Commits).
+- CI runs on **every push to any branch**, so every step is built and tested as soon as it is pushed. A Pull Request shows the result of its latest commit; a separate `pull_request` trigger would only run the same build twice.
+- The Pull Request is opened when the stage is done and merged with **Rebase and merge**, so every step stays a separate commit on `main`. Squash merge would turn a whole stage into one commit.
+- Each step is reviewed when it is pushed, not only once at the end of the stage.
+
+- **Why:** One developer – a Pull Request per step is overhead without a reviewer to wait for. A stage is one feature, so one Pull Request per stage is easy to describe; step commits keep the detailed history.
+- **Accepted trade-off:** a stage's Pull Request is large, so it is reviewed step by step.
+- **Rejected:** a Pull Request per step (overhead); squash merge per stage (loses the step history).
+
+### D26
+
+**Gestures are validated on the real board screen, not in a separate prototype.** Amends [D6](#d6).
+
+- The board screen is built with hard-coded cards first and tested on a real phone straight away; the same code is kept and later connected to real data.
+
+- **Why:** a prototype would be almost the same code as the real screen, written to be thrown away.
+- **Accepted risk:** gesture problems show up a few days later, still within stage 1.

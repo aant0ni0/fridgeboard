@@ -1,10 +1,10 @@
 # Builds every module and runs all tests (D8).
 name: CI
 
+# Runs on every push to any branch. A pull request shows the result for its latest commit,
+# so a separate pull_request trigger would only run the same build twice.
 on:
-  pull_request:
   push:
-    branches: [main]
 
 # A new push to the same branch cancels the run that is still in progress.
 concurrency:
