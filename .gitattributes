@@ -1,0 +1,23 @@
+# Normalize line endings: store text files with LF in the repository.
+* text=auto eol=lf
+
+# Windows scripts must keep CRLF to run correctly.
+*.bat text eol=crlf
+*.cmd text eol=crlf
+
+# The Gradle wrapper script must keep LF to run on Linux and macOS (including CI).
+gradlew text eol=lf
+
+# Binary files: never touch line endings or try to diff them.
+*.jar      binary
+*.png      binary
+*.jpg      binary
+*.jpeg     binary
+*.webp     binary
+*.gif      binary
+*.ico      binary
+*.pdf      binary
+*.ttf      binary
+*.otf      binary
+*.jks      binary
+*.keystore binary

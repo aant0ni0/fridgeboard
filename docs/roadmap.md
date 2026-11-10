@@ -1,0 +1,154 @@
+# Roadmap
+
+The plan for building the MVP, split into stages with dates and small steps. **Each step is one Pull Request**, and the project builds after every step. Tick a box when its PR is merged.
+
+**Deadline:** end of December 2026.
+
+## Approach
+
+The project is built in **vertical slices**, not layer by layer. The app is not finished first and the server second. Instead, one card type (text) goes through the whole system first: phone → server → other phone. After that, more features are added on top.
+
+- **The done criteria are all about sync.** An app without a server meets none of them.
+- **The app depends on the server's answers.** Locks, rejected mutations and "who is editing" only exist with a server, so screens built without it would have to be redone.
+- **The riskiest part comes early.** Ktor and WebSockets are new technologies. Leaving them for the end would leave no time to fix problems.
+- **Logic before plumbing.** In stage 2 the sync logic is built and proven by the in-memory convergence test before any network, database or Android code is added. If something breaks later, the cause is the plumbing, not the logic.
+
+## Timeline
+
+| Stage | Dates | Scope | Outcome |
+|---|---|---|---|
+| 0 | 9 – 12 Nov | Decisions, repository, documentation, project skeleton, CI | Ready to code |
+| 1 | 12 – 22 Nov | Board with pan and zoom, text cards, no server | The board works on one device |
+| 2 | 23 Nov – 6 Dec | Server, database, houses, WebSocket sync, reconnect, diagnostics | Two devices see the same changes live |
+| 3 | 7 – 13 Dec | Locks, who is editing, offline view | People work together without overwriting each other |
+| 4 | 14 – 23 Dec | Drawing with eraser, lists with checking and reordering | All card types |
+| 5 | 27 – 31 Dec | End-to-end convergence test, polish, demo | Finished project |
+
+Stage 2 is the largest risk, so it has two weeks. The convergence test starts already in stage 2 in its fast, in-memory form and grows with the project, instead of being left for the end. Stage 5 doubles as a time buffer; if earlier stages finish early, stretch goals are added in priority order.
+
+**Checkpoint – 6 Dec:** if two phones do not sync live by then (step 2.7b), scope is cut right away, not in the last week. Cuts, in this order (none of them is an MVP item of the technical discovery):
+
+1. Live drag updates every 50 ms (step 3.3) – the card jumps to its final position instead.
+2. Live drawing progress (`stroke.progress` in step 4.2) – others see a stroke when it is finished.
+3. End-to-end convergence test (step 5.1) reduced to one scenario.
+
+## Done criteria
+
+The project is finished when:
+
+- [ ] at least **three devices** work in one house,
+- [ ] changes appear on the other devices in **under 1 second**,
+- [ ] **concurrent editing never loses data**,
+- [ ] after reconnecting, **all devices have the same state** – confirmed by the convergence test,
+- [ ] all tests pass in CI.
+
+---
+
+## Stage 0 – Setup (9 – 12 Nov)
+
+- [x] Technical discovery reviewed by the course supervisor; feedback applied
+- [x] All design decisions recorded ([`decisions.md`](decisions.md))
+- [x] Repository, documentation and conventions
+- [ ] **0.1 Gradle skeleton** – modules `app`, `shared`, `sync`, `server`; version catalog `gradle/libs.versions.toml`. The app shows a start screen; the server (Netty) answers `GET /health` with `200 OK` ([D1](decisions.md#d1), [D12](decisions.md#d12))
+  - *Verify:* `./gradlew build`, the app starts on a phone, `curl localhost:8080/health` returns `200`.
+- [ ] **0.2 CI** – GitHub Actions builds and tests every Pull Request ([D8](decisions.md#d8))
+  - *Verify:* a test PR shows a green check.
+- [ ] **0.3 Spotless + ktlint** – plugin in the root build, ktlint version in the version catalog, `spotlessCheck` runs in CI ([D24](decisions.md#d24))
+  - *Verify:* `./gradlew spotlessCheck` passes; a badly formatted file makes it fail.
+
+## Stage 1 – Local board (12 – 22 Nov)
+
+- [ ] **1.1 Gesture prototype** on a real phone, with hard-coded data: pan, zoom, tap, long-press drag, double tap. Done first, because it is the biggest risk of this stage ([D6](decisions.md#d6)). Not merged as is – the working gesture code becomes the base of step 1.4
+  - *Verify:* manually on a phone; note the settings that work.
+- [ ] **1.2 Board model** in `shared`: `BoardState`, `Card`, operations `card.add` / `move` / `setText` / `delete`, with kotlinx.serialization
+  - *Verify:* serialization round-trip tests.
+- [ ] **1.3 Board rules** in `shared`: `validate(state, op)` and the reducer `(BoardState, Op) → BoardState` with the card limit, position clamping and z-order ([D7](decisions.md#d7), [D23](decisions.md#d23))
+  - *Verify:* `./gradlew :shared:test`.
+- [ ] **1.4 Board screen (display only)** – Hilt ([D4](decisions.md#d4)); ViewModel with a single `UiState` ([D3](decisions.md#d3)); a small `LocalBoard` class with `state: StateFlow<BoardState>` and `submit(op)`; fixed 1000 × 1600 board, one `graphicsLayer`, fit to screen on start ([D5](decisions.md#d5))
+  - *Verify:* seed cards are visible; pan and zoom work.
+- [ ] **1.5 Add and move cards** – gestures from the prototype become ViewModel actions and operations
+  - *Verify:* manually, plus a ViewModel test.
+- [ ] **1.6 Card edit view** – tap opens a card; edit text, delete
+  - *Verify:* manually on a phone.
+
+`LocalBoard` has the same two members as the future `SyncEngine` (`state` and `submit`). In step 2.7b it is replaced, and the ViewModel does not change.
+
+**Outcome:** the board and text cards work on one device, using the same board rules that the sync engine and the server will use.
+
+## Stage 2 – Server and live sync (23 Nov – 6 Dec)
+
+Logic first (2.1 – 2.3), then plumbing (2.4 – 2.7b), then resilience (2.8 – 2.10). Steps 2.1 and 2.2 contain all the reconnect logic, so the convergence test in 2.3 can cover disconnects; later steps only connect it to the network.
+
+- [ ] **2.1 `HouseRoom` in memory** – `Mutex`, dedupe, `validate` + reducer from `shared`, `seq` assignment, broadcast; catch-up on `hello` (`sync` / `snapshot`); in-memory repository ([D11](decisions.md#d11), [D19](decisions.md#d19), [D23](decisions.md#d23), [S7](decisions.md#s7))
+  - *Verify:* `./gradlew :server:test`.
+- [ ] **2.2 `SyncEngine`** in `sync` – confirmed state + pending mutations, `Transport` interface, handling of `reject`, `hello { lastSeq }` and resending pending mutations after a reconnect ([D2](decisions.md#d2), [D10](decisions.md#d10))
+  - *Verify:* `./gradlew :sync:test`.
+- [ ] **2.3 Convergence test, in-memory level** – several `SyncEngine` clients talk to `HouseRoom` through an in-memory transport; random operations, random disconnects, fixed seed ([D19](decisions.md#d19))
+  - *Verify:* the test passes for many rounds.
+- [ ] **2.4 PostgreSQL** – Docker Compose (server + PostgreSQL), Flyway migration `V1__init.sql` (house, member, board, card, operation), Exposed repository ([T6](decisions.md#t6), [D14](decisions.md#d14))
+  - *Verify:* `docker compose up -d`; a Testcontainers test runs the migration.
+- [ ] **2.5 HTTP: houses** – create a house, join with an invite code, token hashing ([protocol](protocol.md#2-http-api))
+  - *Verify:* `testApplication` tests.
+- [ ] **2.6 WebSocket endpoint** – bearer authentication ([D17](decisions.md#d17)); connects each socket to its `HouseRoom`; a send queue per connection
+  - *Verify:* a WebSocket client test in `testApplication`.
+- [ ] **2.7a Create / join house in the app** – screens; token storage with DataStore + `datastore-tink`, excluded from backup ([D18](decisions.md#d18)); debug `network_security_config`
+  - *Verify:* a phone creates a house, a second phone joins it with the code.
+- [ ] **2.7b Live board** – WebSocket transport with Ktor Client + OkHttp, ping 15 s ([D9](decisions.md#d9), [D16](decisions.md#d16)); `LocalBoard` replaced by `SyncEngine`; a simple diagnostics panel (connection state, last `seq`, pending count) to help debugging
+  - *Verify:* two phones see the same changes live. **Milestone.**
+- [ ] **2.8 Reconnect** – backoff with jitter; close the connection 5 s after going to the background ([D16](decisions.md#d16), [T8](decisions.md#t8))
+  - *Verify:* airplane mode on one phone, edits on the other, back online → same state on both.
+- [ ] **2.9 Room snapshot** – one row per card + `SyncMeta` ([D21](decisions.md#d21))
+  - *Verify:* the app started without a network shows the last board.
+- [ ] **2.10 Diagnostics panel, full** – adds latency to the panel from step 2.7b
+  - *Verify:* latency changes when the network is slower.
+
+**Outcome:** two devices see the same board live and recover after a lost connection.
+
+## Stage 3 – Collaboration (7 – 13 Dec)
+
+- [ ] **3.1 Locks on the server** – acquire, renew every 5 s, release, expire after 15 s, with tests ([S2](decisions.md#s2), [D16](decisions.md#d16))
+- [ ] **3.2 Lock-protected editing** – text editing and card moving in the app require a lock
+- [ ] **3.3 Live drag updates** every 50 ms ([T9](decisions.md#t9))
+- [ ] **3.4 Presence and focus** – who is online, who is editing which card
+- [ ] **3.5 Card in use** – refuse deleting it, with the name of the person using it ([S4](decisions.md#s4))
+- [ ] **3.6 Offline read-only mode** with a "No connection – view only" banner ([S6](decisions.md#s6))
+- [ ] **3.7 Timing tuning** on real devices ([D16](decisions.md#d16))
+
+**Outcome:** several people work on the board without overwriting each other.
+
+## Stage 4 – Drawing and lists (14 – 23 Dec)
+
+- [ ] **4.1 Migration** `V2__strokes_and_list_items.sql` ([D13](decisions.md#d13))
+- [ ] **4.2 Drawing card** – strokes on a `Canvas`, live `stroke.progress`, `stroke.add` on finish ([S3](decisions.md#s3))
+- [ ] **4.3 Eraser** – removes whole strokes
+- [ ] **4.4 List card** – title; add, edit, check, delete items ([S5](decisions.md#s5))
+- [ ] **4.5 List reordering** with fractional indexing, ties broken by ID ([D20](decisions.md#d20))
+- [ ] **4.6 Convergence test** extended with strokes and list items
+
+**Outcome:** all three card types work, including concurrent editing.
+
+## Stage 5 – Finish (27 – 31 Dec)
+
+- [ ] **5.1 Convergence test, end-to-end level** – `testApplication`, real WebSockets, Testcontainers PostgreSQL ([D19](decisions.md#d19))
+- [ ] **5.2 Bug fixes and UI polish**
+- [ ] **5.3 Demo rehearsal** on 3 devices over a phone hotspot; fallback tunnel ready ([T6](decisions.md#t6))
+- [ ] **5.4 README** – setup instructions and screenshots
+
+**Outcome:** the finished project, ready for the defense.
+
+---
+
+## Stretch goals
+
+Added in this order if there is time left. None of them is part of the MVP commitment.
+
+1. Photos on cards ([T11](decisions.md#t11))
+2. Push notifications (FCM)
+3. Home screen widget (Jetpack Glance)
+4. Offline editing with a persisted queue of pending mutations
+5. Backend deployed in the cloud
+6. User accounts
+7. Additional boards for planning
+8. Real-time co-editing of text (CRDT)
+9. Google Play release
+10. List / grid view of the board as an alternative layout

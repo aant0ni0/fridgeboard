@@ -1,0 +1,49 @@
+# ─── Gradle ─────────────────────────────────────────────────────────
+.gradle/
+build/
+!gradle/wrapper/gradle-wrapper.jar
+.kotlin/
+
+# ─── Android ────────────────────────────────────────────────────────
+# Path to the local Android SDK (machine-specific)
+local.properties
+*.apk
+*.aab
+*.ap_
+*.dex
+captures/
+.externalNativeBuild/
+.cxx/
+release/
+
+# Signing keys – never commit these
+*.jks
+*.keystore
+keystore.properties
+
+# Google services config (added with push notifications, contains API keys)
+google-services.json
+
+# ─── IntelliJ IDEA / Android Studio ─────────────────────────────────
+.idea/
+*.iml
+*.ipr
+*.iws
+out/
+
+# ─── Kotlin ─────────────────────────────────────────────────────────
+*.hprof
+hs_err_pid*
+
+# ─── Server / Docker ────────────────────────────────────────────────
+# Local secrets and environment overrides
+.env
+.env.*
+!.env.example
+*.log
+logs/
+
+# ─── Operating systems ──────────────────────────────────────────────
+.DS_Store
+Thumbs.db
+desktop.ini

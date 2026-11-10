@@ -1,0 +1,442 @@
+# Decision Log
+
+This document records every significant technical decision made for Fridgeboard: what was decided, why, and which alternatives were rejected. It is the single source of truth for the project's design. If code and this document disagree, one of them must be fixed.
+
+**How to read it**
+
+- **T1–T11** – foundational decisions from the technical discovery (October 2026).
+- **S1–S7** – synchronization and conflict rules.
+- **D1–D24** – detailed design decisions made before implementation (October–November 2026).
+- A decision is never silently changed. If it is revised, the old entry stays and points to the new one (**Amended by** / **Detailed in**).
+
+## Index
+
+| ID | Decision | Status |
+|---|---|---|
+| [T1](#t1) | Native Android (Kotlin, Jetpack Compose), not Kotlin Multiplatform | Accepted |
+| [T2](#t2) | Custom Ktor backend with WebSockets, not a BaaS | Accepted |
+| [T3](#t3) | Shared Kotlin module for models and protocol | Detailed in D1 |
+| [T4](#t4) | PostgreSQL + Exposed, card content as JSONB | Amended by D13 |
+| [T5](#t5) | Room as a local copy of the board | Detailed in D21 |
+| [T6](#t6) | Docker Compose locally, demo over a local network | Accepted |
+| [T7](#t7) | HTTP for one-off actions, WebSocket for live changes | Accepted |
+| [T8](#t8) | WebSocket only while the app is in the foreground | Detailed in D16 |
+| [T9](#t9) | Batched drag and drawing updates, only final state persisted | Accepted |
+| [T10](#t10) | Device token identity, no user accounts | Detailed in D17, D18 |
+| [T11](#t11) | Photos stored outside the database (stretch goal) | Accepted |
+| [S1](#s1) | The server is the single authority on ordering | Accepted |
+| [S2](#s2) | Locks for text editing and card dragging | Accepted |
+| [S3](#s3) | Drawings are made of whole strokes | Accepted |
+| [S4](#s4) | A card in use cannot be deleted; deletes are soft | Accepted |
+| [S5](#s5) | List items are independent; fractional ordering | Accepted |
+| [S6](#s6) | Offline mode is read-only in the MVP | Accepted |
+| [S7](#s7) | Reconnect by last known sequence number | Accepted |
+| [D1](#d1) | Monorepo with `shared`, `sync`, `app`, `server` modules | Amended by D23 |
+| [D2](#d2) | Client state = confirmed state + pending mutations | Accepted |
+| [D3](#d3) | UI follows Google's unidirectional data flow guidance | Amended by D23 |
+| [D4](#d4) | Hilt in the app, constructor injection elsewhere | Accepted |
+| [D5](#d5) | Cards are composables; one `graphicsLayer` for the board | Accepted |
+| [D6](#d6) | Free-form zoomable board and its gesture grammar | Accepted |
+| [D7](#d7) | Board geometry, card size, z-order and card limit | Accepted |
+| [D8](#d8) | Git workflow: trunk-based, PRs, squash merge, CI | Accepted |
+| [D9](#d9) | Ktor Client (OkHttp) on Android, Ktor (Netty) on the server | Accepted |
+| [D10](#d10) | Mutation IDs per client; UUIDs for entities | Accepted |
+| [D11](#d11) | Per-house `Mutex` on the server | Accepted |
+| [D12](#d12) | `minSdk 26`, latest stable target and libraries | Accepted |
+| [D13](#d13) | Strokes and list items in their own tables | Accepted |
+| [D14](#d14) | Database migrations with Flyway and plain SQL | Accepted |
+| [D15](#d15) | Manual dependency injection on the server | Accepted |
+| [D16](#d16) | Timing parameters | Accepted |
+| [D17](#d17) | WebSocket authentication with a bearer token header | Accepted |
+| [D18](#d18) | Token storage with DataStore + `datastore-tink` | Accepted |
+| [D19](#d19) | Convergence testing on two levels | Accepted |
+| [D20](#d20) | Fractional indexing library | Accepted |
+| [D21](#d21) | Room stores one row per card plus sync metadata | Accepted |
+| [D22](#d22) | Public GitHub repository | Accepted |
+| [D23](#d23) | Board reducer in `shared`, used by the app and the server | Accepted |
+| [D24](#d24) | Spotless with ktlint for code formatting | Accepted |
+
+---
+
+## Foundational decisions (T)
+
+### T1
+
+**Native Android (Kotlin, Jetpack Compose), not Kotlin Multiplatform.**
+
+- **Why:** The core of the project is real-time synchronization, not multi-platform support. Time is limited. Sync logic lives in plain Kotlin modules, so moving to KMP later only means switching the Gradle plugin.
+- **Rejected:** Kotlin Multiplatform – more setup and new tooling with no benefit for the course goals.
+
+### T2
+
+**Custom Ktor backend with WebSockets, not Firebase or Supabase.**
+
+- **Why:** The protocol, locks and change ordering are the heart of the project. A Backend-as-a-Service would hide exactly the parts that should be designed and defended. Firestore also handles frequent writes to a single document poorly.
+- **Rejected:** Firebase / Firestore, Supabase Realtime.
+
+### T3
+
+**A shared Kotlin module holds the data models and the protocol, used by both client and server.**
+
+- **Why:** A protocol mismatch between client and server becomes a compile error instead of a runtime bug.
+- **Detailed in:** [D1](#d1).
+
+### T4
+
+**PostgreSQL with the Exposed library; card content stored as JSONB.**
+
+- **Why:** Relational data (houses, members, boards) plus flexible per-type content. PostgreSQL runs everywhere, locally and in the cloud.
+- **Amended by:** [D13](#d13) – strokes and list items moved to their own tables. PostgreSQL and Exposed stay.
+
+### T5
+
+**Room on the device keeps a copy of the board for a fast start and offline viewing.** Transient data (a card being dragged, a stroke in progress, presence) lives only in memory.
+
+- **Detailed in:** [D21](#d21).
+
+### T6
+
+**Docker Compose (Ktor server + PostgreSQL) for local development. The demo runs on a laptop with 2–3 devices on the same network** (e.g. a phone hotspot).
+
+- **Why:** Cloud hosting is not required for the course.
+- **Notes:** The Android emulator reaches the host at `10.0.2.2`. Android blocks cleartext HTTP by default, so a `network_security_config` allows it in debug builds only. University Wi-Fi may isolate clients; fallback: Cloudflare Tunnel or ngrok.
+
+### T7
+
+**HTTP for one-off actions** (create a house, join a house, later: photo upload). **WebSocket for board changes and presence.**
+
+- **Why:** WebSocket fits small, frequent messages in both directions; HTTP fits simple request/response actions.
+
+### T8
+
+**The WebSocket is open only while the app is in the foreground and is closed a few seconds after the app goes to the background** – not immediately.
+
+- **Why:** Saves battery. Closing instantly causes needless reconnects, e.g. when the user only pulls down the notification shade.
+- **Detailed in:** [D16](#d16).
+
+### T9
+
+**Card dragging and drawing are sent in batches (about every 50 ms). Only the final state is written to the database.**
+
+- **Why:** Limits network traffic and database writes while staying smooth. For comparison, Liveblocks throttles to 100 ms by default.
+
+### T10
+
+**Identity without accounts:** a device receives a random token when it joins a house. The server stores only a hash of the token and checks it on every connection.
+
+- **Detailed in:** [D17](#d17), [D18](#d18).
+
+### T11
+
+**Photos (stretch goal) are stored outside the database**, behind an `ImageStorage` interface (local disk in development, object storage such as Cloudflare R2 or Google Cloud Storage in the cloud). Uploads go over HTTP; WebSocket messages carry only the image ID.
+
+- **Why:** Binary files do not belong in a relational database.
+
+---
+
+## Synchronization and conflict rules (S)
+
+### S1
+
+**The server is the single authority on ordering** – similar to Figma's multiplayer model. Conflicts are resolved per element, without OT or CRDT.
+
+- Every change gets an ID on the client and is shown immediately (optimistic update).
+- The server assigns the next sequence number (`seq`) within the house, stores the change in the operation log and broadcasts it to everyone, including the author as a confirmation.
+- A rejected change is rolled back on the client. The ID prevents a resent change from being applied twice.
+
+### S2
+
+**Editing a card's text and dragging a card are protected by a lock** with an expiry time. The lock is renewed while editing and released on finish, on disconnect or on expiry. When a change arrives, the server checks that the lock is still valid.
+
+### S3
+
+**A drawing is made of independent strokes that are only added or removed as a whole.** The eraser removes whole strokes, not pixels. Deleting the same stroke twice is ignored. Concurrent drawing therefore never conflicts.
+
+### S4
+
+**The server knows who has a card open and refuses to delete a card that someone is editing or drawing on**, telling the user who is using it. Deletion is soft (a flag), which makes a future "Undo" easy.
+
+### S5
+
+**Each list item is edited independently.** Checking an item: last write wins. **Item order uses fractional indexing**: moving an item gives only that item a new sort key between its new neighbours, so two people reordering different items never interfere. If two people move the same item, the last change wins.
+
+### S6
+
+**In the MVP the app works offline in read-only mode**: it shows the last known board and blocks editing, with a "No connection – view only" banner. This removes offline edit conflicts entirely. The architecture leaves room for an offline change queue later.
+
+### S7
+
+**On reconnect, the client sends the number of the last change it knows (`lastSeq`).** The server replies with the missed changes from the log, or with the full state if the gap is large. The same mechanism covers changes sent just before the connection dropped.
+
+---
+
+## Design decisions (D)
+
+### D1
+
+**Monorepo with four Gradle modules:**
+
+| Module | Type | Contents |
+|---|---|---|
+| `shared` | `kotlin("jvm")` | Data models and protocol messages (kotlinx.serialization) |
+| `sync` | `kotlin("jvm")` | Sync engine and board reducer – plain Kotlin, no Android, no Ktor |
+| `app` | Android application | Compose UI, ViewModels, Room, networking |
+| `server` | Kotlin JVM (Ktor) | HTTP and WebSocket endpoints, house rooms, persistence |
+
+Dependencies: `app → shared, sync`; `server → shared`; `server` tests (`testImplementation`) → `sync`.
+
+- **Why:** One commit can change the protocol, the app and the server together. The convergence test runs the **same `sync` engine as the phone**, so it tests real client code. `shared` and `sync` are plain JVM modules, not KMP; switching later only changes the plugin.
+- **Amended by [D23](#d23):** the board reducer moves from `sync` to `shared`, so the server can use it.
+
+### D2
+
+**The client keeps two things: the state confirmed by the server and a list of pending mutations.** The screen shows the confirmed state with the pending mutations applied on top (rebase). A rejected mutation is removed from the list and the view is recomputed.
+
+- **Why:** The Figma / Replicache pattern. No "inverse" operations need to be written, and changes from other people that arrive in the meantime never corrupt the state.
+- **Consequences:** The diagnostics panel's "pending" counter is simply the length of the list. On reconnect, all pending mutations are resent (deduplicated by ID, see [D10](#d10)).
+
+### D3
+
+**The UI follows Google's official architecture recommendations (unidirectional data flow):**
+
+- a ViewModel exposes one immutable `UiState` through a `StateFlow`;
+- user actions are plain ViewModel functions (`addCard()`, `moveCard()`), not a single `onAction(sealed)` + `when`;
+- screens collect state with `collectAsStateWithLifecycle()`;
+- one-off messages are part of the state (`message: String?` + `messageShown()`), not a `Channel`;
+- no MVI libraries (e.g. Orbit).
+
+The reducer `(state, Op) → state` with a `sealed interface Op` and `when` lives in `sync`, where it belongs: operations are serialized, sent over the network and logged.
+
+- **Why:** Matches [developer.android.com/topic/architecture/recommendations](https://developer.android.com/topic/architecture/recommendations). Small composables receive only the lambdas they need (state hoisting).
+- **Amended by [D23](#d23):** the reducer lives in `shared`, not in `sync`.
+
+### D4
+
+**Dependency injection: Hilt in `app`; plain constructor injection in `shared` and `sync`.**
+
+- **Why:** Hilt is Google's standard for Android and reports errors at compile time.
+- **Rejected:** Koin "because of KMP" – speculative; KMP is not planned.
+- **Server:** see [D15](#d15).
+
+### D5
+
+**Rendering: every card is a regular composable. The whole board is panned and zoomed with a single `Modifier.graphicsLayer`. `Canvas` is used only to draw strokes inside drawing cards.**
+
+- **Why:** With a few dozen cards, performance is not a concern, and composables give text, checkboxes, click handling and touch mapping through zoom for free. The board has a fixed size, so the known issue of content disappearing at large layer offsets does not apply.
+
+### D6
+
+**A free-form board with zoom** – cards sit at `x, y` positions like notes on a fridge door, not in a grid.
+
+| Gesture | Action |
+|---|---|
+| One finger on empty space | Pan the view |
+| Tap on a card | Open the card in a large edit view |
+| Long press (~0.3–0.4 s, with haptic feedback) and drag | Move the card (a lock is requested from the server) |
+| Two fingers | Zoom and pan |
+| Double tap on empty space | Zoom out to the whole board |
+
+- **Why:** No accidental moves; the long press is familiar from the Android home screen; addresses the course supervisor's feedback on screen proportions.
+- **Validation:** a gesture prototype on a real phone at the start of stage 1.
+
+### D7
+
+**Board geometry and limits:**
+
+- the board is **1000 × 1600 units**; positions are `Float` values in board units, clamped to the board;
+- cards have a **fixed size of 200 × 200** units (no resizing in the MVP);
+- **z-order = the `seq` of the card's last add or move**, so stacking is identical on every device;
+- a new card appears in the center of the current view, slightly offset if something is already there; overlapping is allowed;
+- **at most 40 cards per board**, enforced by the server (a constant in `shared`; the app may disable "+" earlier). Message: "The fridge is full – remove something".
+
+- **Why:** 40 = 5 × 8 cards without overlap. The limit also gives a natural demo of a **rejected change**: two people add the 40th card at the same time and one of them is rolled back.
+
+### D8
+
+**Git workflow:** GitHub, short-lived branches per task, Pull Requests into `main` (trunk-based), **squash merge**, **Conventional Commits** (e.g. `feat: board pan and zoom`), and **GitHub Actions from day one** (build and tests on every PR).
+
+- **Why:** The history shows progress stage by stage; a green CI and the convergence test running in CI are strong evidence at the project defense.
+- **Repository visibility:** see [D22](#d22).
+
+### D9
+
+**Networking: Ktor Client with the OkHttp engine for both HTTP and WebSockets** (no Retrofit), with kotlinx.serialization. **Server: Ktor on the Netty engine.**
+
+`sync` does not know about Ktor. It only sees an interface:
+
+```kotlin
+interface Transport {
+    val incoming: Flow<ServerMessage>
+    suspend fun send(message: ClientMessage)
+}
+```
+
+- **Why:** One family of libraries on both sides, a coroutine-based API, and `testApplication` provides a ready Ktor client in tests.
+- **Pitfall:** with OkHttp, the ping interval is set in `OkHttpClient.Builder`, not in Ktor's WebSockets plugin.
+
+### D10
+
+**Mutation IDs follow Replicache: `(clientId, mutationId)`, where `mutationId` is a per-client counter.**
+
+- The server remembers `lastMutationId` for each client. A number ≤ the last one is a duplicate (skipped); a gap is a protocol error.
+- A confirmation "processed up to N" removes every pending mutation ≤ N.
+- MVP: `clientId` is random on every app start and the counter lives in memory (no offline editing). With offline editing, both will be stored in Room.
+- **Entity IDs (cards, strokes, list items) are UUIDs generated on the phone**, because an optimistically added entity must have its ID immediately.
+
+- **Why:** Deduplication needs one number per client instead of a table of all seen IDs, and errors are easy to detect.
+- **Consequence:** when a house is loaded on the server (e.g. after a restart), each client's `lastMutationId` is rebuilt from the operation log, so deduplication survives a server restart.
+
+### D11
+
+**Server concurrency: one `Mutex` (kotlinx.coroutines) per house.**
+
+- All state of a house – connected clients, locks, the last `seq`, clients' `lastMutationId` – is private to a `HouseRoom` class.
+- Every public method of `HouseRoom` takes the lock itself (`mutex.withLock { … }`). Private helpers do not, because `Mutex` is not reentrant.
+- Under the lock: validate → assign `seq` → write to the database → enqueue messages for clients (`trySend`).
+- Every WebSocket connection has its own outgoing queue (`Channel`) and its own sending coroutine, so one slow client never blocks the house.
+
+- **Why:** With 2–8 people per house there is no real lock contention. It is the least code and the easiest to reason about.
+- **Rejected:** an actor (channel + single consumer coroutine) – more code; the `actor {}` builder is marked `@ObsoleteCoroutinesApi`.
+- **Known limitation:** state lives in memory, so the system runs on **one server instance**. Scaling out would need coordination through the database or e.g. Redis.
+
+### D12
+
+**SDK levels and versions:** `minSdk = 26` (Android 8.0); `targetSdk` and `compileSdk` = latest stable (Google Play requires at least API 36 from 31 August 2026); library versions in `gradle/libs.versions.toml`, latest stable at the time the project is created.
+
+- **Why:** API 26 covers about 99% of active devices and provides `java.time` and notification channels without desugaring or `SDK_INT` checks.
+- **Rejected:** API 24 (Google's *Now in Android* sample uses it; ~1–2% more devices, not relevant here); API 29+ (excludes devices for no benefit).
+- **Revisit if:** a demo device runs Android 7 → lower to 24.
+
+### D13
+
+**Card content is stored in separate tables** (amends [T4](#t4)):
+
+```
+card      (id, board_id, type, x, y, z, color, text, title, deleted)
+stroke    (id, card_id, points JSONB, color, width, deleted)
+list_item (id, card_id, text, checked, sort_key, deleted)
+```
+
+- Text is a plain column. List order: `ORDER BY sort_key, id`.
+- `stroke` and `list_item` are added in a separate migration in stage 4.
+
+- **Why:** One protocol operation maps to one operation on one row (`INSERT` / `UPDATE`) instead of read–modify–write of a whole JSON document. PostgreSQL rewrites the entire JSONB value on every change, and large values move to TOAST storage, which causes bloat under frequent updates. JSONB stays only for stroke points, which are written once and never changed.
+- **Note:** correctness would be guaranteed by [D11](#d11) either way; the gain is performance and simpler code.
+
+### D14
+
+**Database migrations: Flyway with hand-written SQL files** in `server/src/main/resources/db/migration` (`V1__init.sql`, `V2__strokes_and_list_items.sql`, …), using `flyway-core` and `flyway-database-postgresql`. Migrations run on server start and in tests. Exposed `SchemaUtils` does not create tables. Exposed `MigrationUtils` may be used to suggest SQL, which is then reviewed by hand.
+
+- **Why:** The industry standard; a versioned schema history in Git; the same path for Docker, CI and tests. The project is ready for a cloud deployment with data that must survive schema changes.
+- **Considered:** `SchemaUtils.create` – simpler, acceptable without production data, but not a real migration tool.
+- **Risk:** SQL and Exposed `Table` objects can drift apart – caught by tests on a real PostgreSQL ([D19](#d19)).
+
+### D15
+
+**Server dependency injection is manual:** constructor injection, with the whole object graph built in one place (`Application.module()`, the composition root) and passed as parameters to `configureHttpRoutes(...)` and `configureWebSocket(...)`. The database is closed via `monitor.subscribe(ApplicationStopped)`. Tests call `module(...)` with fakes.
+
+- **Why:** About 5–7 objects that live as long as the server. None of the problems that make Google recommend Hilt on Android (ViewModel factories, scopes, lifecycles) exist here. No library, everything explicit.
+- **Rejected:** Ktor's DI plugin (`ktor-server-di`, new; small gain with two route files); Koin (a second DI library next to Hilt; errors at runtime).
+- **Revisit when:** there are about five or more route files with different dependencies → Ktor's DI plugin (constructors stay unchanged).
+
+### D16
+
+**Timing parameters**, kept as constants in one object in `shared` (e.g. `SyncTimings`):
+
+| Parameter | Value |
+|---|---|
+| Lock lifetime | 15 s |
+| Lock renewal | every 5 s |
+| Close WebSocket after the app goes to background | 5 s after `ON_STOP` from `ProcessLifecycleOwner` |
+| Drag / drawing batches | every 50 ms |
+| WebSocket ping (client) | every 15 s (`OkHttpClient.Builder().pingInterval`) |
+| WebSocket ping (server) | `pingPeriod` 15 s, `timeout` 15 s |
+| Reconnect backoff | 0.5 → 1 → 2 → 4 → 8 → max 10 s, ±20% random jitter |
+| Full state instead of catch-up | more than 500 missed changes |
+
+Presence = an open WebSocket connection; there is no separate heartbeat. The operation log is not trimmed in the MVP.
+
+- **Why:** Renewing at ⅓ of the lifetime tolerates two lost messages. A lock expires (15 s) faster than a dead connection is detected (up to 30 s), so others can edit sooner. The delayed close avoids reconnects when the user glances at notifications ([T8](#t8)). Backoff with jitter does not overload the server after a restart.
+- **Revisit:** after testing on real devices in stage 3 – the values are a single file to change.
+
+### D17
+
+**WebSocket authentication: the device token is sent in the `Authorization: Bearer <token>` header when the connection is opened** (the handshake). The server uses `ktor-server-auth` with the `bearer` provider and places the `webSocket(...)` route inside `authenticate { }`, so an invalid token is rejected before the connection opens. The first message, `hello { lastSeq }`, carries **no token** – only sync information. HTTP requests use the same header.
+
+- **Why:** The standard approach, built into Ktor; strangers never get an open connection. OkHttp sets headers on the WebSocket handshake without problems – the browser limitation does not apply to a native app.
+- **Rejected:** the token in the `hello` message (more custom security code); the token in the URL (leaks into server logs).
+
+### D18
+
+**The token is stored on the device with DataStore and the official `androidx.datastore:datastore-tink` add-on (`AeadSerializer`).** The Tink key is protected by the Android Keystore; `associatedData` is the unique file name; the alpha version is pinned. The token is excluded from backups (`dataExtractionRules` / `fullBackupContent`). A decryption failure (`CorruptionException`, e.g. a lost key) means "not a member of any house" and the user enters the invite code again.
+
+- **Why:** The official successor of the deprecated `EncryptedSharedPreferences` (deprecated in 1.1.0). Real encryption with very little code; credentials are never stored as plain text.
+- **Risk:** alpha API – small, because it is one class used in one place.
+- **Fallback:** DataStore + Tink wired by hand (the same library).
+- **Rejected:** plain DataStore (the token in plain text).
+
+### D19
+
+**The convergence test runs on two levels:**
+
+1. **In memory** – the real `sync` engine (clients) talks to the real `HouseRoom` through an in-memory transport, with an in-memory repository. Many randomized rounds with a fixed seed. Written in stage 2.
+2. **End to end** – Ktor `testApplication`, real WebSockets and PostgreSQL via **Testcontainers** with the Flyway migrations. One or two scenarios. Written in stage 5.
+
+Server repositories sit behind interfaces (e.g. `OperationRepository`) with a PostgreSQL and an in-memory implementation. CI runs the Testcontainers job on `ubuntu-latest`.
+
+- **Why:** The test pyramid. The fast level catches rare logic bugs across thousands of deterministic scenarios; the full level confirms that the network, JSON and the database fit together. Running everything "with the server in one process" matches the technical discovery.
+- **Rejected:** H2 as a test database – it cannot run our PostgreSQL SQL (JSONB, PostgreSQL-specific migrations).
+
+### D20
+
+**Fractional indexing uses the library `com.davidarvelo:fractional-indexing`** – the Kotlin port of Rocicorp's `fractional-indexing`, with base-62 string keys and `generateKeyBetween`. It is used in `sync`, so keys are generated on the phone during the optimistic update.
+
+- Ties (two people insert at the same place and get the same key) are broken by sorting on `(sort_key, id)`.
+- Keys are compared as plain strings, never with locale-aware comparison. In PostgreSQL, the column uses `COLLATE "C"`.
+- Our own unit tests cover how we use the library.
+
+- **Why:** The port is recommended by the original authors and is byte-for-byte compatible with the reference implementation; plain Kotlin with no dependencies.
+- **Rejected:** a custom implementation (100–150 lines of edge cases); `Double` keys (run out of precision after about 50 inserts at the same place).
+
+### D21
+
+**Room stores one row per card plus one row of sync metadata.**
+
+- `CardSnapshot(cardId, json)` – the whole card including strokes and list items, serialized with kotlinx.serialization using the same models as `sync`.
+- `SyncMeta(lastSeq, …)`.
+- Only **server-confirmed** state is stored. Changed cards and `lastSeq` are written in **one transaction**, about 1 s after the last change (debounced).
+- On start: read Room → load the confirmed state into `sync` → send `hello { lastSeq }`. The screen reads from the in-memory state ([D2](#d2)), not from Room.
+
+- **Why:** The pattern used by real-time sync apps – Linear stores one record per object plus a `_meta` store with `lastSyncId` and writes only confirmed changes; Replicache stores key → JSON. Little code and no second copy of the "apply a change" logic.
+- **Rejected:** fully normalized tables with columns (much more code, duplicated logic); a single snapshot of the whole board (Android cannot read a row larger than roughly 2–4 MB, and every change would rewrite everything).
+- **Future:** offline editing will add a table of pending mutations.
+
+### D22
+
+**The GitHub repository is public from day one:** `fridgeboard`.
+
+- **Why:** A portfolio project from the start; unlimited GitHub Actions minutes for public repositories.
+- **Accepted risk:** the work is visible while in progress.
+
+### D23
+
+**The board rules live in `shared`, and both the app and the server use them.** Amends [D1](#d1) and [D3](#d3).
+
+- `shared` contains, next to the models, a `validate(state, op)` function that returns a reject reason (`CARD_LIMIT`, `NOT_FOUND`, `INVALID`) or nothing, and the reducer `(BoardState, Op) → BoardState` (limits, clamping, z-order). Both are pure Kotlin with no new dependencies.
+- `sync` keeps only the sync engine: confirmed state, pending mutations, `Transport`.
+- `HouseRoom` keeps the house's `BoardState` in memory (loaded from the database together with the last `seq`), runs `validate` and then the reducer for every mutation. Lock checks stay in `HouseRoom`, because locks are not part of the board.
+- Dependencies are unchanged: `server → shared`; `server` tests → `sync`.
+
+- **Why:** The phone shows a change before the server confirms it ([S1](#s1)), and the server decides whether the change is allowed. If both apply the same code, the optimistic view always matches the server's result – no card "jumps" after confirmation. Replicache uses the same pattern: the same mutation code runs on the client and the server. With D1 as written, the server could not see the reducer at all.
+- **Rejected:** the server depending on `sync` (it would pull in the client engine it does not need); separate validation code on the server (the same rules written twice, which can drift apart and cause exactly the divergence the project must avoid).
+
+### D24
+
+**Code formatting is checked and fixed by Spotless, which runs ktlint** (Android Studio code style, rules in `.editorconfig`).
+
+- `./gradlew spotlessApply` formats the code locally; `./gradlew spotlessCheck` runs in CI and fails the build on violations.
+- The ktlint version is pinned in `gradle/libs.versions.toml`, so local and CI results are identical.
+- Set up together with the Gradle skeleton and CI (roadmap 0.1 and 0.2).
+
+- **Why:** One command for all modules, one source of rules (`.editorconfig`), widely used in Android projects.
+- **Rejected:** the `ktlint-gradle` plugin (Kotlin only, less actively developed than Spotless); IDE formatting only (CI would not catch violations).

@@ -1,0 +1,357 @@
+# Protocol
+
+This document defines how the Android app and the server talk to each other: the HTTP endpoints, the WebSocket connection and every message, with JSON examples. The Kotlin types live in the `shared` module, so client and server always agree on the format ([T3](decisions.md#t3)).
+
+> **Status:** draft. The message set follows the accepted decisions; field names and details will be finalized during stage 2 and this document updated with them.
+
+## Contents
+
+1. [Conventions](#1-conventions)
+2. [HTTP API](#2-http-api)
+3. [WebSocket connection](#3-websocket-connection)
+4. [Client → server messages](#4-client--server-messages)
+5. [Server → client messages](#5-server--client-messages)
+6. [Operations](#6-operations)
+7. [Rejection reasons](#7-rejection-reasons)
+8. [Example session](#8-example-session)
+
+---
+
+## 1. Conventions
+
+- **Format:** JSON, encoded with kotlinx.serialization.
+- **Message type:** every WebSocket message has a `type` field (the class discriminator of a `sealed` hierarchy).
+- **IDs:** houses, members, cards, strokes and list items use **UUIDs**. Entity IDs are generated on the phone, so an optimistically added entity has its ID immediately ([D10](decisions.md#d10)).
+- **Sequence numbers:** `seq` is a 64-bit integer assigned by the server, increasing by one per accepted change within a house ([S1](decisions.md#s1)).
+- **Mutation IDs:** a mutation is identified by `(clientId, mutationId)`. `clientId` is a random UUID created when the app starts; `mutationId` counts up from 1 for that client ([D10](decisions.md#d10)).
+- **Coordinates:** board units on a 1000 × 1600 board; cards are 200 × 200 ([D7](decisions.md#d7)).
+- **Time values:** milliseconds.
+
+## 2. HTTP API
+
+All endpoints are under `/api`. Endpoints that need a member identity use `Authorization: Bearer <token>` ([D17](decisions.md#d17)).
+
+### Create a house
+
+`POST /api/houses`
+
+```json
+{ "houseName": "Flat on Main Street", "displayName": "Anna" }
+```
+
+`201 Created`
+
+```json
+{
+  "houseId": "5f0c…",
+  "memberId": "a1b2…",
+  "inviteCode": "K7Q2XM",
+  "token": "x9Fq…"
+}
+```
+
+### Join a house
+
+`POST /api/houses/join`
+
+```json
+{ "inviteCode": "K7Q2XM", "displayName": "Ben" }
+```
+
+`200 OK`
+
+```json
+{ "houseId": "5f0c…", "memberId": "c3d4…", "token": "p0Lm…" }
+```
+
+The token is returned **only once**. The server stores only its hash ([T10](decisions.md#t10)); the app stores it encrypted ([D18](decisions.md#d18)).
+
+### Errors
+
+Every error response has the same shape:
+
+```json
+{ "error": "INVITE_CODE_NOT_FOUND", "message": "No house uses this invite code." }
+```
+
+| Status | `error` | When |
+|---|---|---|
+| `400` | `INVALID_REQUEST` | Missing or invalid fields |
+| `401` | `UNAUTHORIZED` | Missing or unknown token |
+| `404` | `INVITE_CODE_NOT_FOUND` | Wrong invite code |
+
+## 3. WebSocket connection
+
+**Endpoint:** `GET /ws` (upgraded to WebSocket)
+
+**Authentication:** the `Authorization: Bearer <token>` header on the handshake. An invalid token is answered with `401` and the connection never opens. The house is derived from the token, so it is not part of the URL ([D17](decisions.md#d17)).
+
+**Keep-alive:** both sides ping every 15 s; the server closes a connection that does not answer within 15 s ([D16](decisions.md#d16)).
+
+**Lifecycle:**
+
+```mermaid
+sequenceDiagram
+    participant App
+    participant Server
+
+    App->>Server: WebSocket handshake + Authorization header
+    Server-->>App: 101 Switching Protocols
+    App->>Server: hello { clientId, lastSeq }
+    Server-->>App: sync (catch-up) or snapshot (full state)
+    App->>Server: resend pending mutations
+    Note over App,Server: live session: mutations, ops, locks, presence
+    App--xServer: app in background for 5 s → close
+```
+
+## 4. Client → server messages
+
+### `hello`
+
+The first message after the connection opens.
+
+```json
+{ "type": "hello", "clientId": "e5f6…", "lastSeq": 120 }
+```
+
+`lastSeq` is `0` for a device that has never synced.
+
+### `mutation`
+
+A change to the board. The `op` field is one of the [operations](#6-operations).
+
+```json
+{
+  "type": "mutation",
+  "mutationId": 7,
+  "op": { "type": "card.add", "cardId": "9a8b…", "cardType": "TEXT", "x": 400.0, "y": 700.0, "color": "YELLOW" }
+}
+```
+
+### `lock.acquire` / `lock.renew` / `lock.release`
+
+Locks protect text editing and moving a card ([S2](decisions.md#s2)). The holder renews every 5 s; a lock expires after 15 s without renewal ([D16](decisions.md#d16)).
+
+```json
+{ "type": "lock.acquire", "cardId": "9a8b…", "purpose": "EDIT_TEXT" }
+```
+
+`purpose` is `EDIT_TEXT` or `MOVE`.
+
+```json
+{ "type": "lock.renew", "cardId": "9a8b…" }
+```
+
+```json
+{ "type": "lock.release", "cardId": "9a8b…" }
+```
+
+### `focus`
+
+Tells the server which card this person has open (or `null` when they close it). Used to show who is using a card and to refuse deleting it ([S4](decisions.md#s4)).
+
+```json
+{ "type": "focus", "cardId": "9a8b…" }
+```
+
+### `drag` *(transient)*
+
+The current position of a card being dragged, sent about every 50 ms. Forwarded to others, never stored ([T9](decisions.md#t9)). The final position is sent as a `card.move` mutation.
+
+```json
+{ "type": "drag", "cardId": "9a8b…", "x": 412.5, "y": 688.0 }
+```
+
+### `stroke.progress` *(transient)*
+
+New points of a stroke being drawn, sent about every 50 ms. Forwarded, never stored. The finished stroke is sent as a `stroke.add` mutation.
+
+```json
+{ "type": "stroke.progress", "cardId": "3c4d…", "strokeId": "7e8f…", "points": [[12.0, 30.5], [14.5, 31.0]] }
+```
+
+## 5. Server → client messages
+
+### `sync`
+
+The reply to `hello` when the gap is small: the missed operations in order ([S7](decisions.md#s7)).
+
+```json
+{
+  "type": "sync",
+  "ops": [ { "seq": 121, "memberId": "c3d4…", "op": { "type": "card.move", "cardId": "9a8b…", "x": 300.0, "y": 650.0 } } ],
+  "lastMutationId": 6,
+  "presence": [ { "memberId": "c3d4…", "displayName": "Ben", "focusCardId": null } ],
+  "locks": [ ]
+}
+```
+
+`lastMutationId` is the last mutation of **this client** that the server has processed – applied or rejected. The app drops every pending mutation with an ID ≤ this value and resends the rest ([D10](decisions.md#d10)).
+
+### `snapshot`
+
+The reply to `hello` when more than 500 changes are missing or the device has never synced: the whole board ([D16](decisions.md#d16)).
+
+```json
+{
+  "type": "snapshot",
+  "seq": 950,
+  "board": {
+    "cards": [
+      { "id": "9a8b…", "type": "TEXT", "x": 300.0, "y": 650.0, "z": 948, "color": "YELLOW", "text": "Buy milk" },
+      { "id": "1f2e…", "type": "LIST", "x": 520.0, "y": 120.0, "z": 950, "color": "BLUE", "title": "Shopping",
+        "items": [ { "id": "aa11…", "text": "Bread", "checked": false, "sortKey": "a0" } ] }
+    ]
+  },
+  "lastMutationId": 6,
+  "presence": [ ],
+  "locks": [ ]
+}
+```
+
+### `op`
+
+A change accepted by the server, broadcast to **everyone in the house**, including the author. For the author it is the confirmation of their mutation.
+
+```json
+{
+  "type": "op",
+  "seq": 121,
+  "memberId": "a1b2…",
+  "clientId": "e5f6…",
+  "mutationId": 7,
+  "op": { "type": "card.add", "cardId": "9a8b…", "cardType": "TEXT", "x": 400.0, "y": 700.0, "color": "YELLOW" }
+}
+```
+
+### `reject`
+
+Sent **only to the author** when a mutation is refused. The app removes it from the pending list and shows a message.
+
+```json
+{ "type": "reject", "mutationId": 8, "reason": "CARD_LIMIT", "message": "The fridge is full – remove something." }
+```
+
+See [Rejection reasons](#7-rejection-reasons).
+
+### `lock.granted` / `lock.denied`
+
+```json
+{ "type": "lock.granted", "cardId": "9a8b…", "expiresInMs": 15000 }
+```
+
+```json
+{ "type": "lock.denied", "cardId": "9a8b…", "holderName": "Ben" }
+```
+
+### `lock.changed`
+
+Broadcast whenever a lock is taken, released or expires, so every app can show who is editing.
+
+```json
+{ "type": "lock.changed", "cardId": "9a8b…", "holderMemberId": "c3d4…" }
+```
+
+`holderMemberId` is `null` when the card is free again.
+
+### `presence`
+
+Broadcast when someone connects, disconnects or opens/closes a card.
+
+```json
+{
+  "type": "presence",
+  "members": [
+    { "memberId": "a1b2…", "displayName": "Anna", "focusCardId": "9a8b…" },
+    { "memberId": "c3d4…", "displayName": "Ben", "focusCardId": null }
+  ]
+}
+```
+
+Only connected members are listed ([D16](decisions.md#d16)).
+
+### `drag` / `stroke.progress` *(transient)*
+
+Forwarded to everyone except the sender, with the sender's `memberId` added.
+
+```json
+{ "type": "drag", "memberId": "a1b2…", "cardId": "9a8b…", "x": 412.5, "y": 688.0 }
+```
+
+### `error`
+
+A protocol violation (e.g. a gap in `mutationId`). The server sends this and closes the connection; the app reconnects and starts over with `hello`.
+
+```json
+{ "type": "error", "code": "MUTATION_ID_GAP", "message": "Expected mutationId 8, got 10." }
+```
+
+## 6. Operations
+
+Operations are the only way to change the board. They are sent inside `mutation`, stored in the operation log and broadcast inside `op`. The same `sealed interface Op` is used by the client reducer and the server.
+
+| `type` | Fields | Rules |
+|---|---|---|
+| `card.add` | `cardId`, `cardType` (`TEXT` / `DRAWING` / `LIST`), `x`, `y`, `color` | Rejected when the board has 40 cards ([D7](decisions.md#d7)) |
+| `card.move` | `cardId`, `x`, `y` | Requires the `MOVE` lock; position is clamped to the board |
+| `card.setText` | `cardId`, `text` | Text cards only; requires the `EDIT_TEXT` lock |
+| `card.setTitle` | `cardId`, `title` | List cards only |
+| `card.delete` | `cardId` | Refused while someone has the card open ([S4](decisions.md#s4)); soft delete |
+| `stroke.add` | `cardId`, `strokeId`, `points`, `color`, `width` | Drawing cards only; points in card coordinates (0–200) |
+| `stroke.delete` | `cardId`, `strokeId` | Deleting an already deleted stroke is ignored ([S3](decisions.md#s3)) |
+| `item.add` | `cardId`, `itemId`, `text`, `sortKey` | List cards only |
+| `item.setText` | `cardId`, `itemId`, `text` | Last write wins |
+| `item.check` | `cardId`, `itemId`, `checked` | Last write wins ([S5](decisions.md#s5)) |
+| `item.move` | `cardId`, `itemId`, `sortKey` | New fractional key between the new neighbours ([D20](decisions.md#d20)) |
+| `item.delete` | `cardId`, `itemId` | Soft delete |
+
+**z-order:** a card's `z` is set by the server to the `seq` of its last `card.add` or `card.move` ([D7](decisions.md#d7)).
+
+Example – adding a stroke:
+
+```json
+{
+  "type": "stroke.add",
+  "cardId": "3c4d…",
+  "strokeId": "7e8f…",
+  "points": [[12.0, 30.5], [14.5, 31.0], [18.0, 33.5]],
+  "color": "BLACK",
+  "width": 4.0
+}
+```
+
+## 7. Rejection reasons
+
+| `reason` | Meaning |
+|---|---|
+| `CARD_LIMIT` | The board already has 40 cards |
+| `LOCKED` | The required lock is held by someone else or has expired |
+| `CARD_IN_USE` | Delete refused – someone has the card open |
+| `NOT_FOUND` | The card, stroke or item does not exist or was deleted |
+| `INVALID` | The operation does not fit the card type or has invalid values |
+
+## 8. Example session
+
+Ben edits the text of a card while Anna watches.
+
+```mermaid
+sequenceDiagram
+    participant B as Ben
+    participant S as Server
+    participant A as Anna
+
+    B->>S: focus { cardId }
+    S-->>A: presence (Ben → card)
+    B->>S: lock.acquire { cardId, EDIT_TEXT }
+    S-->>B: lock.granted { expiresInMs: 15000 }
+    S-->>A: lock.changed { holder: Ben }
+    loop every 5 s while editing
+        B->>S: lock.renew
+    end
+    B->>S: mutation { 12, card.setText }
+    S-->>B: op { seq 300, mutationId 12 }
+    S-->>A: op { seq 300 }
+    B->>S: lock.release
+    S-->>A: lock.changed { holder: null }
+    B->>S: focus { null }
+```
