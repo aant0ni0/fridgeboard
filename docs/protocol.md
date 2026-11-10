@@ -294,7 +294,7 @@ Operations are the only way to change the board. They are sent inside `mutation`
 |---|---|---|
 | `card.add` | `cardId`, `cardType` (`TEXT` / `DRAWING` / `LIST`), `x`, `y`, `color` | Rejected when the board has 40 cards ([D7](decisions.md#d7)) |
 | `card.move` | `cardId`, `x`, `y` | Requires the `MOVE` lock; position is clamped to the board |
-| `card.setText` | `cardId`, `text` | Text cards only; requires the `EDIT_TEXT` lock |
+| `card.setText` | `cardId`, `text` | Text cards only; at most 500 characters ([D27](decisions.md#d27)); requires the `EDIT_TEXT` lock |
 | `card.setTitle` | `cardId`, `title` | List cards only |
 | `card.delete` | `cardId` | Refused while someone has the card open ([S4](decisions.md#s4)); soft delete |
 | `stroke.add` | `cardId`, `strokeId`, `points`, `color`, `width` | Drawing cards only; points in card coordinates (0–200) |

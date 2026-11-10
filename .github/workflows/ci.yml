@@ -1,4 +1,3 @@
-# Builds every module and runs all tests (D8).
 name: CI
 
 # Runs on every push to any branch. A pull request shows the result for its latest commit,
@@ -6,7 +5,6 @@ name: CI
 on:
   push:
 
-# A new push to the same branch cancels the run that is still in progress.
 concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: true
@@ -25,7 +23,6 @@ jobs:
           distribution: temurin
           java-version: 17
 
-      # Caches Gradle files between runs and checks that the Gradle wrapper is genuine.
       - uses: gradle/actions/setup-gradle@v6
 
       - name: Build and test
