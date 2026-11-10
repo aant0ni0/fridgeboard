@@ -1,6 +1,6 @@
 # Roadmap
 
-The plan for building the MVP, split into stages with dates and small steps. **Each step is one Pull Request**, and the project builds after every step. Tick a box when its PR is merged.
+The plan for building the MVP, split into stages with dates and small steps. **Each stage is one branch and one Pull Request; each step is one commit** on it, and the project builds after every step ([D25](decisions.md#d25)). Tick a box when its step is committed and CI is green.
 
 **Deadline:** end of December 2026.
 
@@ -49,26 +49,24 @@ The project is finished when:
 - [x] Technical discovery reviewed by the course supervisor; feedback applied
 - [x] All design decisions recorded ([`decisions.md`](decisions.md))
 - [x] Repository, documentation and conventions
-- [ ] **0.1 Gradle skeleton** – modules `app`, `shared`, `sync`, `server`; version catalog `gradle/libs.versions.toml`. The app shows a start screen; the server (Netty) answers `GET /health` with `200 OK` ([D1](decisions.md#d1), [D12](decisions.md#d12))
+- [x] **0.1 Gradle skeleton** – modules `app`, `shared`, `sync`, `server`; version catalog `gradle/libs.versions.toml`. The app shows a start screen; the server (Netty) answers `GET /health` with `200 OK` ([D1](decisions.md#d1), [D12](decisions.md#d12))
   - *Verify:* `./gradlew build`, the app starts on a phone, `curl localhost:8080/health` returns `200`.
-- [ ] **0.2 CI** – GitHub Actions builds and tests every Pull Request ([D8](decisions.md#d8))
+- [x] **0.2 CI** – GitHub Actions builds and tests every Pull Request ([D8](decisions.md#d8))
   - *Verify:* a test PR shows a green check.
-- [ ] **0.3 Spotless + ktlint** – plugin in the root build, ktlint version in the version catalog, `spotlessCheck` runs in CI ([D24](decisions.md#d24))
+- [x] **0.3 Spotless + ktlint** – plugin in the root build, ktlint version in the version catalog, `spotlessCheck` runs in CI ([D24](decisions.md#d24))
   - *Verify:* `./gradlew spotlessCheck` passes; a badly formatted file makes it fail.
 
 ## Stage 1 – Local board (12 – 22 Nov)
 
-- [ ] **1.1 Gesture prototype** on a real phone, with hard-coded data: pan, zoom, tap, long-press drag, double tap. Done first, because it is the biggest risk of this stage ([D6](decisions.md#d6)). Not merged as is – the working gesture code becomes the base of step 1.4
-  - *Verify:* manually on a phone; note the settings that work.
-- [ ] **1.2 Board model** in `shared`: `BoardState`, `Card`, operations `card.add` / `move` / `setText` / `delete`, with kotlinx.serialization
+- [ ] **1.1 Board model** in `shared`: `BoardState`, `Card`, operations `card.add` / `move` / `setText` / `delete`, with kotlinx.serialization
   - *Verify:* serialization round-trip tests.
-- [ ] **1.3 Board rules** in `shared`: `validate(state, op)` and the reducer `(BoardState, Op) → BoardState` with the card limit, position clamping and z-order ([D7](decisions.md#d7), [D23](decisions.md#d23))
+- [ ] **1.2 Board rules** in `shared`: `validate(state, op)` and the reducer `(BoardState, Op) → BoardState` with the card limit, position clamping and z-order ([D7](decisions.md#d7), [D23](decisions.md#d23))
   - *Verify:* `./gradlew :shared:test`.
-- [ ] **1.4 Board screen (display only)** – Hilt ([D4](decisions.md#d4)); ViewModel with a single `UiState` ([D3](decisions.md#d3)); a small `LocalBoard` class with `state: StateFlow<BoardState>` and `submit(op)`; fixed 1000 × 1600 board, one `graphicsLayer`, fit to screen on start ([D5](decisions.md#d5))
-  - *Verify:* seed cards are visible; pan and zoom work.
-- [ ] **1.5 Add and move cards** – gestures from the prototype become ViewModel actions and operations
-  - *Verify:* manually, plus a ViewModel test.
-- [ ] **1.6 Card edit view** – tap opens a card; edit text, delete
+- [ ] **1.3 Board screen (display only)** – Hilt ([D4](decisions.md#d4)); ViewModel with a single `UiState` ([D3](decisions.md#d3)); a small `LocalBoard` class with `state: StateFlow<BoardState>` and `submit(op)`; fixed 1000 × 1600 board, one `graphicsLayer`, fit to screen on start ([D5](decisions.md#d5)); pan, zoom and double tap tested on a real phone right away ([D6](decisions.md#d6), [D26](decisions.md#d26))
+  - *Verify:* seed cards are visible; pan, zoom and double tap work on a phone.
+- [ ] **1.4 Add and move cards** – tap and long-press drag become ViewModel actions and operations
+  - *Verify:* on a phone the gestures do not get in each other's way, plus a ViewModel test.
+- [ ] **1.5 Card edit view** – tap opens a card; edit text, delete
   - *Verify:* manually on a phone.
 
 `LocalBoard` has the same two members as the future `SyncEngine` (`state` and `submit`). In step 2.7b it is replaced, and the ViewModel does not change.
