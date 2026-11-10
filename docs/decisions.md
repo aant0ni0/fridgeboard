@@ -207,7 +207,7 @@ Dependencies: `app → shared, sync`; `server → shared`; `server` tests (`test
 - one-off messages are part of the state (`message: String?` + `messageShown()`), not a `Channel`;
 - no MVI libraries (e.g. Orbit).
 
-The reducer `(state, Op) → state` with a `sealed interface Op` and `when` lives in `sync`, where it belongs: operations are serialized, sent over the network and logged.
+The reducer `(state, BoardOperation) → state` with a `sealed interface BoardOperation` and `when` lives in `sync`, where it belongs: operations are serialized, sent over the network and logged.
 
 - **Why:** Matches [developer.android.com/topic/architecture/recommendations](https://developer.android.com/topic/architecture/recommendations). Small composables receive only the lambdas they need (state hoisting).
 - **Amended by [D23](#d23):** the reducer lives in `shared`, not in `sync`.
@@ -426,7 +426,7 @@ Server repositories sit behind interfaces (e.g. `OperationRepository`) with a Po
 
 **The board rules live in `shared`, and both the app and the server use them.** Amends [D1](#d1) and [D3](#d3).
 
-- `shared` contains, next to the models, a `validate(state, op)` function that returns a reject reason (`CARD_LIMIT`, `NOT_FOUND`, `INVALID`) or nothing, and the reducer `(BoardState, Op) → BoardState` (limits, clamping, z-order). Both are pure Kotlin with no new dependencies.
+- `shared` contains, next to the models, a `validate(state, op)` function that returns a reject reason (`CARD_LIMIT`, `NOT_FOUND`, `INVALID`) or nothing, and the reducer `(BoardState, BoardOperation) → BoardState` (limits, clamping, z-order). Both are pure Kotlin with no new dependencies.
 - `sync` keeps only the sync engine: confirmed state, pending mutations, `Transport`.
 - `HouseRoom` keeps the house's `BoardState` in memory (loaded from the database together with the last `seq`), runs `validate` and then the reducer for every mutation. Lock checks stay in `HouseRoom`, because locks are not part of the board.
 - Dependencies are unchanged: `server → shared`; `server` tests → `sync`.

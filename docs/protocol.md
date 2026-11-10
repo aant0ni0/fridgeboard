@@ -288,7 +288,7 @@ A protocol violation (e.g. a gap in `mutationId`). The server sends this and clo
 
 ## 6. Operations
 
-Operations are the only way to change the board. They are sent inside `mutation`, stored in the operation log and broadcast inside `op`. The same `sealed interface Op` is used by the client reducer and the server.
+Operations are the only way to change the board. They are sent inside `mutation`, stored in the operation log and broadcast inside `op`. The same `sealed interface BoardOperation` is used by the client reducer and the server.
 
 | `type` | Fields | Rules |
 |---|---|---|
