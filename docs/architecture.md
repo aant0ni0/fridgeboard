@@ -66,7 +66,7 @@ flowchart TD
 
 | Module | Responsibility | Knows about |
 |---|---|---|
-| `shared` | Board model (`Card`, `Stroke`, `ListItem`), operations (`Op`), board rules (`validate` + reducer, [D23](decisions.md#d23)), protocol messages, shared constants (limits, [timings](decisions.md#d16)) | kotlinx.serialization only |
+| `shared` | Board model (`Card`, `Stroke`, `ListItem`), operations (`BoardOperation`), board rules (`validate` + reducer, [D23](decisions.md#d23)), protocol messages, shared constants (limits, [timings](decisions.md#d16)) | kotlinx.serialization only |
 | `sync` | Keeps confirmed + pending state, applies operations with the reducer from `shared`, talks to a `Transport` interface | `shared` |
 | `app` | Screens, gestures, ViewModels, WebSocket client, Room, token storage | `shared`, `sync`, Android |
 | `server` | HTTP and WebSocket endpoints, house rooms, locks, presence, database | `shared` |
@@ -138,7 +138,7 @@ visible board = confirmed state + pending mutations applied on top
 
 Recomputing means applying the pending list to a fresh copy of the confirmed state. Nothing has to be "undone" by hand, and changes from other people never corrupt local edits.
 
-The **reducer** `(BoardState, Op) → BoardState` is a pure function with a `when` over a `sealed interface Op`. It lives in `shared` together with `validate`, so the client and the server apply exactly the same rules ([D23](decisions.md#d23)).
+The **reducer** `(BoardState, BoardOperation) → BoardState` is a pure function with a `when` over a `sealed interface BoardOperation`. It lives in `shared` together with `validate`, so the client and the server apply exactly the same rules ([D23](decisions.md#d23)).
 
 **Mutation IDs** are `(clientId, mutationId)` with a per-client counter; **entity IDs** are UUIDs created on the phone ([D10](decisions.md#d10)). **List order** uses fractional-index string keys from a library, sorted by `(sortKey, id)` ([D20](decisions.md#d20)).
 

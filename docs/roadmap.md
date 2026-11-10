@@ -60,7 +60,7 @@ The project is finished when:
 
 - [ ] **1.1 Board model** in `shared`: `BoardState`, `Card`, operations `card.add` / `move` / `setText` / `delete`, with kotlinx.serialization
   - *Verify:* serialization round-trip tests.
-- [ ] **1.2 Board rules** in `shared`: `validate(state, op)` and the reducer `(BoardState, Op) → BoardState` with the card limit, position clamping and z-order ([D7](decisions.md#d7), [D23](decisions.md#d23))
+- [ ] **1.2 Board rules** in `shared`: `validate(state, op)` and the reducer `(BoardState, BoardOperation) → BoardState` with the card limit, position clamping and z-order ([D7](decisions.md#d7), [D23](decisions.md#d23))
   - *Verify:* `./gradlew :shared:test`.
 - [ ] **1.3 Board screen (display only)** – Hilt ([D4](decisions.md#d4)); ViewModel with a single `UiState` ([D3](decisions.md#d3)); a small `LocalBoard` class with `state: StateFlow<BoardState>` and `submit(op)`; fixed 1000 × 1600 board, one `graphicsLayer`, fit to screen on start ([D5](decisions.md#d5)); pan, zoom and double tap tested on a real phone right away ([D6](decisions.md#d6), [D26](decisions.md#d26))
   - *Verify:* seed cards are visible; pan, zoom and double tap work on a phone.
