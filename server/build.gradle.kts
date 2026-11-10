@@ -17,7 +17,6 @@ dependencies {
     implementation(libs.ktor.server.netty)
     implementation(libs.logback.classic)
 
-    // The convergence test (later stage) runs the same sync engine as the phone (D1).
     testImplementation(project(":sync"))
     testImplementation(libs.ktor.server.test.host)
     testImplementation(libs.kotlin.test)

@@ -6,7 +6,7 @@ This document records every significant technical decision made for Fridgeboard:
 
 - **T1–T11** – foundational decisions from the technical discovery (October 2026).
 - **S1–S7** – synchronization and conflict rules.
-- **D1–D26** – detailed design decisions made before implementation (October–November 2026).
+- **D1–D27** – detailed design decisions made before implementation (October–November 2026).
 - A decision is never silently changed. If it is revised, the old entry stays and points to the new one (**Amended by** / **Detailed in**).
 
 ## Index
@@ -57,6 +57,7 @@ This document records every significant technical decision made for Fridgeboard:
 | [D24](#d24) | Spotless with ktlint for code formatting | Accepted |
 | [D25](#d25) | One branch and one Pull Request per roadmap stage; CI on every push | Accepted |
 | [D26](#d26) | Gestures validated on the real board screen, no separate prototype | Accepted |
+| [D27](#d27) | Card text is limited to 500 characters | Accepted |
 
 ---
 
@@ -466,3 +467,11 @@ Server repositories sit behind interfaces (e.g. `OperationRepository`) with a Po
 
 - **Why:** a prototype would be almost the same code as the real screen, written to be thrown away.
 - **Accepted risk:** gesture problems show up a few days later, still within stage 1.
+
+### D27
+
+**Card text is limited to 500 characters.** Extends [D7](#d7).
+
+- `MAX_TEXT_LENGTH = 500` is a constant in `shared`, next to `MAX_CARDS`. `validate` rejects a longer `card.setText` with `INVALID`; the app limits the text field to the same length.
+
+- **Why:** the server must not trust the client. Without a limit, one modified client could store a huge text that is saved in the database, kept in the operation log and sent to every phone. A card is 200 × 200 units, so 500 characters is already more than fits on it.
