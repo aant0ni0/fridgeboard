@@ -60,6 +60,19 @@ class BoardViewModelTest {
     }
 
     @Test
+    fun `new cards never land on the same spot even past the corner of the board`() = runTest {
+        val viewModel = startedViewModel()
+
+        repeat(30) {
+            viewModel.addCard(visibleCenter)
+        }
+
+        val cards = viewModel.uiState.value.cards
+        val spots = cards.map { card -> Offset(card.x, card.y) }
+        assertEquals(cards.size, spots.distinct().size)
+    }
+
+    @Test
     fun `moved card is drawn on top`() = runTest {
         val viewModel = startedViewModel()
         val bottomCard = viewModel.uiState.value.cards.first()

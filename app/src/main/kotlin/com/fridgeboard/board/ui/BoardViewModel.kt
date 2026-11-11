@@ -99,14 +99,23 @@ class BoardViewModel @Inject constructor(private val boardRepository: BoardRepos
     }
 
     // A new card is shifted so it does not hide another one at exactly the same spot (D7).
+    // The board holds at most MAX_CARDS cards, so one of that many different spots is always free.
     private fun findFreeSpot(startingAt: Offset): Offset {
         var spot = startingAt
-        // The spot stops moving in the corner of the board, so the search must have a limit.
         repeat(BoardRules.MAX_CARDS) {
             if (!isCardAt(spot)) return spot
-            spot = clampToBoard(spot + Offset(NEW_CARD_SHIFT, NEW_CARD_SHIFT))
+            spot = nextSpotAfter(spot)
         }
         return spot
+    }
+
+    // Moves down and to the right; past an edge it starts again from the opposite edge.
+    private fun nextSpotAfter(spot: Offset): Offset {
+        val maxX = BoardRules.BOARD_WIDTH - BoardRules.CARD_SIZE
+        val maxY = BoardRules.BOARD_HEIGHT - BoardRules.CARD_SIZE
+        val nextX = if (spot.x + NEW_CARD_SHIFT > maxX) 0f else spot.x + NEW_CARD_SHIFT
+        val nextY = if (spot.y + NEW_CARD_SHIFT > maxY) 0f else spot.y + NEW_CARD_SHIFT
+        return Offset(nextX, nextY)
     }
 
     // Following the number of cards makes cards added one after another differ in color (D29).
