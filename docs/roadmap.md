@@ -62,14 +62,14 @@ The project is finished when:
   - *Verify:* serialization round-trip tests.
 - [ ] **1.2 Board rules** in `shared`: `validate(state, op)` and the reducer `(BoardState, BoardOperation) → BoardState` with the card limit, position clamping and z-order ([D7](decisions.md#d7), [D23](decisions.md#d23))
   - *Verify:* `./gradlew :shared:test`.
-- [ ] **1.3 Board screen (display only)** – Hilt ([D4](decisions.md#d4)); ViewModel with a single `UiState` ([D3](decisions.md#d3)); a small `LocalBoard` class with `state: StateFlow<BoardState>` and `submit(op)`; fixed 1000 × 1600 board, one `graphicsLayer`, fit to screen on start ([D5](decisions.md#d5)); pan, zoom and double tap tested on a real phone right away ([D6](decisions.md#d6), [D26](decisions.md#d26))
+- [ ] **1.3 Board screen (display only)** – Hilt ([D4](decisions.md#d4)); ViewModel with a single `UiState` ([D3](decisions.md#d3)); `BoardRepository` with `state: StateFlow<BoardState>` and `submit(operation)` ([D28](decisions.md#d28)); fixed 1000 × 1600 board, one `graphicsLayer`, fit to screen on start ([D5](decisions.md#d5)); pan, zoom and double tap tested on a real phone right away ([D6](decisions.md#d6), [D26](decisions.md#d26))
   - *Verify:* seed cards are visible; pan, zoom and double tap work on a phone.
 - [ ] **1.4 Add and move cards** – tap and long-press drag become ViewModel actions and operations
   - *Verify:* on a phone the gestures do not get in each other's way, plus a ViewModel test.
 - [ ] **1.5 Card edit view** – tap opens a card; edit text, delete
   - *Verify:* manually on a phone.
 
-`LocalBoard` has the same two members as the future `SyncEngine` (`state` and `submit`). In step 2.7b it is replaced, and the ViewModel does not change.
+In step 2.7b `BoardRepository` starts using the `SyncEngine` inside; its `state` and `submit` stay the same, so the ViewModel does not change.
 
 **Outcome:** the board and text cards work on one device, using the same board rules that the sync engine and the server will use.
 
@@ -91,7 +91,7 @@ Logic first (2.1 – 2.3), then plumbing (2.4 – 2.7b), then resilience (2.8 �
   - *Verify:* a WebSocket client test in `testApplication`.
 - [ ] **2.7a Create / join house in the app** – screens; token storage with DataStore + `datastore-tink`, excluded from backup ([D18](decisions.md#d18)); debug `network_security_config`
   - *Verify:* a phone creates a house, a second phone joins it with the code.
-- [ ] **2.7b Live board** – WebSocket transport with Ktor Client + OkHttp, ping 15 s ([D9](decisions.md#d9), [D16](decisions.md#d16)); `LocalBoard` replaced by `SyncEngine`; a simple diagnostics panel (connection state, last `seq`, pending count) to help debugging
+- [ ] **2.7b Live board** – WebSocket transport with Ktor Client + OkHttp, ping 15 s ([D9](decisions.md#d9), [D16](decisions.md#d16)); `BoardRepository` switched to the `SyncEngine`; a simple diagnostics panel (connection state, last `seq`, pending count) to help debugging
   - *Verify:* two phones see the same changes live. **Milestone.**
 - [ ] **2.8 Reconnect** – backoff with jitter; close the connection 5 s after going to the background ([D16](decisions.md#d16), [T8](decisions.md#t8))
   - *Verify:* airplane mode on one phone, edits on the other, back online → same state on both.

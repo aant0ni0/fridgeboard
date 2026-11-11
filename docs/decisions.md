@@ -6,7 +6,7 @@ This document records every significant technical decision made for Fridgeboard:
 
 - **T1–T11** – foundational decisions from the technical discovery (October 2026).
 - **S1–S7** – synchronization and conflict rules.
-- **D1–D27** – detailed design decisions made before implementation (October–November 2026).
+- **D1–D28** – detailed design decisions made before implementation (October–November 2026).
 - A decision is never silently changed. If it is revised, the old entry stays and points to the new one (**Amended by** / **Detailed in**).
 
 ## Index
@@ -58,6 +58,7 @@ This document records every significant technical decision made for Fridgeboard:
 | [D25](#d25) | One branch and one Pull Request per roadmap stage; CI on every push | Accepted |
 | [D26](#d26) | Gestures validated on the real board screen, no separate prototype | Accepted |
 | [D27](#d27) | Card text is limited to 500 characters | Accepted |
+| [D28](#d28) | Naming and package structure | Accepted |
 
 ---
 
@@ -475,3 +476,31 @@ Server repositories sit behind interfaces (e.g. `OperationRepository`) with a Po
 - `MAX_TEXT_LENGTH = 500` is a constant in `shared`, next to `MAX_CARDS`. `validate` rejects a longer `card.setText` with `INVALID`; the app limits the text field to the same length.
 
 - **Why:** the server must not trust the client. Without a limit, one modified client could store a huge text that is saved in the database, kept in the operation log and sent to every phone. A card is 200 × 200 units, so 500 characters is already more than fits on it.
+
+### D28
+
+**Naming and package structure follow Google's architecture guides; packages are grouped by feature, then by layer.**
+
+| What | Pattern | Example |
+|---|---|---|
+| Repository – the only entry point to a type of data | *data* + `Repository` | `BoardRepository` |
+| Data source – one source of data | *data* + `Local` / `Remote` + `DataSource` | `HouseLocalDataSource` |
+| Screen-level state holder | *feature* + `ViewModel` | `BoardViewModel` |
+| Screen UI state | *feature* + `UiState` | `BoardUiState` |
+| Screen composable that takes the ViewModel | *feature* + `Screen` | `BoardScreen` |
+| Test class | *class* + `Test`, test names are sentences in backticks | `BoardRulesTest` |
+
+- Names use full words, never abbreviations (`BoardOperation`, not `Op`). No `Impl` suffix: an interface is added only when there is a second implementation or a test fake needs it.
+- A repository may hold its single data source itself; it is split when a second source appears (allowed by the data layer guide).
+- Server layers: `routes` only translate HTTP and WebSocket requests into calls; `service` holds the rules and live state (e.g. `HouseRoom` with its `Mutex`) and knows nothing about HTTP or the database, so the convergence test ([D19](#d19)) runs it without a network; `data` holds repositories. Subpackages are created only when their first file appears.
+
+| Module | Packages |
+|---|---|
+| `app` | `com.fridgeboard.<feature>.ui`, `com.fridgeboard.<feature>.data`; `com.fridgeboard.di` when Hilt modules appear |
+| `shared` | `com.fridgeboard.shared.<area>` – e.g. `board`, later `protocol` |
+| `sync` | `com.fridgeboard.sync` |
+| `server` | `com.fridgeboard.server.<feature>.routes`, `.service`, `.data`; `com.fridgeboard.server.database` for the connection and Exposed tables. The features themselves are chosen in stage 2 |
+
+- **Why:** the naming patterns come from Google's [data layer](https://developer.android.com/topic/architecture/data-layer#naming-conventions) and [state holder](https://developer.android.com/topic/architecture/ui-layer/stateholders) guides, so every class name says its role. Google does not prescribe packages; grouping by feature keeps files that change together in one place, while the `ui` / `data` split keeps the layers from [D3](#d3) visible. The ViewModel depends on `BoardRepository`, so replacing the local board with the sync engine in step 2.7b happens inside the repository and the ViewModel does not change.
+- **Server:** the [Ktor documentation](https://ktor.io/docs/server-application-structure.html) recommends grouping by feature for medium-sized projects; `routes` / `service` / `data` is the most common layer naming in Kotlin and Java backends.
+- **Rejected:** packages by layer at the top (`ui/`, `data/`) – files of one feature end up scattered; flat feature packages – layers mixed in one folder.
