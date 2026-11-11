@@ -9,6 +9,7 @@ import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
+import kotlin.test.assertTrue
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.collect
@@ -82,6 +83,41 @@ class BoardViewModelTest {
         assertEquals(R.string.fridge_full, viewModel.uiState.value.messageId)
         viewModel.messageShown()
         assertNull(viewModel.uiState.value.messageId)
+    }
+
+    @Test
+    fun `tapped card is opened`() = runTest {
+        val viewModel = startedViewModel()
+        val card = viewModel.uiState.value.cards.first()
+
+        viewModel.openCard(card.id)
+
+        assertEquals(card, viewModel.uiState.value.openCard)
+    }
+
+    @Test
+    fun `closing a card saves its new text`() = runTest {
+        val viewModel = startedViewModel()
+        val card = viewModel.uiState.value.cards.first()
+        viewModel.openCard(card.id)
+
+        viewModel.closeCardAndSaveText(newText = "Buy eggs")
+
+        assertNull(viewModel.uiState.value.openCard)
+        val savedCard = viewModel.uiState.value.cards.first { boardCard -> boardCard.id == card.id }
+        assertEquals("Buy eggs", savedCard.text)
+    }
+
+    @Test
+    fun `deleted card is closed and removed from the board`() = runTest {
+        val viewModel = startedViewModel()
+        val card = viewModel.uiState.value.cards.first()
+        viewModel.openCard(card.id)
+
+        viewModel.deleteOpenCard()
+
+        assertNull(viewModel.uiState.value.openCard)
+        assertTrue(viewModel.uiState.value.cards.none { boardCard -> boardCard.id == card.id })
     }
 
     // uiState is only updated while someone collects it, like the screen does.

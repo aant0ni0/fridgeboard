@@ -24,18 +24,23 @@ import kotlinx.coroutines.flow.stateIn
 
 private const val NEW_CARD_SHIFT = 30f
 
-data class BoardUiState(val cards: List<Card>, @StringRes val messageId: Int? = null)
+data class BoardUiState(val cards: List<Card>, val openCard: Card? = null, @StringRes val messageId: Int? = null)
 
 @HiltViewModel
 class BoardViewModel @Inject constructor(private val boardRepository: BoardRepository) : ViewModel() {
+    private val openCardId = MutableStateFlow<String?>(null)
     private val messageId = MutableStateFlow<Int?>(null)
 
-    val uiState: StateFlow<BoardUiState> = combine(boardRepository.state, messageId) { board, currentMessageId ->
-        toUiState(board, currentMessageId)
+    val uiState: StateFlow<BoardUiState> = combine(
+        boardRepository.state,
+        openCardId,
+        messageId,
+    ) { board, currentOpenCardId, currentMessageId ->
+        toUiState(board, currentOpenCardId, currentMessageId)
     }.stateIn(
         scope = viewModelScope,
         started = SharingStarted.WhileSubscribed(stopTimeoutMillis = 5_000),
-        initialValue = toUiState(boardRepository.state.value, messageId = null),
+        initialValue = toUiState(boardRepository.state.value, openCardId = null, messageId = null),
     )
 
     fun addCard(visibleCenter: Offset) {
@@ -56,6 +61,25 @@ class BoardViewModel @Inject constructor(private val boardRepository: BoardRepos
 
     fun moveCard(cardId: String, x: Float, y: Float) {
         submit(BoardOperation.MoveCard(cardId, x, y))
+    }
+
+    fun openCard(cardId: String) {
+        openCardId.value = cardId
+    }
+
+    fun closeCardAndSaveText(newText: String) {
+        val cardId = openCardId.value ?: return
+        openCardId.value = null
+        val currentText = boardRepository.state.value.cards.find { card -> card.id == cardId }?.text
+        if (newText != currentText) {
+            submit(BoardOperation.SetCardText(cardId, newText))
+        }
+    }
+
+    fun deleteOpenCard() {
+        val cardId = openCardId.value ?: return
+        openCardId.value = null
+        submit(BoardOperation.DeleteCard(cardId))
     }
 
     fun messageShown() {
@@ -94,8 +118,9 @@ class BoardViewModel @Inject constructor(private val boardRepository: BoardRepos
     }
 
     // Cards later in the list are drawn on top, so the order follows z.
-    private fun toUiState(board: BoardState, messageId: Int?): BoardUiState {
+    private fun toUiState(board: BoardState, openCardId: String?, messageId: Int?): BoardUiState {
         val cardsFromBottomToTop = board.cards.sortedBy { card -> card.z }
-        return BoardUiState(cards = cardsFromBottomToTop, messageId = messageId)
+        val openCard = board.cards.find { card -> card.id == openCardId }
+        return BoardUiState(cards = cardsFromBottomToTop, openCard = openCard, messageId = messageId)
     }
 }
