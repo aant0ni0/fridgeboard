@@ -6,7 +6,7 @@ This document records every significant technical decision made for Fridgeboard:
 
 - **T1–T11** – foundational decisions from the technical discovery (October 2026).
 - **S1–S7** – synchronization and conflict rules.
-- **D1–D28** – detailed design decisions made before implementation (October–November 2026).
+- **D1–D29** – detailed design decisions made before implementation (October–November 2026).
 - A decision is never silently changed. If it is revised, the old entry stays and points to the new one (**Amended by** / **Detailed in**).
 
 ## Index
@@ -59,6 +59,7 @@ This document records every significant technical decision made for Fridgeboard:
 | [D26](#d26) | Gestures validated on the real board screen, no separate prototype | Accepted |
 | [D27](#d27) | Card text is limited to 500 characters | Accepted |
 | [D28](#d28) | Naming and package structure | Accepted |
+| [D29](#d29) | Card colors: new cards rotate colors; color can be changed | Accepted |
 
 ---
 
@@ -504,3 +505,13 @@ Server repositories sit behind interfaces (e.g. `OperationRepository`) with a Po
 - **Why:** the naming patterns come from Google's [data layer](https://developer.android.com/topic/architecture/data-layer#naming-conventions) and [state holder](https://developer.android.com/topic/architecture/ui-layer/stateholders) guides, so every class name says its role. Google does not prescribe packages; grouping by feature keeps files that change together in one place, while the `ui` / `data` split keeps the layers from [D3](#d3) visible. The ViewModel depends on `BoardRepository`, so replacing the local board with the sync engine in step 2.7b happens inside the repository and the ViewModel does not change.
 - **Server:** the [Ktor documentation](https://ktor.io/docs/server-application-structure.html) recommends grouping by feature for medium-sized projects; `routes` / `service` / `data` is the most common layer naming in Kotlin and Java backends.
 - **Rejected:** packages by layer at the top (`ui/`, `data/`) – files of one feature end up scattered; flat feature packages – layers mixed in one folder.
+
+### D29
+
+**Card colors: a new card gets the next color in turn, and the color can be changed in the card's edit view.** Extends [D7](#d7).
+
+- Colors: `YELLOW`, `PINK`, `BLUE`, `GREEN`. The color of a new card follows the number of cards on the board, so cards added one after another differ without any extra state.
+- New operation `card.setColor { cardId, color }`. It needs no lock: changing a color is a single value, so if two people change it at the same time, the last change wins (like checking a list item, [S5](#s5)).
+
+- **Why:** cards in one color look like one blob; choosing a color is a basic expectation of sticky notes and costs one operation, handled like `card.setText`.
+- **Rejected:** colors only at creation (no way to fix a color); a free color picker (more UI, colors that clash with the text).

@@ -21,6 +21,8 @@ object BoardRules {
             else -> rejectIfMissing(board, operation.cardId)
         }
 
+        is BoardOperation.SetCardColor -> rejectIfMissing(board, operation.cardId)
+
         is BoardOperation.DeleteCard -> rejectIfMissing(board, operation.cardId)
     }
 
@@ -45,6 +47,10 @@ object BoardRules {
 
             is BoardOperation.SetCardText -> board.updateCard(operation.cardId) { card ->
                 card.copy(text = operation.text)
+            }
+
+            is BoardOperation.SetCardColor -> board.updateCard(operation.cardId) { card ->
+                card.copy(color = operation.color)
             }
 
             is BoardOperation.DeleteCard -> board.copy(

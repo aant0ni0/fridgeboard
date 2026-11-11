@@ -54,7 +54,7 @@ class BoardViewModel @Inject constructor(private val boardRepository: BoardRepos
             cardType = CardType.TEXT,
             x = spot.x,
             y = spot.y,
-            color = CardColor.YELLOW,
+            color = nextCardColor(),
         )
         submit(newCard)
     }
@@ -74,6 +74,11 @@ class BoardViewModel @Inject constructor(private val boardRepository: BoardRepos
         if (newText != currentText) {
             submit(BoardOperation.SetCardText(cardId, newText))
         }
+    }
+
+    fun changeOpenCardColor(color: CardColor) {
+        val cardId = openCardId.value ?: return
+        submit(BoardOperation.SetCardColor(cardId, color))
     }
 
     fun deleteOpenCard() {
@@ -102,6 +107,13 @@ class BoardViewModel @Inject constructor(private val boardRepository: BoardRepos
             spot = clampToBoard(spot + Offset(NEW_CARD_SHIFT, NEW_CARD_SHIFT))
         }
         return spot
+    }
+
+    // Following the number of cards makes cards added one after another differ in color (D29).
+    private fun nextCardColor(): CardColor {
+        val colors = CardColor.entries
+        val cardCount = boardRepository.state.value.cards.size
+        return colors[cardCount % colors.size]
     }
 
     private fun isCardAt(spot: Offset): Boolean {

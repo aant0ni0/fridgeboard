@@ -1,12 +1,18 @@
 package com.fridgeboard.board.ui
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.input.InputTransformation
 import androidx.compose.foundation.text.input.maxLength
 import androidx.compose.foundation.text.input.rememberTextFieldState
@@ -17,16 +23,26 @@ import androidx.compose.material3.TextField
 import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import com.fridgeboard.R
 import com.fridgeboard.shared.board.BoardRules
 import com.fridgeboard.shared.board.Card
+import com.fridgeboard.shared.board.CardColor
 
 @Composable
-fun CardEditDialog(card: Card, onClose: (newText: String) -> Unit, onDelete: () -> Unit) {
+fun CardEditDialog(
+    card: Card,
+    onClose: (newText: String) -> Unit,
+    onColorChange: (CardColor) -> Unit,
+    onDelete: () -> Unit,
+) {
     val textState = rememberTextFieldState(initialText = card.text)
 
     fun close() {
@@ -54,6 +70,7 @@ fun CardEditDialog(card: Card, onClose: (newText: String) -> Unit, onDelete: () 
                     .fillMaxWidth()
                     .weight(1f),
             )
+            ColorPicker(selectedColor = card.color, onColorChange = onColorChange)
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -65,6 +82,35 @@ fun CardEditDialog(card: Card, onClose: (newText: String) -> Unit, onDelete: () 
                     Text(stringResource(R.string.done))
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun ColorPicker(selectedColor: CardColor, onColorChange: (CardColor) -> Unit) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .selectableGroup()
+            .padding(vertical = 8.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        for (color in CardColor.entries) {
+            val colorName = stringResource(color.nameId())
+            val isSelected = color == selectedColor
+            Box(
+                modifier = Modifier
+                    .size(48.dp)
+                    .clip(CircleShape)
+                    .background(color.toComposeColor())
+                    .border(if (isSelected) 3.dp else 1.dp, Color.Black, CircleShape)
+                    .selectable(
+                        selected = isSelected,
+                        onClick = { onColorChange(color) },
+                        role = Role.RadioButton,
+                    )
+                    .semantics { contentDescription = colorName },
+            )
         }
     }
 }
