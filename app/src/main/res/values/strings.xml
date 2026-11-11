@@ -3,6 +3,10 @@
     <string name="card_text_placeholder">Write something…</string>
     <string name="delete_card">Delete</string>
     <string name="done">Done</string>
+    <string name="color_yellow">Yellow</string>
+    <string name="color_pink">Pink</string>
+    <string name="color_blue">Blue</string>
+    <string name="color_green">Green</string>
     <string name="fridge_full">The fridge is full – remove something</string>
     <string name="card_not_found">This card is no longer on the board</string>
     <string name="change_not_allowed">This change is not allowed</string>

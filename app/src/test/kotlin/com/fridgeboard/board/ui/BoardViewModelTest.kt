@@ -4,10 +4,12 @@ import androidx.compose.ui.geometry.Offset
 import com.fridgeboard.R
 import com.fridgeboard.board.data.BoardRepository
 import com.fridgeboard.shared.board.BoardRules
+import com.fridgeboard.shared.board.CardColor
 import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertNotEquals
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlinx.coroutines.Dispatchers
@@ -106,6 +108,28 @@ class BoardViewModelTest {
         assertNull(viewModel.uiState.value.openCard)
         val savedCard = viewModel.uiState.value.cards.first { boardCard -> boardCard.id == card.id }
         assertEquals("Buy eggs", savedCard.text)
+    }
+
+    @Test
+    fun `cards added one after another get different colors`() = runTest {
+        val viewModel = startedViewModel()
+
+        viewModel.addCard(Offset(500f, 800f))
+        viewModel.addCard(Offset(500f, 800f))
+
+        val newestCards = viewModel.uiState.value.cards.takeLast(2)
+        assertNotEquals(newestCards[0].color, newestCards[1].color)
+    }
+
+    @Test
+    fun `open card gets the chosen color and stays open`() = runTest {
+        val viewModel = startedViewModel()
+        val card = viewModel.uiState.value.cards.first()
+        viewModel.openCard(card.id)
+
+        viewModel.changeOpenCardColor(CardColor.GREEN)
+
+        assertEquals(CardColor.GREEN, viewModel.uiState.value.openCard?.color)
     }
 
     @Test

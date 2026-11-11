@@ -68,6 +68,8 @@ The project is finished when:
   - *Verify:* on a phone the gestures do not get in each other's way, plus a ViewModel test.
 - [ ] **1.5 Card edit view** – tap opens a card; edit text, delete
   - *Verify:* manually on a phone.
+- [ ] **1.6 Card colors** – new cards rotate colors; color picker in the edit view; operation `card.setColor` ([D29](decisions.md#d29))
+  - *Verify:* `./gradlew :shared:test`, a ViewModel test, manually on a phone.
 
 In step 2.7b `BoardRepository` starts using the `SyncEngine` inside; its `state` and `submit` stay the same, so the ViewModel does not change.
 

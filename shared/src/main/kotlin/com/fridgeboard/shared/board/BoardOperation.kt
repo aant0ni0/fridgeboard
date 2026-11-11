@@ -24,6 +24,10 @@ sealed interface BoardOperation {
     data class SetCardText(val cardId: String, val text: String) : BoardOperation
 
     @Serializable
+    @SerialName("card.setColor")
+    data class SetCardColor(val cardId: String, val color: CardColor) : BoardOperation
+
+    @Serializable
     @SerialName("card.delete")
     data class DeleteCard(val cardId: String) : BoardOperation
 }

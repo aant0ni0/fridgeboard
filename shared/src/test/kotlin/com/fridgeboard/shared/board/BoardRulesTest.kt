@@ -48,6 +48,7 @@ class BoardRulesTest {
         val changesToMissingCard = listOf(
             BoardOperation.MoveCard(cardId = "missing", x = 0f, y = 0f),
             BoardOperation.SetCardText(cardId = "missing", text = "Hello"),
+            BoardOperation.SetCardColor(cardId = "missing", color = CardColor.PINK),
             BoardOperation.DeleteCard(cardId = "missing"),
         )
 
@@ -130,6 +131,24 @@ class BoardRulesTest {
 
         assertEquals("Buy milk", afterEdit.cards.first { card -> card.id == chosenCard.id }.text)
         assertEquals(otherCard, afterEdit.cards.first { card -> card.id == otherCard.id })
+    }
+
+    @Test
+    fun `new color changes only the chosen card and keeps it in place`() {
+        val board = boardWithCards(count = 2)
+        val chosenCard = board.cards.first()
+        val otherCard = board.cards.last()
+
+        val afterColorChange = BoardRules.applyOperation(
+            board,
+            BoardOperation.SetCardColor(chosenCard.id, color = CardColor.GREEN),
+            sequenceNumber = 3,
+        )
+
+        val changedCard = afterColorChange.cards.first { card -> card.id == chosenCard.id }
+
+        assertEquals(chosenCard.copy(color = CardColor.GREEN), changedCard)
+        assertEquals(otherCard, afterColorChange.cards.first { card -> card.id == otherCard.id })
     }
 
     @Test

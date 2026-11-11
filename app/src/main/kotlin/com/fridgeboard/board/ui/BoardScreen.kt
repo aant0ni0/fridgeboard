@@ -85,6 +85,7 @@ fun BoardScreen(viewModel: BoardViewModel = hiltViewModel()) {
         CardEditDialog(
             card = openCard,
             onClose = viewModel::closeCardAndSaveText,
+            onColorChange = viewModel::changeOpenCardColor,
             onDelete = viewModel::deleteOpenCard,
         )
     }
@@ -188,9 +189,12 @@ private fun CardNote(card: Card, onMove: (x: Float, y: Float) -> Unit, onOpen: (
         isDragged = false
     }
 
+    val shownX = BoardRules.clampX(card.x + dragDistance.x)
+    val shownY = BoardRules.clampY(card.y + dragDistance.y)
+
     Box(
         modifier = Modifier
-            .offset((card.x + dragDistance.x).dp, (card.y + dragDistance.y).dp)
+            .offset(shownX.dp, shownY.dp)
             .zIndex(if (isDragged) 1f else 0f)
             .size(BoardRules.CARD_SIZE.dp)
             .shadow(elevation = if (isDragged) 12.dp else 4.dp)

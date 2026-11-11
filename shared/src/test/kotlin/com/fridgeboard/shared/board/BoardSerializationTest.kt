@@ -35,6 +35,7 @@ class BoardSerializationTest {
             ),
             BoardOperation.MoveCard(cardId = "9a8b", x = 300f, y = 650f),
             BoardOperation.SetCardText(cardId = "9a8b", text = "Buy milk"),
+            BoardOperation.SetCardColor(cardId = "9a8b", color = CardColor.PINK),
             BoardOperation.DeleteCard(cardId = "9a8b"),
         )
 
