@@ -1,29 +1,101 @@
 package com.fridgeboard.board.ui
 
+import androidx.annotation.StringRes
+import androidx.compose.ui.geometry.Offset
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.fridgeboard.R
 import com.fridgeboard.board.data.BoardRepository
+import com.fridgeboard.shared.board.BoardOperation
+import com.fridgeboard.shared.board.BoardRules
 import com.fridgeboard.shared.board.BoardState
 import com.fridgeboard.shared.board.Card
+import com.fridgeboard.shared.board.CardColor
+import com.fridgeboard.shared.board.CardType
+import com.fridgeboard.shared.board.RejectionReason
 import dagger.hilt.android.lifecycle.HiltViewModel
+import java.util.UUID
 import javax.inject.Inject
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
 
-data class BoardUiState(val cards: List<Card>)
+private const val NEW_CARD_SHIFT = 30f
+
+data class BoardUiState(val cards: List<Card>, @StringRes val messageId: Int? = null)
 
 @HiltViewModel
-class BoardViewModel @Inject constructor(boardRepository: BoardRepository) : ViewModel() {
-    val uiState: StateFlow<BoardUiState> = boardRepository.state
-        .map(::toUiState)
-        .stateIn(
-            scope = viewModelScope,
-            started = SharingStarted.WhileSubscribed(stopTimeoutMillis = 5_000),
-            initialValue = toUiState(boardRepository.state.value),
+class BoardViewModel @Inject constructor(private val boardRepository: BoardRepository) : ViewModel() {
+    private val messageId = MutableStateFlow<Int?>(null)
+
+    val uiState: StateFlow<BoardUiState> = combine(boardRepository.state, messageId) { board, currentMessageId ->
+        toUiState(board, currentMessageId)
+    }.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(stopTimeoutMillis = 5_000),
+        initialValue = toUiState(boardRepository.state.value, messageId = null),
+    )
+
+    fun addCard(visibleCenter: Offset) {
+        val centeredSpot = Offset(
+            x = visibleCenter.x - BoardRules.CARD_SIZE / 2,
+            y = visibleCenter.y - BoardRules.CARD_SIZE / 2,
         )
+        val spot = findFreeSpot(startingAt = clampToBoard(centeredSpot))
+        val newCard = BoardOperation.AddCard(
+            cardId = UUID.randomUUID().toString(),
+            cardType = CardType.TEXT,
+            x = spot.x,
+            y = spot.y,
+            color = CardColor.YELLOW,
+        )
+        submit(newCard)
+    }
+
+    fun moveCard(cardId: String, x: Float, y: Float) {
+        submit(BoardOperation.MoveCard(cardId, x, y))
+    }
+
+    fun messageShown() {
+        messageId.value = null
+    }
+
+    private fun submit(operation: BoardOperation) {
+        val rejectionReason = boardRepository.submit(operation)
+        if (rejectionReason != null) {
+            messageId.value = messageFor(rejectionReason)
+        }
+    }
+
+    // A new card is shifted so it does not hide another one at exactly the same spot (D7).
+    private fun findFreeSpot(startingAt: Offset): Offset {
+        var spot = startingAt
+        // The spot stops moving in the corner of the board, so the search must have a limit.
+        repeat(BoardRules.MAX_CARDS) {
+            if (!isCardAt(spot)) return spot
+            spot = clampToBoard(spot + Offset(NEW_CARD_SHIFT, NEW_CARD_SHIFT))
+        }
+        return spot
+    }
+
+    private fun isCardAt(spot: Offset): Boolean {
+        val cards = boardRepository.state.value.cards
+        return cards.any { card -> card.x == spot.x && card.y == spot.y }
+    }
+
+    private fun clampToBoard(spot: Offset) = Offset(BoardRules.clampX(spot.x), BoardRules.clampY(spot.y))
+
+    private fun messageFor(rejectionReason: RejectionReason): Int = when (rejectionReason) {
+        RejectionReason.CARD_LIMIT -> R.string.fridge_full
+        RejectionReason.NOT_FOUND -> R.string.card_not_found
+        RejectionReason.INVALID -> R.string.change_not_allowed
+    }
 
     // Cards later in the list are drawn on top, so the order follows z.
-    private fun toUiState(board: BoardState) = BoardUiState(cards = board.cards.sortedBy { card -> card.z })
+    private fun toUiState(board: BoardState, messageId: Int?): BoardUiState {
+        val cardsFromBottomToTop = board.cards.sortedBy { card -> card.z }
+        return BoardUiState(cards = cardsFromBottomToTop, messageId = messageId)
+    }
 }

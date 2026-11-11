@@ -1,6 +1,7 @@
 package com.fridgeboard.board.ui
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.layout.Box
@@ -11,9 +12,14 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.wrapContentSize
+import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
@@ -23,15 +29,24 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.zIndex
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.fridgeboard.R
 import com.fridgeboard.shared.board.BoardRules
 import com.fridgeboard.shared.board.Card
 import com.fridgeboard.shared.board.CardColor
@@ -42,20 +57,46 @@ private val BoardBackground = Color(0xFFF5F5F5)
 @Composable
 fun BoardScreen(viewModel: BoardViewModel = hiltViewModel()) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
-    Board(cards = uiState.cards)
+    val snackbarHostState = remember { SnackbarHostState() }
+
+    val messageId = uiState.messageId
+    if (messageId != null) {
+        val message = stringResource(messageId)
+        LaunchedEffect(messageId) {
+            snackbarHostState.showSnackbar(message)
+            viewModel.messageShown()
+        }
+    }
+
+    Scaffold(
+        snackbarHost = { SnackbarHost(snackbarHostState) },
+        containerColor = FridgeBackground,
+    ) { innerPadding ->
+        Board(
+            cards = uiState.cards,
+            onAddCard = viewModel::addCard,
+            onMoveCard = viewModel::moveCard,
+            modifier = Modifier.padding(innerPadding),
+        )
+    }
 }
 
 // One board unit is drawn as 1 dp, so the layout is the same on every screen (D7).
 @Composable
-private fun Board(cards: List<Card>) {
+private fun Board(
+    cards: List<Card>,
+    onAddCard: (visibleCenter: Offset) -> Unit,
+    onMoveCard: (cardId: String, x: Float, y: Float) -> Unit,
+    modifier: Modifier = Modifier,
+) {
     BoxWithConstraints(
-        modifier = Modifier
+        modifier = modifier
             .fillMaxSize()
-            .background(FridgeBackground)
             .clipToBounds(),
     ) {
+        val density = LocalDensity.current
         val screenSize = Size(constraints.maxWidth.toFloat(), constraints.maxHeight.toFloat())
-        val boardSize = with(LocalDensity.current) {
+        val boardSize = with(density) {
             Size(BoardRules.BOARD_WIDTH.dp.toPx(), BoardRules.BOARD_HEIGHT.dp.toPx())
         }
         var viewport by remember(screenSize, boardSize) {
@@ -75,14 +116,29 @@ private fun Board(cards: List<Card>) {
                     detectTapGestures(onDoubleTap = { viewport = viewport.fitWholeBoard() })
                 },
         ) {
-            BoardSurface(cards, currentViewport = { viewport })
+            BoardSurface(cards, currentViewport = { viewport }, onMoveCard = onMoveCard)
+        }
+
+        val addCardDescription = stringResource(R.string.add_card)
+        FloatingActionButton(
+            onClick = { onAddCard(viewport.visibleBoardCenter().toBoardUnits(density)) },
+            modifier = Modifier
+                .align(Alignment.BottomEnd)
+                .padding(16.dp)
+                .semantics { contentDescription = addCardDescription },
+        ) {
+            Text(text = "+", style = MaterialTheme.typography.headlineMedium)
         }
     }
 }
 
 // The viewport is read inside graphicsLayer, so zooming and panning do not recompose the cards.
 @Composable
-private fun BoardSurface(cards: List<Card>, currentViewport: () -> BoardViewport) {
+private fun BoardSurface(
+    cards: List<Card>,
+    currentViewport: () -> BoardViewport,
+    onMoveCard: (cardId: String, x: Float, y: Float) -> Unit,
+) {
     Box(
         modifier = Modifier
             // The board is bigger than the screen, so it must be allowed to overflow its parent.
@@ -100,24 +156,56 @@ private fun BoardSurface(cards: List<Card>, currentViewport: () -> BoardViewport
     ) {
         cards.forEach { card ->
             key(card.id) {
-                CardNote(card, Modifier.offset(card.x.dp, card.y.dp))
+                CardNote(card, onMove = { x, y -> onMoveCard(card.id, x, y) })
             }
         }
     }
 }
 
 @Composable
-private fun CardNote(card: Card, modifier: Modifier = Modifier) {
+private fun CardNote(card: Card, onMove: (x: Float, y: Float) -> Unit) {
+    val haptics = LocalHapticFeedback.current
+    var isDragged by remember { mutableStateOf(false) }
+    var dragDistance by remember { mutableStateOf(Offset.Zero) }
+
+    fun finishDrag() {
+        dragDistance = Offset.Zero
+        isDragged = false
+    }
+
     Box(
-        modifier = modifier
+        modifier = Modifier
+            .offset((card.x + dragDistance.x).dp, (card.y + dragDistance.y).dp)
+            .zIndex(if (isDragged) 1f else 0f)
             .size(BoardRules.CARD_SIZE.dp)
-            .shadow(elevation = 4.dp)
+            .shadow(elevation = if (isDragged) 12.dp else 4.dp)
             .background(card.color.toComposeColor())
+            // Restarts when the card changes, so a drag always starts from its current position.
+            .pointerInput(card) {
+                detectDragGesturesAfterLongPress(
+                    onDragStart = {
+                        haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                        isDragged = true
+                    },
+                    onDrag = { change, dragAmount ->
+                        change.consume()
+                        dragDistance += dragAmount.toBoardUnits(this)
+                    },
+                    onDragEnd = {
+                        onMove(card.x + dragDistance.x, card.y + dragDistance.y)
+                        finishDrag()
+                    },
+                    onDragCancel = { finishDrag() },
+                )
+            }
             .padding(16.dp),
     ) {
         Text(text = card.text, style = MaterialTheme.typography.headlineSmall, color = Color.Black)
     }
 }
+
+// One board unit is 1 dp.
+private fun Offset.toBoardUnits(density: Density) = with(density) { Offset(x.toDp().value, y.toDp().value) }
 
 private fun CardColor.toComposeColor(): Color = when (this) {
     CardColor.YELLOW -> Color(0xFFFFF59D)

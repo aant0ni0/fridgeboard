@@ -60,7 +60,7 @@ object BoardRules {
     private fun BoardState.updateCard(cardId: String, change: (Card) -> Card): BoardState =
         copy(cards = cards.map { card -> if (card.id == cardId) change(card) else card })
 
-    private fun clampX(x: Float): Float = x.coerceIn(0f, BOARD_WIDTH - CARD_SIZE)
+    fun clampX(x: Float): Float = x.coerceIn(0f, BOARD_WIDTH - CARD_SIZE)
 
-    private fun clampY(y: Float): Float = y.coerceIn(0f, BOARD_HEIGHT - CARD_SIZE)
+    fun clampY(y: Float): Float = y.coerceIn(0f, BOARD_HEIGHT - CARD_SIZE)
 }
