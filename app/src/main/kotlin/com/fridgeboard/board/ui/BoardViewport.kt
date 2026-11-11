@@ -24,6 +24,11 @@ data class BoardViewport(
         return copy(scale = wholeBoardScale, offset = keepBoardOnScreen(Offset.Zero, wholeBoardScale))
     }
 
+    fun visibleBoardCenter(): Offset {
+        val screenCenter = Offset(screenSize.width / 2, screenSize.height / 2)
+        return (screenCenter - offset) / scale
+    }
+
     private fun fitScale(): Float = min(screenSize.width / boardSize.width, screenSize.height / boardSize.height)
 
     private fun keepBoardOnScreen(offset: Offset, scale: Float) = Offset(

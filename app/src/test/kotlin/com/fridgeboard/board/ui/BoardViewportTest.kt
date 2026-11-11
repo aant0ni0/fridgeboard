@@ -18,6 +18,13 @@ class BoardViewportTest {
     }
 
     @Test
+    fun `center of the fitted board is the center of the board`() {
+        val viewport = BoardViewport(screenSize, boardSize).fitWholeBoard()
+
+        assertEquals(Offset(x = 500f, y = 800f), viewport.visibleBoardCenter())
+    }
+
+    @Test
     fun `zooming out stops at the whole board`() {
         val wholeBoard = BoardViewport(screenSize, boardSize).fitWholeBoard()
 
