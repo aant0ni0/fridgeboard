@@ -49,7 +49,6 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.fridgeboard.R
 import com.fridgeboard.shared.board.BoardRules
 import com.fridgeboard.shared.board.Card
-import com.fridgeboard.shared.board.CardColor
 
 private val FridgeBackground = Color(0xFF9E9E9E)
 private val BoardBackground = Color(0xFFF5F5F5)
@@ -76,7 +75,17 @@ fun BoardScreen(viewModel: BoardViewModel = hiltViewModel()) {
             cards = uiState.cards,
             onAddCard = viewModel::addCard,
             onMoveCard = viewModel::moveCard,
+            onOpenCard = viewModel::openCard,
             modifier = Modifier.padding(innerPadding),
+        )
+    }
+
+    val openCard = uiState.openCard
+    if (openCard != null) {
+        CardEditDialog(
+            card = openCard,
+            onClose = viewModel::closeCardAndSaveText,
+            onDelete = viewModel::deleteOpenCard,
         )
     }
 }
@@ -87,6 +96,7 @@ private fun Board(
     cards: List<Card>,
     onAddCard: (visibleCenter: Offset) -> Unit,
     onMoveCard: (cardId: String, x: Float, y: Float) -> Unit,
+    onOpenCard: (cardId: String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     BoxWithConstraints(
@@ -116,7 +126,7 @@ private fun Board(
                     detectTapGestures(onDoubleTap = { viewport = viewport.fitWholeBoard() })
                 },
         ) {
-            BoardSurface(cards, currentViewport = { viewport }, onMoveCard = onMoveCard)
+            BoardSurface(cards, currentViewport = { viewport }, onMoveCard = onMoveCard, onOpenCard = onOpenCard)
         }
 
         val addCardDescription = stringResource(R.string.add_card)
@@ -138,6 +148,7 @@ private fun BoardSurface(
     cards: List<Card>,
     currentViewport: () -> BoardViewport,
     onMoveCard: (cardId: String, x: Float, y: Float) -> Unit,
+    onOpenCard: (cardId: String) -> Unit,
 ) {
     Box(
         modifier = Modifier
@@ -156,14 +167,18 @@ private fun BoardSurface(
     ) {
         cards.forEach { card ->
             key(card.id) {
-                CardNote(card, onMove = { x, y -> onMoveCard(card.id, x, y) })
+                CardNote(
+                    card = card,
+                    onMove = { x, y -> onMoveCard(card.id, x, y) },
+                    onOpen = { onOpenCard(card.id) },
+                )
             }
         }
     }
 }
 
 @Composable
-private fun CardNote(card: Card, onMove: (x: Float, y: Float) -> Unit) {
+private fun CardNote(card: Card, onMove: (x: Float, y: Float) -> Unit, onOpen: () -> Unit) {
     val haptics = LocalHapticFeedback.current
     var isDragged by remember { mutableStateOf(false) }
     var dragDistance by remember { mutableStateOf(Offset.Zero) }
@@ -198,6 +213,9 @@ private fun CardNote(card: Card, onMove: (x: Float, y: Float) -> Unit) {
                     onDragCancel = { finishDrag() },
                 )
             }
+            .pointerInput(card.id) {
+                detectTapGestures(onTap = { onOpen() })
+            }
             .padding(16.dp),
     ) {
         Text(text = card.text, style = MaterialTheme.typography.headlineSmall, color = Color.Black)
@@ -206,10 +224,3 @@ private fun CardNote(card: Card, onMove: (x: Float, y: Float) -> Unit) {
 
 // One board unit is 1 dp.
 private fun Offset.toBoardUnits(density: Density) = with(density) { Offset(x.toDp().value, y.toDp().value) }
-
-private fun CardColor.toComposeColor(): Color = when (this) {
-    CardColor.YELLOW -> Color(0xFFFFF59D)
-    CardColor.PINK -> Color(0xFFF8BBD0)
-    CardColor.BLUE -> Color(0xFFBBDEFB)
-    CardColor.GREEN -> Color(0xFFC8E6C9)
-}
