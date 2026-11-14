@@ -169,7 +169,7 @@ flowchart TD
 
 Inside `HouseRoom`, under the lock:
 
-1. **Deduplicate** – `mutationId ≤ lastMutationId` for that client → already applied, skip (but still confirm). A gap → protocol error.
+1. **Deduplicate** – `mutationId ≤ lastMutationId` for that client → already applied, skip. A gap is allowed ([D31](decisions.md#d31)).
 2. **Validate** – the lock is held where required (checked by `HouseRoom`), then `validate` from `shared`: the card exists and is not deleted, the card limit is respected, etc. The house's `BoardState` is kept in memory and updated with the same reducer as on the phone ([D23](decisions.md#d23)).
 3. **Assign `seq`** – the next number in the house.
 4. **Persist** – write the operation to the log and update the affected rows, in one database transaction.

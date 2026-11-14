@@ -229,10 +229,10 @@ A change accepted by the server, broadcast to **everyone in the house**, includi
 Sent **only to the author** when a mutation is refused. The app removes it from the pending list and shows a message.
 
 ```json
-{ "type": "reject", "mutationId": 8, "reason": "CARD_LIMIT", "message": "The fridge is full – remove something." }
+{ "type": "reject", "mutationId": 8, "reason": "CARD_LIMIT" }
 ```
 
-See [Rejection reasons](#7-rejection-reasons).
+See [Rejection reasons](#7-rejection-reasons). The app shows its own translated message for each reason.
 
 ### `lock.granted` / `lock.denied`
 
@@ -280,10 +280,10 @@ Forwarded to everyone except the sender, with the sender's `memberId` added.
 
 ### `error`
 
-A protocol violation (e.g. a gap in `mutationId`). The server sends this and closes the connection; the app reconnects and starts over with `hello`.
+A protocol violation (e.g. a message that cannot be read). The server sends this and closes the connection; the app reconnects and starts over with `hello`. A gap in `mutationId` is not an error ([D31](decisions.md#d31)).
 
 ```json
-{ "type": "error", "code": "MUTATION_ID_GAP", "message": "Expected mutationId 8, got 10." }
+{ "type": "error", "code": "INVALID_MESSAGE" }
 ```
 
 ## 6. Operations
