@@ -24,7 +24,11 @@ import kotlinx.coroutines.flow.stateIn
 
 private const val NEW_CARD_SHIFT = 30f
 
-data class BoardUiState(val cards: List<Card>, val openCard: Card? = null, @StringRes val messageId: Int? = null)
+data class BoardUiState(
+    val cards: List<Card>,
+    val openCard: Card? = null,
+    @StringRes val messageId: Int? = null,
+)
 
 @HiltViewModel
 class BoardViewModel @Inject constructor(private val boardRepository: BoardRepository) : ViewModel() {

@@ -17,7 +17,11 @@ sealed interface BoardOperation {
 
     @Serializable
     @SerialName("card.move")
-    data class MoveCard(val cardId: String, val x: Float, val y: Float) : BoardOperation
+    data class MoveCard(
+        val cardId: String,
+        val x: Float,
+        val y: Float,
+    ) : BoardOperation
 
     @Serializable
     @SerialName("card.setText")
