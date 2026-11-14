@@ -28,6 +28,9 @@ class SyncEngine(private val clientId: String, private val transport: Transport)
     private val rejectionChannel = Channel<RejectionReason>(Channel.UNLIMITED)
     val rejections: Flow<RejectionReason> = rejectionChannel.receiveAsFlow()
 
+    val pendingMutationCount: Int
+        get() = pendingMutations.size
+
     suspend fun submit(operation: BoardOperation): RejectionReason? {
         mutex.withLock {
             val rejectionReason = BoardRules.validate(visibleBoard.value, operation)
