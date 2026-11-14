@@ -6,7 +6,7 @@ This document records every significant technical decision made for Fridgeboard:
 
 - **T1–T11** – foundational decisions from the technical discovery (October 2026).
 - **S1–S7** – synchronization and conflict rules.
-- **D1–D29** – detailed design decisions made before implementation (October–November 2026).
+- **D1–D31** – detailed design decisions made before implementation (October–November 2026).
 - A decision is never silently changed. If it is revised, the old entry stays and points to the new one (**Amended by** / **Detailed in**).
 
 ## Index
@@ -40,7 +40,7 @@ This document records every significant technical decision made for Fridgeboard:
 | [D7](#d7) | Board geometry, card size, z-order and card limit | Accepted |
 | [D8](#d8) | Git workflow: trunk-based, PRs, squash merge, CI | Amended by D25 |
 | [D9](#d9) | Ktor Client (OkHttp) on Android, Ktor (Netty) on the server | Accepted |
-| [D10](#d10) | Mutation IDs per client; UUIDs for entities | Accepted |
+| [D10](#d10) | Mutation IDs per client; UUIDs for entities | Amended by D31 |
 | [D11](#d11) | Per-house `Mutex` on the server | Accepted |
 | [D12](#d12) | `minSdk 26`, latest stable target and libraries | Accepted |
 | [D13](#d13) | Strokes and list items in their own tables | Accepted |
@@ -60,6 +60,8 @@ This document records every significant technical decision made for Fridgeboard:
 | [D27](#d27) | Card text is limited to 500 characters | Accepted |
 | [D28](#d28) | Naming and package structure | Accepted |
 | [D29](#d29) | Card colors: new cards rotate colors; color can be changed | Accepted |
+| [D30](#d30) | Limited outgoing queue per connection; a slow phone is disconnected | Accepted |
+| [D31](#d31) | A gap in mutation IDs is allowed | Accepted |
 
 ---
 
@@ -286,6 +288,7 @@ interface Transport {
 **Mutation IDs follow Replicache: `(clientId, mutationId)`, where `mutationId` is a per-client counter.**
 
 - The server remembers `lastMutationId` for each client. A number ≤ the last one is a duplicate (skipped); a gap is a protocol error.
+- **Amended by [D31](#d31):** a gap is allowed.
 - A confirmation "processed up to N" removes every pending mutation ≤ N.
 - MVP: `clientId` is random on every app start and the counter lives in memory (no offline editing). With offline editing, both will be stored in Room.
 - **Entity IDs (cards, strokes, list items) are UUIDs generated on the phone**, because an optimistically added entity must have its ID immediately.
@@ -489,8 +492,11 @@ Server repositories sit behind interfaces (e.g. `OperationRepository`) with a Po
 | Screen-level state holder | *feature* + `ViewModel` | `BoardViewModel` |
 | Screen UI state | *feature* + `UiState` | `BoardUiState` |
 | Screen composable that takes the ViewModel | *feature* + `Screen` | `BoardScreen` |
+| Live state of one active house on the server (one instance per house) | *thing* + `Room` | `HouseRoom` |
+| Server object that hands out the room for a house | *thing* + `Registry` | `HouseRoomRegistry` |
 | Test class | *class* + `Test`, test names are sentences in backticks | `BoardRulesTest` |
 
+- `Service` is not added to names: the package already says the layer, and the suffix suggests one shared object, while `HouseRoom` exists once per active house.
 - Names use full words, never abbreviations (`BoardOperation`, not `Op`). No `Impl` suffix: an interface is added only when there is a second implementation or a test fake needs it.
 - A repository may hold its single data source itself; it is split when a second source appears (allowed by the data layer guide).
 - Server layers: `routes` only translate HTTP and WebSocket requests into calls; `service` holds the rules and live state (e.g. `HouseRoom` with its `Mutex`) and knows nothing about HTTP or the database, so the convergence test ([D19](#d19)) runs it without a network; `data` holds repositories. Subpackages are created only when their first file appears.
@@ -515,3 +521,21 @@ Server repositories sit behind interfaces (e.g. `OperationRepository`) with a Po
 
 - **Why:** cards in one color look like one blob; choosing a color is a basic expectation of sticky notes and costs one operation, handled like `card.setText`.
 - **Rejected:** colors only at creation (no way to fix a color); a free color picker (more UI, colors that clash with the text).
+
+### D30
+
+**Every connection has an outgoing queue with a limit. When a phone's queue is full, the server disconnects that phone.** Details [D11](#d11).
+
+- `HouseRoom` puts messages into each phone's queue without waiting (`trySend`). If the queue is full, the room closes it and forgets the connection; the rest of the house is not affected.
+- The phone reconnects and catches up with `hello { lastSeq }` → `sync` or `snapshot` ([S7](#s7)). Nothing is lost, because every accepted change is already in the database.
+
+- **Why:** a phone on a very slow network would otherwise make its queue grow without end and use up the server's memory. Bounded queues with disconnection of slow consumers are the standard way to protect a real-time server.
+- **Rejected:** an unlimited queue (memory risk); waiting for a slow phone (blocks the whole house).
+
+### D31
+
+**A gap in a client's mutation IDs is allowed: any ID higher than the last one is a new mutation.** Amends [D10](#d10).
+
+- Duplicates are still skipped (ID ≤ the last one).
+- **Why:** rejected mutations are not written to the operation log, so after a server restart the remembered last ID can be lower than the ID of a rejected mutation. With gaps treated as errors, the phone's next mutation would be refused again and again. A phone sends its mutations in order over one connection, so a gap only means mutations that were rejected or lost – never a wrong order.
+- **Rejected:** storing every client's last ID in a separate table (more storage and code for the same result); writing rejected mutations to the log.
