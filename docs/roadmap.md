@@ -83,7 +83,7 @@ Logic first (2.1 – 2.3), then plumbing (2.4 – 2.7b), then resilience (2.8 �
   - *Verify:* `./gradlew :server:test`.
 - [x] **2.2 `SyncEngine`** in `sync` – confirmed state + pending mutations, `Transport` interface, handling of `reject`, `hello { lastSeq }` and resending pending mutations after a reconnect ([D2](decisions.md#d2), [D10](decisions.md#d10))
   - *Verify:* `./gradlew :sync:test`.
-- [ ] **2.3 Convergence test, in-memory level** – several `SyncEngine` clients talk to `HouseRoom` through an in-memory transport; random operations, random disconnects, fixed seed ([D19](decisions.md#d19))
+- [x] **2.3 Convergence test, in-memory level** – several `SyncEngine` clients talk to `HouseRoom` through an in-memory transport; random operations, random disconnects, fixed seed ([D19](decisions.md#d19))
   - *Verify:* the test passes for many rounds.
 - [ ] **2.4 PostgreSQL** – Docker Compose (server + PostgreSQL), Flyway migration `V1__init.sql` (house, member, board, card, operation), Exposed repository ([T6](decisions.md#t6), [D14](decisions.md#d14))
   - *Verify:* `docker compose up -d`; a Testcontainers test runs the migration.
