@@ -1,0 +1,42 @@
+package com.fridgeboard.shared.protocol
+
+import com.fridgeboard.shared.board.BoardOperation
+import com.fridgeboard.shared.board.BoardState
+import com.fridgeboard.shared.board.RejectionReason
+import kotlinx.serialization.SerialName
+import kotlinx.serialization.Serializable
+
+@Serializable
+sealed interface ServerMessage {
+    @Serializable
+    @SerialName("op")
+    data class OperationAccepted(
+        @SerialName("seq") val sequenceNumber: Long,
+        val clientId: String,
+        val mutationId: Long,
+        @SerialName("op") val operation: BoardOperation,
+    ) : ServerMessage
+
+    @Serializable
+    @SerialName("reject")
+    data class MutationRejected(val mutationId: Long, val reason: RejectionReason) : ServerMessage
+
+    @Serializable
+    @SerialName("sync")
+    data class CatchUp(@SerialName("ops") val operations: List<SequencedOperation>, val lastMutationId: Long) :
+        ServerMessage
+
+    @Serializable
+    @SerialName("snapshot")
+    data class Snapshot(
+        @SerialName("seq") val sequenceNumber: Long,
+        val board: BoardState,
+        val lastMutationId: Long,
+    ) : ServerMessage
+}
+
+@Serializable
+data class SequencedOperation(
+    @SerialName("seq") val sequenceNumber: Long,
+    @SerialName("op") val operation: BoardOperation,
+)
