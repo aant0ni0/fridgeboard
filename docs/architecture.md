@@ -294,9 +294,8 @@ If the server rejects the change (e.g. the board already has 40 cards), Anna's p
 **Reconnect** ([S7](decisions.md#s7), [D16](decisions.md#d16)):
 
 1. The connection drops; the app retries after 0.5 → 1 → 2 → 4 → 8 → 10 s (with ±20% jitter).
-2. After connecting, the app sends `hello { lastSeq }`.
+2. After connecting, the app sends `hello { lastSeq }` and right after it all its pending mutations, in order; duplicates are skipped by `mutationId` ([D10](decisions.md#d10)).
 3. The server replies with the missed operations from the log, or with the **full board** if more than 500 changes are missing.
-4. The app resends all its pending mutations; duplicates are skipped by `mutationId` ([D10](decisions.md#d10)).
 
 **Offline mode is read-only in the MVP** ([S6](decisions.md#s6)). Without a connection, the app shows the last confirmed board from Room with a "No connection – view only" banner and blocks editing. This removes offline edit conflicts. Offline editing can be added later with a persisted queue of pending mutations.
 

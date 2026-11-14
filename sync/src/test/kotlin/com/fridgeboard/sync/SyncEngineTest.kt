@@ -1,0 +1,177 @@
+package com.fridgeboard.sync
+
+import com.fridgeboard.shared.board.BoardOperation
+import com.fridgeboard.shared.board.BoardState
+import com.fridgeboard.shared.board.Card
+import com.fridgeboard.shared.board.CardColor
+import com.fridgeboard.shared.board.CardType
+import com.fridgeboard.shared.board.RejectionReason
+import com.fridgeboard.shared.protocol.ClientMessage
+import com.fridgeboard.shared.protocol.SequencedOperation
+import com.fridgeboard.shared.protocol.ServerMessage
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertNull
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.test.runTest
+
+private const val CLIENT_ID = "anna"
+private const val OTHER_CLIENT_ID = "ben"
+
+class SyncEngineTest {
+    private val transport = RecordingTransport()
+    private val engine = SyncEngine(CLIENT_ID, transport)
+
+    @Test
+    fun `submitted change shows on the board at once and is sent to the server`() = runTest {
+        val rejectionReason = engine.submit(addCard("milk"))
+
+        assertNull(rejectionReason)
+        assertEquals(listOf("milk"), visibleCardIds())
+        assertEquals(listOf<ClientMessage>(ClientMessage.Mutation(1, addCard("milk"))), transport.sentMessages)
+    }
+
+    @Test
+    fun `change that breaks the rules is refused at once and not sent`() = runTest {
+        val rejectionReason = engine.submit(BoardOperation.DeleteCard("missing"))
+
+        assertEquals(RejectionReason.NOT_FOUND, rejectionReason)
+        assertEquals(emptyList(), transport.sentMessages)
+    }
+
+    @Test
+    fun `change from another phone appears on the board`() = runTest {
+        engine.receive(accepted(sequenceNumber = 1, OTHER_CLIENT_ID, mutationId = 1, addCard("eggs")))
+
+        assertEquals(listOf("eggs"), visibleCardIds())
+    }
+
+    @Test
+    fun `own change confirmed by the server is no longer pending`() = runTest {
+        engine.submit(addCard("milk"))
+        engine.receive(accepted(sequenceNumber = 1, CLIENT_ID, mutationId = 1, addCard("milk")))
+
+        engine.receive(accepted(sequenceNumber = 2, OTHER_CLIENT_ID, mutationId = 1, BoardOperation.DeleteCard("milk")))
+
+        assertEquals(emptyList(), visibleCardIds())
+    }
+
+    @Test
+    fun `rejected change disappears and the reason is reported`() = runTest {
+        engine.submit(addCard("milk"))
+
+        engine.receive(ServerMessage.MutationRejected(mutationId = 1, reason = RejectionReason.CARD_LIMIT))
+
+        assertEquals(emptyList(), visibleCardIds())
+        assertEquals(RejectionReason.CARD_LIMIT, engine.rejections.first())
+    }
+
+    @Test
+    fun `pending move stays on top of a move from another phone`() = runTest {
+        engine.receive(accepted(sequenceNumber = 1, OTHER_CLIENT_ID, mutationId = 1, addCard("milk")))
+        engine.submit(BoardOperation.MoveCard("milk", x = 300f, y = 300f))
+
+        engine.receive(
+            accepted(
+                sequenceNumber = 2,
+                OTHER_CLIENT_ID,
+                mutationId = 2,
+                BoardOperation.MoveCard("milk", x = 500f, y = 500f),
+            ),
+        )
+
+        val card = visibleCard("milk")
+        assertEquals(300f, card.x)
+        assertEquals(300f, card.y)
+    }
+
+    @Test
+    fun `pending change to a card deleted by another phone is hidden`() = runTest {
+        engine.receive(accepted(sequenceNumber = 1, OTHER_CLIENT_ID, mutationId = 1, addCard("milk")))
+        engine.submit(BoardOperation.MoveCard("milk", x = 300f, y = 300f))
+
+        engine.receive(accepted(sequenceNumber = 2, OTHER_CLIENT_ID, mutationId = 2, BoardOperation.DeleteCard("milk")))
+
+        assertEquals(emptyList(), visibleCardIds())
+    }
+
+    @Test
+    fun `phone says hello with the last sequence number it knows`() = runTest {
+        engine.receive(accepted(sequenceNumber = 1, OTHER_CLIENT_ID, mutationId = 1, addCard("eggs")))
+
+        engine.onConnected()
+
+        assertEquals(
+            listOf<ClientMessage>(ClientMessage.Hello(CLIENT_ID, lastSequenceNumber = 1)),
+            transport.sentMessages,
+        )
+    }
+
+    @Test
+    fun `pending changes are sent again right after hello and in order`() = runTest {
+        engine.submit(addCard("milk"))
+        engine.submit(addCard("eggs"))
+        transport.sentMessages.clear()
+
+        engine.onConnected()
+
+        val expected = listOf(
+            ClientMessage.Hello(CLIENT_ID, lastSequenceNumber = 0),
+            ClientMessage.Mutation(1, addCard("milk")),
+            ClientMessage.Mutation(2, addCard("eggs")),
+        )
+        assertEquals(expected, transport.sentMessages)
+    }
+
+    @Test
+    fun `catch-up drops changes the server already processed`() = runTest {
+        engine.submit(addCard("milk"))
+        engine.submit(addCard("eggs"))
+        val milkOperation = SequencedOperation(sequenceNumber = 1, operation = addCard("milk"))
+
+        engine.receive(ServerMessage.CatchUp(operations = listOf(milkOperation), lastMutationId = 1))
+        transport.sentMessages.clear()
+        engine.onConnected()
+
+        val expected = listOf(
+            ClientMessage.Hello(CLIENT_ID, lastSequenceNumber = 1),
+            ClientMessage.Mutation(2, addCard("eggs")),
+        )
+        assertEquals(expected, transport.sentMessages)
+        assertEquals(listOf("milk", "eggs"), visibleCardIds())
+    }
+
+    @Test
+    fun `snapshot replaces the whole board`() = runTest {
+        engine.receive(accepted(sequenceNumber = 1, OTHER_CLIENT_ID, mutationId = 1, addCard("old")))
+        val board =
+            BoardState(cards = listOf(Card("new", CardType.TEXT, x = 0f, y = 0f, z = 7, color = CardColor.BLUE)))
+
+        engine.receive(ServerMessage.Snapshot(sequenceNumber = 7, board = board, lastMutationId = 0))
+        engine.onConnected()
+
+        assertEquals(listOf("new"), visibleCardIds())
+        assertEquals(
+            listOf<ClientMessage>(ClientMessage.Hello(CLIENT_ID, lastSequenceNumber = 7)),
+            transport.sentMessages,
+        )
+    }
+
+    private fun visibleCardIds(): List<String> = engine.visibleBoard.value.cards.map { card -> card.id }
+
+    private fun visibleCard(cardId: String): Card = engine.visibleBoard.value.cards.single { card -> card.id == cardId }
+
+    private fun addCard(cardId: String) =
+        BoardOperation.AddCard(cardId, CardType.TEXT, x = 0f, y = 0f, color = CardColor.YELLOW)
+
+    private fun accepted(sequenceNumber: Long, clientId: String, mutationId: Long, operation: BoardOperation) =
+        ServerMessage.OperationAccepted(sequenceNumber, clientId, mutationId, operation)
+}
+
+private class RecordingTransport : Transport {
+    val sentMessages = mutableListOf<ClientMessage>()
+
+    override fun send(message: ClientMessage) {
+        sentMessages.add(message)
+    }
+}
