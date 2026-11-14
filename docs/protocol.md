@@ -98,8 +98,8 @@ sequenceDiagram
     App->>Server: WebSocket handshake + Authorization header
     Server-->>App: 101 Switching Protocols
     App->>Server: hello { clientId, lastSeq }
+    App->>Server: resend pending mutations, right after hello
     Server-->>App: sync (catch-up) or snapshot (full state)
-    App->>Server: resend pending mutations
     Note over App,Server: live session: mutations, ops, locks, presence
     App--xServer: app in background for 5 s → close
 ```
@@ -186,7 +186,7 @@ The reply to `hello` when the gap is small: the missed operations in order ([S7]
 }
 ```
 
-`lastMutationId` is the last mutation of **this client** that the server has processed – applied or rejected. The app drops every pending mutation with an ID ≤ this value and resends the rest ([D10](decisions.md#d10)).
+`lastMutationId` is the last mutation of **this client** that the server has processed – applied or rejected. The app drops every pending mutation with an ID ≤ this value ([D10](decisions.md#d10)). It does not resend anything here: pending mutations were already resent right after `hello`, so a new change can never overtake an older one.
 
 ### `snapshot`
 

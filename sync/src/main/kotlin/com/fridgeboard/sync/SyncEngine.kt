@@ -1,0 +1,112 @@
+package com.fridgeboard.sync
+
+import com.fridgeboard.shared.board.BoardOperation
+import com.fridgeboard.shared.board.BoardRules
+import com.fridgeboard.shared.board.BoardState
+import com.fridgeboard.shared.board.RejectionReason
+import com.fridgeboard.shared.protocol.ClientMessage
+import com.fridgeboard.shared.protocol.ServerMessage
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.receiveAsFlow
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+
+class SyncEngine(private val clientId: String, private val transport: Transport) {
+    private val mutex = Mutex()
+    private var confirmedBoard = BoardState()
+    private var lastSequenceNumber = 0L
+    private var lastCreatedMutationId = 0L
+    private val pendingMutations = mutableListOf<ClientMessage.Mutation>()
+
+    private val mutableVisibleBoard = MutableStateFlow(BoardState())
+    val visibleBoard: StateFlow<BoardState> = mutableVisibleBoard.asStateFlow()
+
+    private val rejectionChannel = Channel<RejectionReason>(Channel.UNLIMITED)
+    val rejections: Flow<RejectionReason> = rejectionChannel.receiveAsFlow()
+
+    suspend fun submit(operation: BoardOperation): RejectionReason? {
+        mutex.withLock {
+            val rejectionReason = BoardRules.validate(visibleBoard.value, operation)
+            if (rejectionReason != null) return rejectionReason
+
+            lastCreatedMutationId++
+            val mutation = ClientMessage.Mutation(lastCreatedMutationId, operation)
+            pendingMutations.add(mutation)
+            showVisibleBoard()
+            transport.send(mutation)
+            return null
+        }
+    }
+
+    suspend fun onConnected() {
+        mutex.withLock {
+            transport.send(ClientMessage.Hello(clientId, lastSequenceNumber))
+            for (pendingMutation in pendingMutations) {
+                transport.send(pendingMutation)
+            }
+        }
+    }
+
+    suspend fun receive(message: ServerMessage) {
+        mutex.withLock {
+            when (message) {
+                is ServerMessage.OperationAccepted -> confirmOperation(message)
+                is ServerMessage.MutationRejected -> dropRejectedMutation(message)
+                is ServerMessage.CatchUp -> catchUp(message)
+                is ServerMessage.Snapshot -> replaceBoard(message)
+            }
+            showVisibleBoard()
+        }
+    }
+
+    private fun confirmOperation(message: ServerMessage.OperationAccepted) {
+        applyConfirmedOperation(message.sequenceNumber, message.operation)
+        if (message.clientId == clientId) {
+            dropPendingUpTo(message.mutationId)
+        }
+    }
+
+    private fun dropRejectedMutation(message: ServerMessage.MutationRejected) {
+        dropPendingUpTo(message.mutationId)
+        rejectionChannel.trySend(message.reason)
+    }
+
+    private fun catchUp(message: ServerMessage.CatchUp) {
+        for (sequencedOperation in message.operations) {
+            applyConfirmedOperation(sequencedOperation.sequenceNumber, sequencedOperation.operation)
+        }
+        dropPendingUpTo(message.lastMutationId)
+    }
+
+    private fun replaceBoard(message: ServerMessage.Snapshot) {
+        confirmedBoard = message.board
+        lastSequenceNumber = message.sequenceNumber
+        dropPendingUpTo(message.lastMutationId)
+    }
+
+    private fun applyConfirmedOperation(sequenceNumber: Long, operation: BoardOperation) {
+        confirmedBoard = BoardRules.applyOperation(confirmedBoard, operation, sequenceNumber)
+        lastSequenceNumber = sequenceNumber
+    }
+
+    private fun dropPendingUpTo(mutationId: Long) {
+        pendingMutations.removeAll { pendingMutation -> pendingMutation.mutationId <= mutationId }
+    }
+
+    private fun showVisibleBoard() {
+        var board = confirmedBoard
+        var sequenceNumber = lastSequenceNumber
+        for (pendingMutation in pendingMutations) {
+            val rejectionReason = BoardRules.validate(board, pendingMutation.operation)
+            if (rejectionReason != null) continue
+
+            sequenceNumber++
+            board = BoardRules.applyOperation(board, pendingMutation.operation, sequenceNumber)
+        }
+        mutableVisibleBoard.value = board
+    }
+}

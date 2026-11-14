@@ -79,9 +79,9 @@ In step 2.7b `BoardRepository` starts using the `SyncEngine` inside; its `state`
 
 Logic first (2.1 – 2.3), then plumbing (2.4 – 2.7b), then resilience (2.8 – 2.10). Steps 2.1 and 2.2 contain all the reconnect logic, so the convergence test in 2.3 can cover disconnects; later steps only connect it to the network.
 
-- [ ] **2.1 `HouseRoom` in memory** – `Mutex`, dedupe, `validate` + reducer from `shared`, `seq` assignment, broadcast; catch-up on `hello` (`sync` / `snapshot`); in-memory repository ([D11](decisions.md#d11), [D19](decisions.md#d19), [D23](decisions.md#d23), [S7](decisions.md#s7))
+- [x] **2.1 `HouseRoom` in memory** – `Mutex`, dedupe, `validate` + reducer from `shared`, `seq` assignment, broadcast; catch-up on `hello` (`sync` / `snapshot`); in-memory repository ([D11](decisions.md#d11), [D19](decisions.md#d19), [D23](decisions.md#d23), [S7](decisions.md#s7))
   - *Verify:* `./gradlew :server:test`.
-- [ ] **2.2 `SyncEngine`** in `sync` – confirmed state + pending mutations, `Transport` interface, handling of `reject`, `hello { lastSeq }` and resending pending mutations after a reconnect ([D2](decisions.md#d2), [D10](decisions.md#d10))
+- [x] **2.2 `SyncEngine`** in `sync` – confirmed state + pending mutations, `Transport` interface, handling of `reject`, `hello { lastSeq }` and resending pending mutations after a reconnect ([D2](decisions.md#d2), [D10](decisions.md#d10))
   - *Verify:* `./gradlew :sync:test`.
 - [ ] **2.3 Convergence test, in-memory level** – several `SyncEngine` clients talk to `HouseRoom` through an in-memory transport; random operations, random disconnects, fixed seed ([D19](decisions.md#d19))
   - *Verify:* the test passes for many rounds.
