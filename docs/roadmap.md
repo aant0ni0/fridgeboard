@@ -87,7 +87,7 @@ Logic first (2.1 – 2.3), then plumbing (2.4 – 2.7b), then resilience (2.8 �
   - *Verify:* the test passes for many rounds.
 - [x] **2.4 PostgreSQL** – Docker Compose (server + PostgreSQL), Flyway migration `V1__create_board_tables.sql` (house, board, card, operation; `member` comes with 2.5), Exposed repository that loads the board from `card` ([T6](decisions.md#t6), [D14](decisions.md#d14), [D32](decisions.md#d32))
   - *Verify:* `docker compose up -d`; a Testcontainers test runs the migration.
-- [ ] **2.5 HTTP: houses** – create a house, join with an invite code, token hashing ([protocol](protocol.md#2-http-api))
+- [ ] **2.5 HTTP: houses** – create a house, join with an invite code, token hashing, rate limits and input checks ([D34](decisions.md#d34)) ([protocol](protocol.md#2-http-api))
   - *Verify:* `testApplication` tests.
 - [ ] **2.6 WebSocket endpoint** – bearer authentication ([D17](decisions.md#d17)); connects each socket to its `HouseRoom`; a send queue per connection; incoming `clientId` and card IDs must be UUIDs, otherwise `error INVALID_MESSAGE` (the database rejects other IDs)
   - *Verify:* a WebSocket client test in `testApplication`.
@@ -153,3 +153,4 @@ Added in this order if there is time left. None of them is part of the MVP commi
 8. Real-time co-editing of text (CRDT)
 9. Google Play release
 10. List / grid view of the board as an alternative layout
+11. Changing the invite code and removing a member from a house ([D34](decisions.md#d34))
