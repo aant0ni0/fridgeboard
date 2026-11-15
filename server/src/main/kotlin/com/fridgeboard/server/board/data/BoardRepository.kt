@@ -19,7 +19,7 @@ data class SavedBoard(
 interface BoardRepository {
     suspend fun loadBoard(houseId: String): SavedBoard
 
-    suspend fun save(houseId: String, loggedOperation: LoggedOperation)
+    suspend fun save(houseId: String, loggedOperation: LoggedOperation, updatedBoard: BoardState)
 
     suspend fun loadOperationsAfter(houseId: String, sequenceNumber: Long): List<LoggedOperation>
 }

@@ -5,10 +5,12 @@ import kotlinx.serialization.Serializable
 
 @Serializable
 sealed interface BoardOperation {
+    val cardId: String
+
     @Serializable
     @SerialName("card.add")
     data class AddCard(
-        val cardId: String,
+        override val cardId: String,
         val cardType: CardType,
         val x: Float,
         val y: Float,
@@ -18,20 +20,20 @@ sealed interface BoardOperation {
     @Serializable
     @SerialName("card.move")
     data class MoveCard(
-        val cardId: String,
+        override val cardId: String,
         val x: Float,
         val y: Float,
     ) : BoardOperation
 
     @Serializable
     @SerialName("card.setText")
-    data class SetCardText(val cardId: String, val text: String) : BoardOperation
+    data class SetCardText(override val cardId: String, val text: String) : BoardOperation
 
     @Serializable
     @SerialName("card.setColor")
-    data class SetCardColor(val cardId: String, val color: CardColor) : BoardOperation
+    data class SetCardColor(override val cardId: String, val color: CardColor) : BoardOperation
 
     @Serializable
     @SerialName("card.delete")
-    data class DeleteCard(val cardId: String) : BoardOperation
+    data class DeleteCard(override val cardId: String) : BoardOperation
 }

@@ -7,9 +7,11 @@ import com.fridgeboard.shared.board.BoardRules
 import com.fridgeboard.shared.protocol.ClientMessage
 import com.fridgeboard.shared.protocol.SequencedOperation
 import com.fridgeboard.shared.protocol.ServerMessage
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.channels.SendChannel
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 
 private const val MAX_CATCH_UP_OPERATIONS = 500
 
@@ -58,17 +60,24 @@ class HouseRoom private constructor(
                 mutationId = mutation.mutationId,
                 operation = mutation.operation,
             )
-            // Saved before anyone is told, so no phone ever sees a change that could be lost.
-            boardRepository.save(houseId, loggedOperation)
-            remember(loggedOperation)
-            sendToEveryone(
-                ServerMessage.OperationAccepted(
-                    sequenceNumber = loggedOperation.sequenceNumber,
-                    clientId = clientId,
-                    mutationId = mutation.mutationId,
-                    operation = mutation.operation,
-                ),
-            )
+            val updatedBoard = BoardRules.applyOperation(board, mutation.operation, loggedOperation.sequenceNumber)
+            // Once saving starts, it must finish even if this phone disconnects meanwhile.
+            // Otherwise the database would have a change that this room does not remember.
+            withContext(NonCancellable) {
+                // Saved before anyone is told, so no phone ever sees a change that could be lost.
+                boardRepository.save(houseId, loggedOperation, updatedBoard)
+                board = updatedBoard
+                lastSequenceNumber = loggedOperation.sequenceNumber
+                lastMutationIdByClient[clientId] = mutation.mutationId
+                sendToEveryone(
+                    ServerMessage.OperationAccepted(
+                        sequenceNumber = loggedOperation.sequenceNumber,
+                        clientId = clientId,
+                        mutationId = mutation.mutationId,
+                        operation = mutation.operation,
+                    ),
+                )
+            }
         }
     }
 
@@ -94,12 +103,6 @@ class HouseRoom private constructor(
             SequencedOperation(loggedOperation.sequenceNumber, loggedOperation.operation)
         }
         return ServerMessage.CatchUp(missedSequencedOperations, lastMutationId)
-    }
-
-    private fun remember(loggedOperation: LoggedOperation) {
-        board = BoardRules.applyOperation(board, loggedOperation.operation, loggedOperation.sequenceNumber)
-        lastSequenceNumber = loggedOperation.sequenceNumber
-        lastMutationIdByClient[loggedOperation.clientId] = loggedOperation.mutationId
     }
 
     private fun sendToEveryone(message: ServerMessage) {

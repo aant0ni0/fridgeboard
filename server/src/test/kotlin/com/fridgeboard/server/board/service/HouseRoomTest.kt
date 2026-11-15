@@ -1,6 +1,6 @@
 package com.fridgeboard.server.board.service
 
-import com.fridgeboard.server.board.data.InMemoryBoardRepository
+import com.fridgeboard.server.board.data.FakeBoardRepository
 import com.fridgeboard.shared.board.BoardOperation
 import com.fridgeboard.shared.board.BoardRules
 import com.fridgeboard.shared.board.CardColor
@@ -10,16 +10,20 @@ import com.fridgeboard.shared.protocol.ClientMessage
 import com.fridgeboard.shared.protocol.ServerMessage
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFails
 import kotlin.test.assertIs
 import kotlin.test.assertTrue
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.channels.ReceiveChannel
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 
 private const val HOUSE_ID = "house-1"
 
 class HouseRoomTest {
-    private val boardRepository = InMemoryBoardRepository()
+    private val boardRepository = FakeBoardRepository()
 
     @Test
     fun `accepted change reaches everyone with the next sequence number`() = runTest {
@@ -62,6 +66,44 @@ class HouseRoomTest {
 
         assertEquals(1, annaOutbox.receivedMessages().size)
         assertEquals(1, boardRepository.loadOperationsAfter(HOUSE_ID, sequenceNumber = 0).size)
+    }
+
+    @Test
+    fun `change that cannot be saved is not applied and not sent`() = runTest {
+        val room = HouseRoom.load(HOUSE_ID, boardRepository)
+        val annaOutbox = joinedOutbox(room, clientId = "anna")
+        boardRepository.isSaveFailing = true
+
+        assertFails {
+            room.receive("anna", addCard(mutationId = 1, cardId = "milk"))
+        }
+        assertEquals(emptyList(), annaOutbox.receivedMessages())
+
+        boardRepository.isSaveFailing = false
+        room.receive("anna", addCard(mutationId = 1, cardId = "milk"))
+        val accepted = assertIs<ServerMessage.OperationAccepted>(annaOutbox.receivedMessages().single())
+        assertEquals(1, accepted.sequenceNumber)
+    }
+
+    @Test
+    fun `change saved while its phone disconnects is still remembered`() = runTest {
+        val room = HouseRoom.load(HOUSE_ID, boardRepository)
+        val annaOutbox = joinedOutbox(room, clientId = "anna")
+        val savingCanFinish = CompletableDeferred<Unit>()
+        boardRepository.pauseAfterSaving = savingCanFinish
+
+        val receiving = launch { room.receive("anna", addCard(mutationId = 1, cardId = "milk")) }
+        runCurrent()
+        receiving.cancel()
+        savingCanFinish.complete(Unit)
+        receiving.join()
+
+        boardRepository.pauseAfterSaving = null
+        room.receive("anna", addCard(mutationId = 2, cardId = "eggs"))
+        val sequenceNumbers = annaOutbox.receivedMessages().map { message ->
+            assertIs<ServerMessage.OperationAccepted>(message).sequenceNumber
+        }
+        assertEquals(listOf(1L, 2L), sequenceNumbers)
     }
 
     @Test

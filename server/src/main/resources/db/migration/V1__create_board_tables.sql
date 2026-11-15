@@ -11,7 +11,7 @@ CREATE TABLE board (
 );
 
 CREATE TABLE card (
-    id UUID PRIMARY KEY,
+    id UUID NOT NULL,
     board_id UUID NOT NULL REFERENCES board (id),
     type TEXT NOT NULL,
     x REAL NOT NULL,
@@ -19,10 +19,9 @@ CREATE TABLE card (
     z BIGINT NOT NULL,
     color TEXT NOT NULL,
     text TEXT NOT NULL DEFAULT '',
-    deleted BOOLEAN NOT NULL DEFAULT FALSE
+    deleted BOOLEAN NOT NULL DEFAULT FALSE,
+    PRIMARY KEY (board_id, id)
 );
-
-CREATE INDEX card_board_id_index ON card (board_id);
 
 CREATE TABLE operation (
     house_id UUID NOT NULL REFERENCES house (id),
