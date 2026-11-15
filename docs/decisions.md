@@ -6,7 +6,7 @@ This document records every significant technical decision made for Fridgeboard:
 
 - **T1–T11** – foundational decisions from the technical discovery (October 2026).
 - **S1–S7** – synchronization and conflict rules.
-- **D1–D31** – detailed design decisions made before implementation (October–November 2026).
+- **D1–D32** – detailed design decisions made before implementation (October–November 2026).
 - A decision is never silently changed. If it is revised, the old entry stays and points to the new one (**Amended by** / **Detailed in**).
 
 ## Index
@@ -62,6 +62,7 @@ This document records every significant technical decision made for Fridgeboard:
 | [D29](#d29) | Card colors: new cards rotate colors; color can be changed | Accepted |
 | [D30](#d30) | Limited outgoing queue per connection; a slow phone is disconnected | Accepted |
 | [D31](#d31) | A gap in mutation IDs is allowed | Accepted |
+| [D32](#d32) | Load a house from the `card` table, not by replaying the log | Accepted |
 
 ---
 
@@ -539,3 +540,13 @@ Server repositories sit behind interfaces (e.g. `OperationRepository`) with a Po
 - Duplicates are still skipped (ID ≤ the last one).
 - **Why:** rejected mutations are not written to the operation log, so after a server restart the remembered last ID can be lower than the ID of a rejected mutation. With gaps treated as errors, the phone's next mutation would be refused again and again. A phone sends its mutations in order over one connection, so a gap only means mutations that were rejected or lost – never a wrong order.
 - **Rejected:** storing every client's last ID in a separate table (more storage and code for the same result); writing rejected mutations to the log.
+
+### D32
+
+**When a house is loaded, its board is read from the `card` table; the operation log is not replayed.** Every accepted change is written to the log and to `card` in one transaction.
+
+- The last `seq` and each client's `lastMutationId` are still the highest values in the log ([D10](#d10)).
+- The log is needed only for catch-up after a reconnect ([S7](#s7)) and for these two numbers.
+- **Why:** loading a house does not get slower as its history grows, and the current board can be read with plain SQL.
+- **Rejected:** replaying the whole log on every load (less code, but slower the longer a house is used).
+- **Future:** deleting old log entries will need each client's `lastMutationId` stored outside the log.

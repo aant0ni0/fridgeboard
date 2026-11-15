@@ -1,9 +1,9 @@
 package com.fridgeboard.server.board.service
 
+import com.fridgeboard.server.board.data.BoardRepository
 import com.fridgeboard.server.board.data.LoggedOperation
-import com.fridgeboard.server.board.data.OperationRepository
+import com.fridgeboard.server.board.data.SavedBoard
 import com.fridgeboard.shared.board.BoardRules
-import com.fridgeboard.shared.board.BoardState
 import com.fridgeboard.shared.protocol.ClientMessage
 import com.fridgeboard.shared.protocol.SequencedOperation
 import com.fridgeboard.shared.protocol.ServerMessage
@@ -15,12 +15,13 @@ private const val MAX_CATCH_UP_OPERATIONS = 500
 
 class HouseRoom private constructor(
     private val houseId: String,
-    private val operationRepository: OperationRepository,
+    private val boardRepository: BoardRepository,
+    savedBoard: SavedBoard,
 ) {
     private val mutex = Mutex()
-    private var board = BoardState()
-    private var lastSequenceNumber = 0L
-    private val lastMutationIdByClient = mutableMapOf<String, Long>()
+    private var board = savedBoard.board
+    private var lastSequenceNumber = savedBoard.lastSequenceNumber
+    private val lastMutationIdByClient = savedBoard.lastMutationIdByClient.toMutableMap()
     private class Connection(val outbox: SendChannel<ServerMessage>, val disconnect: () -> Unit)
 
     private val connectionByClient = mutableMapOf<String, Connection>()
@@ -58,7 +59,7 @@ class HouseRoom private constructor(
                 operation = mutation.operation,
             )
             // Saved before anyone is told, so no phone ever sees a change that could be lost.
-            operationRepository.append(houseId, loggedOperation)
+            boardRepository.save(houseId, loggedOperation)
             remember(loggedOperation)
             sendToEveryone(
                 ServerMessage.OperationAccepted(
@@ -88,7 +89,7 @@ class HouseRoom private constructor(
             return ServerMessage.Snapshot(lastSequenceNumber, board, lastMutationId)
         }
 
-        val missedOperations = operationRepository.loadAfter(houseId, lastKnownSequenceNumber)
+        val missedOperations = boardRepository.loadOperationsAfter(houseId, lastKnownSequenceNumber)
         val missedSequencedOperations = missedOperations.map { loggedOperation ->
             SequencedOperation(loggedOperation.sequenceNumber, loggedOperation.operation)
         }
@@ -122,12 +123,9 @@ class HouseRoom private constructor(
     }
 
     companion object {
-        suspend fun load(houseId: String, operationRepository: OperationRepository): HouseRoom {
-            val room = HouseRoom(houseId, operationRepository)
-            for (loggedOperation in operationRepository.loadAll(houseId)) {
-                room.remember(loggedOperation)
-            }
-            return room
+        suspend fun load(houseId: String, boardRepository: BoardRepository): HouseRoom {
+            val savedBoard = boardRepository.loadBoard(houseId)
+            return HouseRoom(houseId, boardRepository, savedBoard)
         }
     }
 }

@@ -177,7 +177,7 @@ Inside `HouseRoom`, under the lock:
 
 A rejected mutation is answered with `reject` only to its author. It does not get a `seq`, but it advances `lastMutationId`, so a resend is not processed twice.
 
-When a house is loaded (e.g. after a server restart), its last `seq` and each client's `lastMutationId` are rebuilt from the operation log.
+When a house is loaded (e.g. after a server restart), its board is read from the `card` table, and its last `seq` and each client's `lastMutationId` are the highest values in the operation log ([D32](decisions.md#d32)).
 
 ## 6. Data model
 
