@@ -1,6 +1,6 @@
 package com.fridgeboard.server.board.service
 
-import com.fridgeboard.server.board.data.InMemoryBoardRepository
+import com.fridgeboard.server.board.data.FakeBoardRepository
 import com.fridgeboard.shared.board.BoardOperation
 import com.fridgeboard.shared.board.BoardRules
 import com.fridgeboard.shared.board.BoardState
@@ -26,7 +26,7 @@ class ConvergenceTest {
     @Test
     fun `every phone ends with the server board after random changes and disconnects`() = runTest {
         for (seed in 1..SEED_COUNT) {
-            val houseRoom = HouseRoom.load("house-$seed", InMemoryBoardRepository())
+            val houseRoom = HouseRoom.load("house-$seed", FakeBoardRepository())
             val simulation = HouseSimulation(houseRoom, Random(seed))
 
             simulation.playRandomRounds(ROUND_COUNT)

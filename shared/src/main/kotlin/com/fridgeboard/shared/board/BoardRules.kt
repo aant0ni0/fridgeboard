@@ -7,6 +7,9 @@ object BoardRules {
     const val MAX_CARDS = 40
     const val MAX_TEXT_LENGTH = 500
 
+    // PostgreSQL rejects this character in text and JSON columns.
+    private const val NULL_CHARACTER = '\u0000'
+
     fun validate(board: BoardState, operation: BoardOperation): RejectionReason? = when (operation) {
         is BoardOperation.AddCard -> when {
             board.cards.size >= MAX_CARDS -> RejectionReason.CARD_LIMIT
@@ -18,6 +21,7 @@ object BoardRules {
 
         is BoardOperation.SetCardText -> when {
             operation.text.length > MAX_TEXT_LENGTH -> RejectionReason.INVALID
+            NULL_CHARACTER in operation.text -> RejectionReason.INVALID
             else -> rejectIfMissing(board, operation.cardId)
         }
 

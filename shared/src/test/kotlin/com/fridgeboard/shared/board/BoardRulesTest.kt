@@ -70,6 +70,16 @@ class BoardRulesTest {
     }
 
     @Test
+    fun `text with a null character is rejected`() {
+        val board = boardWithCards(count = 1)
+        val cardId = board.cards.single().id
+
+        val textWithNullCharacter = BoardOperation.SetCardText(cardId, text = "milk\u0000")
+
+        assertEquals(RejectionReason.INVALID, BoardRules.validate(board, textWithNullCharacter))
+    }
+
+    @Test
     fun `card added outside the board stops at its edge`() {
         val board = BoardRules.applyOperation(BoardState(), addCard("far", x = 5000f, y = -50f), sequenceNumber = 1)
 

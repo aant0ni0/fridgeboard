@@ -6,7 +6,7 @@ This document records every significant technical decision made for Fridgeboard:
 
 - **T1–T11** – foundational decisions from the technical discovery (October 2026).
 - **S1–S7** – synchronization and conflict rules.
-- **D1–D32** – detailed design decisions made before implementation (October–November 2026).
+- **D1–D33** – detailed design decisions made before implementation (October–November 2026).
 - A decision is never silently changed. If it is revised, the old entry stays and points to the new one (**Amended by** / **Detailed in**).
 
 ## Index
@@ -63,6 +63,7 @@ This document records every significant technical decision made for Fridgeboard:
 | [D30](#d30) | Limited outgoing queue per connection; a slow phone is disconnected | Accepted |
 | [D31](#d31) | A gap in mutation IDs is allowed | Accepted |
 | [D32](#d32) | Load a house from the `card` table, not by replaying the log | Accepted |
+| [D33](#d33) | Server repositories with Exposed DSL queries, no DAO layer yet | Accepted |
 
 ---
 
@@ -495,8 +496,11 @@ Server repositories sit behind interfaces (e.g. `OperationRepository`) with a Po
 | Screen composable that takes the ViewModel | *feature* + `Screen` | `BoardScreen` |
 | Live state of one active house on the server (one instance per house) | *thing* + `Room` | `HouseRoom` |
 | Server object that hands out the room for a house | *thing* + `Registry` | `HouseRoomRegistry` |
+| One of several implementations of a repository – named by where it keeps the data | *storage* + *data* + `Repository` | `PostgresBoardRepository` |
+| Test double that replaces a real implementation in tests | `Fake` + *name* | `FakeBoardRepository` |
 | Test class | *class* + `Test`, test names are sentences in backticks | `BoardRulesTest` |
 
+- **Amended in step 2.4:** added the rows for repository implementations and test fakes, following the [testing guide](https://developer.android.com/training/testing/fundamentals/test-doubles), which prefers fakes over mocks.
 - `Service` is not added to names: the package already says the layer, and the suffix suggests one shared object, while `HouseRoom` exists once per active house.
 - Names use full words, never abbreviations (`BoardOperation`, not `Op`). No `Impl` suffix: an interface is added only when there is a second implementation or a test fake needs it.
 - A repository may hold its single data source itself; it is split when a second source appears (allowed by the data layer guide).
@@ -550,3 +554,13 @@ Server repositories sit behind interfaces (e.g. `OperationRepository`) with a Po
 - **Why:** loading a house does not get slower as its history grows, and the current board can be read with plain SQL.
 - **Rejected:** replaying the whole log on every load (less code, but slower the longer a house is used).
 - **Future:** deleting old log entries will need each client's `lastMutationId` stored outside the log.
+
+### D33
+
+**Server repositories use the Exposed DSL and contain their own queries; there is no separate DAO layer for now.**
+
+- The repository interface (e.g. `BoardRepository`) stays high-level: `HouseRoom` sees "load the board" and "save a change", never SQL.
+- The implementation (e.g. `PostgresBoardRepository`) holds the queries, split into small named private functions (`insertOperation`, `upsertCard`, …). It also owns the transaction.
+- **Why:** with two changing tables, a DAO per table would add classes with two or three functions each. The DSL shows the real SQL, and the models stay the ones from `shared`.
+- **Rejected:** the Exposed DAO API (a second entity class for every model, plus copying fields between them); a DAO per table under the repository right now.
+- **Revisit in stage 4:** when `stroke` and `list_item` arrive, split the queries into one DAO per table and keep the transaction in the repository.

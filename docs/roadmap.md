@@ -85,11 +85,11 @@ Logic first (2.1 – 2.3), then plumbing (2.4 – 2.7b), then resilience (2.8 �
   - *Verify:* `./gradlew :sync:test`.
 - [x] **2.3 Convergence test, in-memory level** – several `SyncEngine` clients talk to `HouseRoom` through an in-memory transport; random operations, random disconnects, fixed seed ([D19](decisions.md#d19))
   - *Verify:* the test passes for many rounds.
-- [ ] **2.4 PostgreSQL** – Docker Compose (server + PostgreSQL), Flyway migration `V1__init.sql` (house, member, board, card, operation), Exposed repository ([T6](decisions.md#t6), [D14](decisions.md#d14))
+- [x] **2.4 PostgreSQL** – Docker Compose (server + PostgreSQL), Flyway migration `V1__create_board_tables.sql` (house, board, card, operation; `member` comes with 2.5), Exposed repository that loads the board from `card` ([T6](decisions.md#t6), [D14](decisions.md#d14), [D32](decisions.md#d32))
   - *Verify:* `docker compose up -d`; a Testcontainers test runs the migration.
 - [ ] **2.5 HTTP: houses** – create a house, join with an invite code, token hashing ([protocol](protocol.md#2-http-api))
   - *Verify:* `testApplication` tests.
-- [ ] **2.6 WebSocket endpoint** – bearer authentication ([D17](decisions.md#d17)); connects each socket to its `HouseRoom`; a send queue per connection
+- [ ] **2.6 WebSocket endpoint** – bearer authentication ([D17](decisions.md#d17)); connects each socket to its `HouseRoom`; a send queue per connection; incoming `clientId` and card IDs must be UUIDs, otherwise `error INVALID_MESSAGE` (the database rejects other IDs)
   - *Verify:* a WebSocket client test in `testApplication`.
 - [ ] **2.7a Create / join house in the app** – screens; token storage with DataStore + `datastore-tink`, excluded from backup ([D18](decisions.md#d18)); debug `network_security_config`
   - *Verify:* a phone creates a house, a second phone joins it with the code.
@@ -119,6 +119,7 @@ Logic first (2.1 – 2.3), then plumbing (2.4 – 2.7b), then resilience (2.8 �
 ## Stage 4 – Drawing and lists (14 – 23 Dec)
 
 - [ ] **4.1 Migration** `V2__strokes_and_list_items.sql` ([D13](decisions.md#d13))
+- [ ] **4.1b Split board queries into one DAO per table** – the repository keeps the transaction ([D33](decisions.md#d33))
 - [ ] **4.2 Drawing card** – strokes on a `Canvas`, live `stroke.progress`, `stroke.add` on finish ([S3](decisions.md#s3))
 - [ ] **4.3 Eraser** – removes whole strokes
 - [ ] **4.4 List card** – title; add, edit, check, delete items ([S5](decisions.md#s5))

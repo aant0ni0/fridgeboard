@@ -1,0 +1,146 @@
+package com.fridgeboard.server.board.data
+
+import com.fridgeboard.server.TestDatabase
+import com.fridgeboard.server.database.BoardTable
+import com.fridgeboard.server.database.HouseTable
+import com.fridgeboard.shared.board.BoardOperation
+import com.fridgeboard.shared.board.BoardRules
+import com.fridgeboard.shared.board.BoardState
+import com.fridgeboard.shared.board.CardColor
+import com.fridgeboard.shared.board.CardType
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFails
+import kotlin.uuid.Uuid
+import kotlinx.coroutines.test.runTest
+import org.jetbrains.exposed.v1.jdbc.insert
+import org.jetbrains.exposed.v1.jdbc.transactions.transaction
+
+class PostgresBoardRepositoryTest {
+    private val repository = PostgresBoardRepository(TestDatabase.migratedDatabase)
+    private val houseId = createHouseWithBoard()
+    private val annaId = Uuid.random().toString()
+    private val benId = Uuid.random().toString()
+    private val milkId = Uuid.random().toString()
+    private val eggsId = Uuid.random().toString()
+    private var board = BoardState()
+
+    @Test
+    fun `saved changes come back after loading`() = runTest {
+        save(sequenceNumber = 1, annaId, mutationId = 1, addCard(milkId))
+        save(sequenceNumber = 2, benId, mutationId = 7, BoardOperation.MoveCard(milkId, x = 300f, y = 400f))
+
+        val savedBoard = repository.loadBoard(houseId)
+
+        assertEquals(board, savedBoard.board)
+        assertEquals(2, savedBoard.lastSequenceNumber)
+        assertEquals(mapOf(annaId to 1L, benId to 7L), savedBoard.lastMutationIdByClient)
+    }
+
+    @Test
+    fun `deleted card is not loaded`() = runTest {
+        save(sequenceNumber = 1, annaId, mutationId = 1, addCard(milkId))
+        save(sequenceNumber = 2, annaId, mutationId = 2, BoardOperation.DeleteCard(milkId))
+
+        val savedBoard = repository.loadBoard(houseId)
+
+        assertEquals(emptyList(), savedBoard.board.cards)
+    }
+
+    @Test
+    fun `card added again after being deleted is loaded`() = runTest {
+        save(sequenceNumber = 1, annaId, mutationId = 1, addCard(milkId))
+        save(sequenceNumber = 2, annaId, mutationId = 2, BoardOperation.DeleteCard(milkId))
+        save(sequenceNumber = 3, annaId, mutationId = 3, addCard(milkId))
+
+        val savedBoard = repository.loadBoard(houseId)
+
+        assertEquals(board, savedBoard.board)
+    }
+
+    @Test
+    fun `same card id in another house does not change this house`() = runTest {
+        save(sequenceNumber = 1, annaId, mutationId = 1, addCard(milkId))
+        val otherHouseId = createHouseWithBoard()
+        val otherCard = BoardOperation.AddCard(milkId, CardType.TEXT, x = 700f, y = 900f, color = CardColor.BLUE)
+        val otherBoard = BoardRules.applyOperation(BoardState(), otherCard, sequenceNumber = 1)
+
+        repository.save(otherHouseId, LoggedOperation(sequenceNumber = 1, benId, mutationId = 1, otherCard), otherBoard)
+
+        assertEquals(board, repository.loadBoard(houseId).board)
+        assertEquals(otherBoard, repository.loadBoard(otherHouseId).board)
+    }
+
+    @Test
+    fun `operations after a sequence number come back in order`() = runTest {
+        save(sequenceNumber = 1, annaId, mutationId = 1, addCard(milkId))
+        save(sequenceNumber = 2, annaId, mutationId = 2, addCard(eggsId))
+        save(sequenceNumber = 3, annaId, mutationId = 3, BoardOperation.DeleteCard(milkId))
+
+        val missedOperations = repository.loadOperationsAfter(houseId, sequenceNumber = 1)
+
+        val missedSequenceNumbers = missedOperations.map { loggedOperation -> loggedOperation.sequenceNumber }
+        assertEquals(listOf(2L, 3L), missedSequenceNumbers)
+        assertEquals(BoardOperation.DeleteCard(milkId), missedOperations.last().operation)
+    }
+
+    @Test
+    fun `failed card save also undoes the log entry`() = runTest {
+        val houseWithoutBoardId = createHouse()
+        val operation = addCard(milkId)
+        val loggedOperation = LoggedOperation(sequenceNumber = 1, annaId, mutationId = 1, operation)
+        val updatedBoard = BoardRules.applyOperation(BoardState(), operation, sequenceNumber = 1)
+
+        assertFails {
+            repository.save(houseWithoutBoardId, loggedOperation, updatedBoard)
+        }
+
+        assertEquals(emptyList(), repository.loadOperationsAfter(houseWithoutBoardId, sequenceNumber = 0))
+    }
+
+    @Test
+    fun `unknown house loads an empty board`() = runTest {
+        val savedBoard = repository.loadBoard(Uuid.random().toString())
+
+        assertEquals(SavedBoard(), savedBoard)
+    }
+
+    private suspend fun save(sequenceNumber: Long, clientId: String, mutationId: Long, operation: BoardOperation) {
+        val updatedBoard = BoardRules.applyOperation(board, operation, sequenceNumber)
+        val loggedOperation = LoggedOperation(sequenceNumber, clientId, mutationId, operation)
+        repository.save(houseId, loggedOperation, updatedBoard)
+        board = updatedBoard
+    }
+
+    private fun addCard(cardId: String) = BoardOperation.AddCard(
+        cardId = cardId,
+        cardType = CardType.TEXT,
+        x = 100f,
+        y = 200f,
+        color = CardColor.YELLOW,
+    )
+
+    private fun createHouseWithBoard(): String {
+        val newHouseId = createHouse()
+        transaction(TestDatabase.migratedDatabase) {
+            BoardTable.insert { row ->
+                row[id] = Uuid.random()
+                row[houseId] = Uuid.parse(newHouseId)
+                row[kind] = "main"
+            }
+        }
+        return newHouseId
+    }
+
+    private fun createHouse(): String {
+        val newHouseId = Uuid.random()
+        transaction(TestDatabase.migratedDatabase) {
+            HouseTable.insert { row ->
+                row[id] = newHouseId
+                row[name] = "Test house"
+                row[inviteCode] = newHouseId.toString()
+            }
+        }
+        return newHouseId.toString()
+    }
+}
