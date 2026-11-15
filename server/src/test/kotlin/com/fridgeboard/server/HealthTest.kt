@@ -9,7 +9,7 @@ import kotlin.test.assertEquals
 class HealthTest {
     @Test
     fun `health endpoint returns 200 OK`() = testApplication {
-        application { module() }
+        application { module(TestDatabase.settings) }
 
         val response = client.get("/health")
 

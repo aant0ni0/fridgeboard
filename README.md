@@ -59,7 +59,22 @@ The modules are created in stage 0 – see the [roadmap](docs/roadmap.md).
 
 ## Getting started
 
-Setup instructions will be added once the build is in place. The plan: start the server and database with Docker Compose, then run the app from Android Studio on an emulator or devices in the same network.
+You need JDK 17 and Docker Desktop.
+
+Start the server and PostgreSQL. The server image uses the build from the first command, so run it again after changing the server code:
+
+```bash
+./gradlew :server:installDist
+docker compose up --build -d
+```
+
+The server listens on port 8080 (`http://localhost:8080/health` returns `OK`). Run the app from Android Studio on an emulator or on devices in the same network.
+
+Tests that use the database start PostgreSQL in Docker by themselves (Testcontainers), so Docker must be running:
+
+```bash
+./gradlew build
+```
 
 ## Documentation
 
