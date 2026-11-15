@@ -1,6 +1,6 @@
 package com.fridgeboard.server.board.service
 
-import com.fridgeboard.server.board.data.InMemoryOperationRepository
+import com.fridgeboard.server.board.data.InMemoryBoardRepository
 import com.fridgeboard.shared.board.BoardOperation
 import com.fridgeboard.shared.board.BoardRules
 import com.fridgeboard.shared.board.CardColor
@@ -19,11 +19,11 @@ import kotlinx.coroutines.test.runTest
 private const val HOUSE_ID = "house-1"
 
 class HouseRoomTest {
-    private val operationRepository = InMemoryOperationRepository()
+    private val boardRepository = InMemoryBoardRepository()
 
     @Test
     fun `accepted change reaches everyone with the next sequence number`() = runTest {
-        val room = HouseRoom.load(HOUSE_ID, operationRepository)
+        val room = HouseRoom.load(HOUSE_ID, boardRepository)
         val annaOutbox = joinedOutbox(room, clientId = "anna")
         val benOutbox = joinedOutbox(room, clientId = "ben")
 
@@ -41,7 +41,7 @@ class HouseRoomTest {
 
     @Test
     fun `rejected change goes only to its author`() = runTest {
-        val room = HouseRoom.load(HOUSE_ID, operationRepository)
+        val room = HouseRoom.load(HOUSE_ID, boardRepository)
         val annaOutbox = joinedOutbox(room, clientId = "anna")
         val benOutbox = joinedOutbox(room, clientId = "ben")
 
@@ -54,19 +54,19 @@ class HouseRoomTest {
 
     @Test
     fun `change sent twice is applied once`() = runTest {
-        val room = HouseRoom.load(HOUSE_ID, operationRepository)
+        val room = HouseRoom.load(HOUSE_ID, boardRepository)
         val annaOutbox = joinedOutbox(room, clientId = "anna")
 
         room.receive("anna", addCard(mutationId = 1, cardId = "milk"))
         room.receive("anna", addCard(mutationId = 1, cardId = "milk"))
 
         assertEquals(1, annaOutbox.receivedMessages().size)
-        assertEquals(1, operationRepository.loadAll(HOUSE_ID).size)
+        assertEquals(1, boardRepository.loadOperationsAfter(HOUSE_ID, sequenceNumber = 0).size)
     }
 
     @Test
     fun `phone that was away gets the changes it missed`() = runTest {
-        val room = HouseRoom.load(HOUSE_ID, operationRepository)
+        val room = HouseRoom.load(HOUSE_ID, boardRepository)
         joinedOutbox(room, clientId = "anna")
         room.receive("anna", addCard(mutationId = 1, cardId = "milk"))
         room.receive("anna", addCard(mutationId = 2, cardId = "eggs"))
@@ -81,7 +81,7 @@ class HouseRoomTest {
 
     @Test
     fun `new phone gets the whole board`() = runTest {
-        val room = HouseRoom.load(HOUSE_ID, operationRepository)
+        val room = HouseRoom.load(HOUSE_ID, boardRepository)
         joinedOutbox(room, clientId = "anna")
         room.receive("anna", addCard(mutationId = 1, cardId = "milk"))
 
@@ -94,12 +94,12 @@ class HouseRoomTest {
     }
 
     @Test
-    fun `room loaded from the log continues numbering and still skips duplicates`() = runTest {
-        val firstRoom = HouseRoom.load(HOUSE_ID, operationRepository)
+    fun `room loaded after a restart continues numbering and still skips duplicates`() = runTest {
+        val firstRoom = HouseRoom.load(HOUSE_ID, boardRepository)
         joinedOutbox(firstRoom, clientId = "anna")
         firstRoom.receive("anna", addCard(mutationId = 1, cardId = "milk"))
 
-        val roomAfterRestart = HouseRoom.load(HOUSE_ID, operationRepository)
+        val roomAfterRestart = HouseRoom.load(HOUSE_ID, boardRepository)
         val annaOutbox = joinedOutbox(roomAfterRestart, clientId = "anna")
         roomAfterRestart.receive("anna", addCard(mutationId = 1, cardId = "milk"))
         roomAfterRestart.receive("anna", addCard(mutationId = 2, cardId = "eggs"))
@@ -109,8 +109,22 @@ class HouseRoomTest {
     }
 
     @Test
+    fun `room loaded after a restart keeps the cards`() = runTest {
+        val firstRoom = HouseRoom.load(HOUSE_ID, boardRepository)
+        joinedOutbox(firstRoom, clientId = "anna")
+        firstRoom.receive("anna", addCard(mutationId = 1, cardId = "milk"))
+
+        val roomAfterRestart = HouseRoom.load(HOUSE_ID, boardRepository)
+        val benOutbox = Channel<ServerMessage>(Channel.UNLIMITED)
+        roomAfterRestart.join("ben", lastKnownSequenceNumber = 0, outbox = benOutbox, disconnect = {})
+
+        val snapshot = assertIs<ServerMessage.Snapshot>(benOutbox.receivedMessages().single())
+        assertEquals(listOf("milk"), snapshot.board.cards.map { card -> card.id })
+    }
+
+    @Test
     fun `phone with a full outbox is disconnected and the others still get changes`() = runTest {
-        val room = HouseRoom.load(HOUSE_ID, operationRepository)
+        val room = HouseRoom.load(HOUSE_ID, boardRepository)
         val annaOutbox = joinedOutbox(room, clientId = "anna")
         val slowOutbox = Channel<ServerMessage>(capacity = 1)
         var disconnected = false
@@ -126,7 +140,7 @@ class HouseRoomTest {
 
     @Test
     fun `old connection leaving does not remove the new connection`() = runTest {
-        val room = HouseRoom.load(HOUSE_ID, operationRepository)
+        val room = HouseRoom.load(HOUSE_ID, boardRepository)
         val oldOutbox = Channel<ServerMessage>(capacity = 1)
         var oldDisconnected = false
         room.join("anna", 0, oldOutbox, disconnect = { oldDisconnected = true })
@@ -141,7 +155,7 @@ class HouseRoomTest {
 
     @Test
     fun `full board rejects a new card`() = runTest {
-        val room = HouseRoom.load(HOUSE_ID, operationRepository)
+        val room = HouseRoom.load(HOUSE_ID, boardRepository)
         val annaOutbox = joinedOutbox(room, clientId = "anna")
         for (cardNumber in 1..BoardRules.MAX_CARDS) {
             room.receive("anna", addCard(mutationId = cardNumber.toLong(), cardId = "card-$cardNumber"))
