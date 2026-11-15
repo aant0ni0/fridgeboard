@@ -3,11 +3,10 @@ package com.fridgeboard.server.board.data
 import com.fridgeboard.server.database.BoardTable
 import com.fridgeboard.server.database.CardTable
 import com.fridgeboard.server.database.OperationTable
+import com.fridgeboard.server.database.inTransaction
 import com.fridgeboard.shared.board.BoardState
 import com.fridgeboard.shared.board.Card
 import kotlin.uuid.Uuid
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
 import org.jetbrains.exposed.v1.core.ResultRow
 import org.jetbrains.exposed.v1.core.and
 import org.jetbrains.exposed.v1.core.eq
@@ -17,14 +16,13 @@ import org.jetbrains.exposed.v1.jdbc.Database
 import org.jetbrains.exposed.v1.jdbc.insert
 import org.jetbrains.exposed.v1.jdbc.select
 import org.jetbrains.exposed.v1.jdbc.selectAll
-import org.jetbrains.exposed.v1.jdbc.transactions.suspendTransaction
 import org.jetbrains.exposed.v1.jdbc.update
 import org.jetbrains.exposed.v1.jdbc.upsert
 
 class PostgresBoardRepository(private val database: Database) : BoardRepository {
     override suspend fun loadBoard(houseId: String): SavedBoard {
         val houseUuid = Uuid.parse(houseId)
-        return inTransaction {
+        return database.inTransaction {
             val cards = loadCards(houseUuid)
             val lastSequenceNumber = loadLastSequenceNumber(houseUuid)
             val lastMutationIdByClient = loadLastMutationIdByClient(houseUuid)
@@ -34,7 +32,7 @@ class PostgresBoardRepository(private val database: Database) : BoardRepository 
 
     override suspend fun save(houseId: String, loggedOperation: LoggedOperation, updatedBoard: BoardState) {
         val houseUuid = Uuid.parse(houseId)
-        inTransaction {
+        database.inTransaction {
             insertOperation(houseUuid, loggedOperation)
             saveChangedCard(houseUuid, loggedOperation.operation.cardId, updatedBoard)
         }
@@ -42,13 +40,9 @@ class PostgresBoardRepository(private val database: Database) : BoardRepository 
 
     override suspend fun loadOperationsAfter(houseId: String, sequenceNumber: Long): List<LoggedOperation> {
         val houseUuid = Uuid.parse(houseId)
-        return inTransaction {
+        return database.inTransaction {
             selectOperationsAfter(houseUuid, sequenceNumber)
         }
-    }
-
-    private suspend fun <T> inTransaction(statements: () -> T): T = withContext(Dispatchers.IO) {
-        suspendTransaction(database) { statements() }
     }
 
     private fun selectOperationsAfter(houseUuid: Uuid, sequenceNumber: Long): List<LoggedOperation> = OperationTable

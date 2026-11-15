@@ -2,7 +2,11 @@ package com.fridgeboard.server.database
 
 import com.zaxxer.hikari.HikariConfig
 import com.zaxxer.hikari.HikariDataSource
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import org.flywaydb.core.Flyway
+import org.jetbrains.exposed.v1.jdbc.Database
+import org.jetbrains.exposed.v1.jdbc.transactions.suspendTransaction
 
 data class DatabaseSettings(
     val url: String,
@@ -29,6 +33,10 @@ fun connectToDatabase(settings: DatabaseSettings): HikariDataSource {
 fun migrateDatabase(dataSource: HikariDataSource) {
     val flyway = Flyway.configure().dataSource(dataSource).load()
     flyway.migrate()
+}
+
+suspend fun <T> Database.inTransaction(statements: () -> T): T = withContext(Dispatchers.IO) {
+    suspendTransaction(this@inTransaction) { statements() }
 }
 
 private fun requiredEnvironmentVariable(name: String): String =

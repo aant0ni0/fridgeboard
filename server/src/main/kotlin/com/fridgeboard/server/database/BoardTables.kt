@@ -7,14 +7,6 @@ import kotlinx.serialization.json.Json
 import org.jetbrains.exposed.v1.core.Table
 import org.jetbrains.exposed.v1.json.jsonb
 
-object HouseTable : Table("house") {
-    val id = uuid("id")
-    val name = text("name")
-    val inviteCode = text("invite_code")
-
-    override val primaryKey = PrimaryKey(id)
-}
-
 object BoardTable : Table("board") {
     val id = uuid("id")
     val houseId = uuid("house_id")
