@@ -6,7 +6,7 @@ This document records every significant technical decision made for Fridgeboard:
 
 - **T1–T11** – foundational decisions from the technical discovery (October 2026).
 - **S1–S7** – synchronization and conflict rules.
-- **D1–D33** – detailed design decisions made before implementation (October–November 2026).
+- **D1–D34** – detailed design decisions made before implementation (October–November 2026).
 - A decision is never silently changed. If it is revised, the old entry stays and points to the new one (**Amended by** / **Detailed in**).
 
 ## Index
@@ -64,6 +64,7 @@ This document records every significant technical decision made for Fridgeboard:
 | [D31](#d31) | A gap in mutation IDs is allowed | Accepted |
 | [D32](#d32) | Load a house from the `card` table, not by replaying the log | Accepted |
 | [D33](#d33) | Server repositories with Exposed DSL queries, no DAO layer yet | Accepted |
+| [D34](#d34) | Security of device tokens, invite codes and house creation | Accepted |
 
 ---
 
@@ -564,3 +565,16 @@ Server repositories sit behind interfaces (e.g. `OperationRepository`) with a Po
 - **Why:** with two changing tables, a DAO per table would add classes with two or three functions each. The DSL shows the real SQL, and the models stay the ones from `shared`.
 - **Rejected:** the Exposed DAO API (a second entity class for every model, plus copying fields between them); a DAO per table under the repository right now.
 - **Revisit in stage 4:** when `stroke` and `list_item` arrive, split the queries into one DAO per table and keep the transaction in the repository.
+
+### D34
+
+**Houses, device tokens and invite codes are protected with random secrets, hashing, rate limits and input checks.** Details [T10](#t10), [D17](#d17).
+
+- **Device token:** 32 random bytes from `SecureRandom`, sent to the app as Base64url text. The database stores only its SHA-256 hash, with a unique index. The token is returned once, never logged, and sent only in the `Authorization: Bearer` header ([D17](#d17)). It has no refresh token and does not expire: the server checks it in the database, so it can be revoked at any time.
+- **Invite code:** 8 characters from an alphabet without look-alike characters (no `0`/`O`, `1`/`I`/`L`), drawn with `SecureRandom`. An entered code is upper-cased and stripped of spaces and dashes. A collision with an existing code (`UNIQUE`) means drawing again. The code does not expire.
+- **Rate limits** (Ktor `RateLimit` plugin, per IP address): joining a house 5 times per minute, creating a house 10 times per hour. Over the limit the server answers `429 TOO_MANY_REQUESTS`.
+- **Input:** the house name and the display name are trimmed, 1–40 characters long and must not contain `\u0000`; otherwise `400 INVALID_REQUEST`. A wrong invite code always gets the same `404`.
+- **Production** runs only over HTTPS.
+- **Why:** [RFC 6750](https://datatracker.ietf.org/doc/html/rfc6750) puts bearer tokens in the header because URLs leak into logs and histories. A random 256-bit token cannot be guessed, so a fast hash is enough; slow hashes such as bcrypt are meant for passwords chosen by people. The rate limit makes guessing an 8-character code pointless ([Ktor rate limiting](https://ktor.io/docs/server-rate-limit.html)).
+- **Rejected:** JWT with refresh tokens (one server issues and checks the tokens, and a token must be revocable at once); invite codes that expire or work only once (inconvenient for a household, and the rate limit already stops guessing); bcrypt for tokens (slower with no gain for random tokens).
+- **Later (stretch goal):** changing the invite code and removing a member.

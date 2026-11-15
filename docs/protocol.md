@@ -45,7 +45,7 @@ All endpoints are under `/api`. Endpoints that need a member identity use `Autho
 {
   "houseId": "5f0c…",
   "memberId": "a1b2…",
-  "inviteCode": "K7Q2XM",
+  "inviteCode": "K7Q2XMPA",
   "token": "x9Fq…"
 }
 ```
@@ -55,7 +55,7 @@ All endpoints are under `/api`. Endpoints that need a member identity use `Autho
 `POST /api/houses/join`
 
 ```json
-{ "inviteCode": "K7Q2XM", "displayName": "Ben" }
+{ "inviteCode": "K7Q2XMPA", "displayName": "Ben" }
 ```
 
 `200 OK`
@@ -65,6 +65,8 @@ All endpoints are under `/api`. Endpoints that need a member identity use `Autho
 ```
 
 The token is returned **only once**. The server stores only its hash ([T10](decisions.md#t10)); the app stores it encrypted ([D18](decisions.md#d18)).
+
+`houseName` and `displayName` are trimmed and must be 1–40 characters long. The invite code has 8 characters; it may be entered in lower case and with spaces or dashes ([D34](decisions.md#d34)).
 
 ### Errors
 
@@ -79,6 +81,7 @@ Every error response has the same shape:
 | `400` | `INVALID_REQUEST` | Missing or invalid fields |
 | `401` | `UNAUTHORIZED` | Missing or unknown token |
 | `404` | `INVITE_CODE_NOT_FOUND` | Wrong invite code |
+| `429` | `TOO_MANY_REQUESTS` | Too many attempts from one IP address ([D34](decisions.md#d34)) |
 
 ## 3. WebSocket connection
 
