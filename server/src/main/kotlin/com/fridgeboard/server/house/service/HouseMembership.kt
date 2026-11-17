@@ -19,9 +19,11 @@ data class Membership(
 sealed interface MembershipResult {
     data class Joined(val membership: Membership) : MembershipResult
 
-    data object InvalidName : MembershipResult
+    sealed interface Failure : MembershipResult
 
-    data object InviteCodeNotFound : MembershipResult
+    data object InvalidName : Failure
+
+    data object InviteCodeNotFound : Failure
 }
 
 class HouseMembership(private val houseRepository: HouseRepository) {
