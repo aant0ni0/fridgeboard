@@ -8,13 +8,17 @@ class FakeBoardRepository : BoardRepository {
     private val operationsByHouse = mutableMapOf<String, MutableList<LoggedOperation>>()
     var isSaveFailing = false
     var pauseAfterSaving: CompletableDeferred<Unit>? = null
+    val pauseLoadingByHouse = mutableMapOf<String, CompletableDeferred<Unit>>()
 
-    override suspend fun loadBoard(houseId: String): SavedBoard = savedBoardByHouse[houseId] ?: SavedBoard()
+    override suspend fun loadBoard(houseId: String): SavedBoard {
+        pauseLoadingByHouse[houseId]?.await()
+        return savedBoardByHouse[houseId] ?: SavedBoard()
+    }
 
     override suspend fun save(houseId: String, loggedOperation: LoggedOperation, updatedBoard: BoardState) {
         if (isSaveFailing) error("Saving failed")
 
-        val savedBoard = loadBoard(houseId)
+        val savedBoard = savedBoardByHouse[houseId] ?: SavedBoard()
         val updatedMutationIds = savedBoard.lastMutationIdByClient.toMutableMap()
         updatedMutationIds[loggedOperation.clientId] = loggedOperation.mutationId
         savedBoardByHouse[houseId] = SavedBoard(updatedBoard, loggedOperation.sequenceNumber, updatedMutationIds)
