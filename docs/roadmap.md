@@ -89,8 +89,8 @@ Logic first (2.1 – 2.3), then plumbing (2.4 – 2.7b), then resilience (2.8 �
   - *Verify:* `docker compose up -d`; a Testcontainers test runs the migration.
 - [x] **2.5 HTTP: houses** – create a house, join with an invite code, token hashing, rate limits and input checks ([D34](decisions.md#d34)) ([protocol](protocol.md#2-http-api))
   - *Verify:* `testApplication` tests.
-- [ ] **2.6 WebSocket endpoint** – bearer authentication ([D17](decisions.md#d17)); connects each socket to its `HouseRoom`; a send queue per connection; incoming `clientId` and card IDs must be UUIDs, otherwise `error INVALID_MESSAGE` (the database rejects other IDs); a `HouseRoom` is removed from memory when its last phone leaves, so the server does not keep every house it has ever opened
-  - *Verify:* a WebSocket client test in `testApplication`.
+- [ ] **2.6 WebSocket endpoint** – bearer authentication ([D17](decisions.md#d17)); connects each socket to its `HouseRoom`; a send queue per connection; incoming `clientId` and card IDs must be UUIDs, otherwise `error INVALID_MESSAGE` (the database rejects other IDs); a `HouseRoom` is removed from memory when its last phone leaves, so the server does not keep every house it has ever opened; `HouseRoomRegistry` loads one house without blocking the others (a lock per house, not one for all), and its names use `houseRoom` instead of a bare `room`
+  - *Verify:* a WebSocket client test in `testApplication`; a test where one house loads slowly and another house still gets its `HouseRoom`.
 - [ ] **2.6b Server logs and errors** – request and error logging (`CallLogging`, never the token); every unexpected error answers `500` in the `ErrorResponse` shape
   - *Verify:* a test that forces an error gets the `ErrorResponse` body; a failed request shows up in the log.
 - [ ] **2.7a Create / join house in the app** – screens; token storage with DataStore + `datastore-tink`, excluded from backup ([D18](decisions.md#d18)); debug `network_security_config`

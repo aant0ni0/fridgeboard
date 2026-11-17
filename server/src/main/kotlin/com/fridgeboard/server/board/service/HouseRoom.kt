@@ -89,6 +89,12 @@ class HouseRoom private constructor(
         }
     }
 
+    suspend fun hasConnections(): Boolean {
+        mutex.withLock {
+            return connectionByClient.isNotEmpty()
+        }
+    }
+
     private suspend fun catchUpMessageFor(clientId: String, lastKnownSequenceNumber: Long): ServerMessage {
         val lastMutationId = lastMutationIdByClient[clientId] ?: 0
         val missedCount = lastSequenceNumber - lastKnownSequenceNumber
