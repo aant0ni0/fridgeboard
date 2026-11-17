@@ -10,12 +10,22 @@ import com.fridgeboard.shared.protocol.JoinHouseRequest
 import com.fridgeboard.shared.protocol.JoinHouseResponse
 import io.ktor.http.HttpStatusCode
 import io.ktor.server.application.ApplicationCall
+import io.ktor.server.plugins.ratelimit.rateLimit
 import io.ktor.server.request.receive
 import io.ktor.server.response.respond
 import io.ktor.server.routing.Route
 import io.ktor.server.routing.post
 
 fun Route.houseRoutes(houseMembership: HouseMembership) {
+    rateLimit(CREATE_HOUSE_RATE_LIMIT) {
+        createHouseRoute(houseMembership)
+    }
+    rateLimit(JOIN_HOUSE_RATE_LIMIT) {
+        joinHouseRoute(houseMembership)
+    }
+}
+
+private fun Route.createHouseRoute(houseMembership: HouseMembership) {
     post("/api/houses") {
         val request = call.receive<CreateHouseRequest>()
         val result = houseMembership.createHouse(request.houseName, request.displayName)
@@ -32,7 +42,9 @@ fun Route.houseRoutes(houseMembership: HouseMembership) {
         )
         call.respond(HttpStatusCode.Created, response)
     }
+}
 
+private fun Route.joinHouseRoute(houseMembership: HouseMembership) {
     post("/api/houses/join") {
         val request = call.receive<JoinHouseRequest>()
         val result = houseMembership.joinHouse(request.inviteCode, request.displayName)

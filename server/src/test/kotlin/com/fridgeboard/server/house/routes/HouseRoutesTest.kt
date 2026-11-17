@@ -94,6 +94,39 @@ class HouseRoutesTest {
         assertEquals(ErrorCode.INVALID_REQUEST, response.body<ErrorResponse>().error)
     }
 
+    @Test
+    fun `sixth join attempt within a minute returns 429`() = testApplication {
+        val client = startServer()
+        repeat(5) {
+            client.post("/api/houses/join") {
+                contentType(ContentType.Application.Json)
+                setBody(JoinHouseRequest(inviteCode = "AAAAAAAA", displayName = "Ben"))
+            }
+        }
+
+        val response = client.post("/api/houses/join") {
+            contentType(ContentType.Application.Json)
+            setBody(JoinHouseRequest(inviteCode = "AAAAAAAA", displayName = "Ben"))
+        }
+
+        assertEquals(HttpStatusCode.TooManyRequests, response.status)
+        assertEquals(ErrorCode.TOO_MANY_REQUESTS, response.body<ErrorResponse>().error)
+    }
+
+    @Test
+    fun `too large request body returns 413`() = testApplication {
+        val client = startServer()
+        val hugeName = "a".repeat(100_000)
+
+        val response = client.post("/api/houses") {
+            contentType(ContentType.Application.Json)
+            setBody(CreateHouseRequest(houseName = hugeName, displayName = "Anna"))
+        }
+
+        assertEquals(HttpStatusCode.PayloadTooLarge, response.status)
+        assertEquals(ErrorCode.REQUEST_TOO_LARGE, response.body<ErrorResponse>().error)
+    }
+
     private fun ApplicationTestBuilder.startServer(): HttpClient {
         application { module(TestDatabase.settings) }
         return createClient {

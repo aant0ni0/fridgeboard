@@ -30,4 +30,6 @@ data class ErrorResponse(val error: ErrorCode, val message: String)
 enum class ErrorCode {
     INVALID_REQUEST,
     INVITE_CODE_NOT_FOUND,
+    TOO_MANY_REQUESTS,
+    REQUEST_TOO_LARGE,
 }
