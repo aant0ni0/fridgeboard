@@ -1,0 +1,105 @@
+package com.fridgeboard.server.house.routes
+
+import com.fridgeboard.server.TestDatabase
+import com.fridgeboard.server.module
+import com.fridgeboard.shared.protocol.CreateHouseRequest
+import com.fridgeboard.shared.protocol.CreateHouseResponse
+import com.fridgeboard.shared.protocol.ErrorCode
+import com.fridgeboard.shared.protocol.ErrorResponse
+import com.fridgeboard.shared.protocol.JoinHouseRequest
+import com.fridgeboard.shared.protocol.JoinHouseResponse
+import io.ktor.client.HttpClient
+import io.ktor.client.call.body
+import io.ktor.client.plugins.contentnegotiation.ContentNegotiation
+import io.ktor.client.request.post
+import io.ktor.client.request.setBody
+import io.ktor.http.ContentType
+import io.ktor.http.HttpStatusCode
+import io.ktor.http.contentType
+import io.ktor.serialization.kotlinx.json.json
+import io.ktor.server.testing.ApplicationTestBuilder
+import io.ktor.server.testing.testApplication
+import kotlin.test.Test
+import kotlin.test.assertEquals
+
+class HouseRoutesTest {
+    @Test
+    fun `creating a house returns 201 with an invite code and a token`() = testApplication {
+        val client = startServer()
+
+        val response = client.post("/api/houses") {
+            contentType(ContentType.Application.Json)
+            setBody(CreateHouseRequest(houseName = "Flat", displayName = "Anna"))
+        }
+
+        assertEquals(HttpStatusCode.Created, response.status)
+        val createdHouse = response.body<CreateHouseResponse>()
+        assertEquals(8, createdHouse.inviteCode.length)
+        assertEquals(43, createdHouse.token.length)
+    }
+
+    @Test
+    fun `joining with the invite code returns 200 for the same house`() = testApplication {
+        val client = startServer()
+        val createdHouse = client.post("/api/houses") {
+            contentType(ContentType.Application.Json)
+            setBody(CreateHouseRequest(houseName = "Flat", displayName = "Anna"))
+        }.body<CreateHouseResponse>()
+
+        val response = client.post("/api/houses/join") {
+            contentType(ContentType.Application.Json)
+            setBody(JoinHouseRequest(inviteCode = createdHouse.inviteCode, displayName = "Ben"))
+        }
+
+        assertEquals(HttpStatusCode.OK, response.status)
+        assertEquals(createdHouse.houseId, response.body<JoinHouseResponse>().houseId)
+    }
+
+    @Test
+    fun `wrong invite code returns 404`() = testApplication {
+        val client = startServer()
+
+        val response = client.post("/api/houses/join") {
+            contentType(ContentType.Application.Json)
+            setBody(JoinHouseRequest(inviteCode = "AAAAAAAA", displayName = "Ben"))
+        }
+
+        assertEquals(HttpStatusCode.NotFound, response.status)
+        assertEquals(ErrorCode.INVITE_CODE_NOT_FOUND, response.body<ErrorResponse>().error)
+    }
+
+    @Test
+    fun `empty display name returns 400`() = testApplication {
+        val client = startServer()
+
+        val response = client.post("/api/houses") {
+            contentType(ContentType.Application.Json)
+            setBody(CreateHouseRequest(houseName = "Flat", displayName = " "))
+        }
+
+        assertEquals(HttpStatusCode.BadRequest, response.status)
+        assertEquals(ErrorCode.INVALID_REQUEST, response.body<ErrorResponse>().error)
+    }
+
+    @Test
+    fun `broken request body returns 400`() = testApplication {
+        val client = startServer()
+
+        val response = client.post("/api/houses") {
+            contentType(ContentType.Application.Json)
+            setBody("""{ "houseName": "Flat" }""")
+        }
+
+        assertEquals(HttpStatusCode.BadRequest, response.status)
+        assertEquals(ErrorCode.INVALID_REQUEST, response.body<ErrorResponse>().error)
+    }
+
+    private fun ApplicationTestBuilder.startServer(): HttpClient {
+        application { module(TestDatabase.settings) }
+        return createClient {
+            install(ContentNegotiation) {
+                json()
+            }
+        }
+    }
+}
