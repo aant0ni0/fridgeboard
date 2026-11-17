@@ -5,6 +5,7 @@ import com.fridgeboard.server.database.HouseTable
 import com.fridgeboard.server.database.MemberTable
 import com.fridgeboard.server.database.inTransaction
 import kotlin.uuid.Uuid
+import org.jetbrains.exposed.v1.core.ResultRow
 import org.jetbrains.exposed.v1.core.eq
 import org.jetbrains.exposed.v1.jdbc.Database
 import org.jetbrains.exposed.v1.jdbc.insert
@@ -18,6 +19,8 @@ data class NewMember(
     val displayName: String,
     val tokenHash: String,
 )
+
+data class Member(val id: String, val houseId: String)
 
 class HouseRepository(private val database: Database) {
     suspend fun createHouse(houseId: String, houseName: String, inviteCode: String, firstMember: NewMember) {
@@ -47,6 +50,14 @@ class HouseRepository(private val database: Database) {
         return houseId != null
     }
 
+    suspend fun findMemberByTokenHash(tokenHash: String): Member? = database.inTransaction {
+        val row = MemberTable
+            .selectAll()
+            .where { MemberTable.tokenHash eq tokenHash }
+            .singleOrNull()
+        row?.toMember()
+    }
+
     private fun insertHouse(houseId: String, houseName: String, inviteCode: String) {
         HouseTable.insert { row ->
             row[HouseTable.id] = Uuid.parse(houseId)
@@ -71,4 +82,9 @@ class HouseRepository(private val database: Database) {
             row[MemberTable.tokenHash] = member.tokenHash
         }
     }
+
+    private fun ResultRow.toMember(): Member = Member(
+        id = this[MemberTable.id].toString(),
+        houseId = this[MemberTable.houseId].toString(),
+    )
 }

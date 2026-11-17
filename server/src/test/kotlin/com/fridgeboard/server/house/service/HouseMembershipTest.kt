@@ -4,11 +4,13 @@ import com.fridgeboard.server.TestDatabase
 import com.fridgeboard.server.database.BoardTable
 import com.fridgeboard.server.database.MemberTable
 import com.fridgeboard.server.house.data.HouseRepository
+import com.fridgeboard.server.house.data.Member
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertIs
 import kotlin.test.assertNotEquals
+import kotlin.test.assertNull
 import kotlin.uuid.Uuid
 import kotlinx.coroutines.test.runTest
 import org.jetbrains.exposed.v1.core.eq
@@ -75,6 +77,23 @@ class HouseMembershipTest {
         assertEquals(MembershipResult.InvalidName, tooLongHouseName)
         assertEquals(MembershipResult.InvalidName, brokenDisplayName)
         assertEquals(MembershipResult.InvalidName, emptyDisplayName)
+    }
+
+    @Test
+    fun `token finds the member who received it`() = runTest {
+        val result = houseMembership.createHouse(houseName = "Flat", displayName = "Anna")
+        val membership = assertIs<MembershipResult.Joined>(result).membership
+
+        val member = houseMembership.findMemberByToken(membership.token)
+
+        assertEquals(Member(id = membership.memberId, houseId = membership.houseId), member)
+    }
+
+    @Test
+    fun `unknown token finds no member`() = runTest {
+        val member = houseMembership.findMemberByToken(newDeviceToken())
+
+        assertNull(member)
     }
 
     private fun countBoards(houseId: String): Long = transaction(database) {

@@ -1,6 +1,7 @@
 package com.fridgeboard.server.house.service
 
 import com.fridgeboard.server.house.data.HouseRepository
+import com.fridgeboard.server.house.data.Member
 import com.fridgeboard.server.house.data.NewMember
 import kotlin.uuid.Uuid
 
@@ -52,6 +53,11 @@ class HouseMembership(private val houseRepository: HouseRepository) {
 
         val membership = Membership(houseId, member.id, cleanCode, token)
         return MembershipResult.Joined(membership)
+    }
+
+    suspend fun findMemberByToken(token: String): Member? {
+        val tokenHash = hashToken(token)
+        return houseRepository.findMemberByTokenHash(tokenHash)
     }
 
     private suspend fun unusedInviteCode(): String {
