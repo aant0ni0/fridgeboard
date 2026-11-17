@@ -6,7 +6,7 @@ This document records every significant technical decision made for Fridgeboard:
 
 - **T1–T11** – foundational decisions from the technical discovery (October 2026).
 - **S1–S7** – synchronization and conflict rules.
-- **D1–D34** – detailed design decisions made before implementation (October–November 2026).
+- **D1–D35** – detailed design decisions made before implementation (October–November 2026).
 - A decision is never silently changed. If it is revised, the old entry stays and points to the new one (**Amended by** / **Detailed in**).
 
 ## Index
@@ -64,7 +64,8 @@ This document records every significant technical decision made for Fridgeboard:
 | [D31](#d31) | A gap in mutation IDs is allowed | Accepted |
 | [D32](#d32) | Load a house from the `card` table, not by replaying the log | Accepted |
 | [D33](#d33) | Server repositories with Exposed DSL queries, no DAO layer yet | Accepted |
-| [D34](#d34) | Security of device tokens, invite codes and house creation | Accepted |
+| [D34](#d34) | Security of device tokens, invite codes and house creation | Amended by D35 |
+| [D35](#d35) | Request body limit and per-address rate limits, IPv6 risk accepted | Accepted |
 
 ---
 
@@ -577,4 +578,14 @@ Server repositories sit behind interfaces (e.g. `OperationRepository`) with a Po
 - **Production** runs only over HTTPS.
 - **Why:** [RFC 6750](https://datatracker.ietf.org/doc/html/rfc6750) puts bearer tokens in the header because URLs leak into logs and histories. A random 256-bit token cannot be guessed, so a fast hash is enough; slow hashes such as bcrypt are meant for passwords chosen by people. The rate limit makes guessing an 8-character code pointless ([Ktor rate limiting](https://ktor.io/docs/server-rate-limit.html)).
 - **Rejected:** JWT with refresh tokens (one server issues and checks the tokens, and a token must be revocable at once); invite codes that expire or work only once (inconvenient for a household, and the rate limit already stops guessing); bcrypt for tokens (slower with no gain for random tokens).
+- **Amended by [D35](#d35):** request body size limit, client address behind a proxy, accepted IPv6 risk.
 - **Later (stretch goal):** changing the invite code and removing a member.
+
+### D35
+
+**Every request body is limited to 16 KB, and rate limits count attempts per client IP address.** Amends [D34](#d34).
+
+- A larger body is refused with `413 REQUEST_TOO_LARGE` (Ktor `RequestBodyLimit`), so one huge request cannot fill the server memory.
+- Behind a reverse proxy the server must read the client address from the `Forwarded` headers (Ktor `ForwardedHeaders`); otherwise every client shares the proxy's limit.
+- **Accepted risk:** an IPv6 home connection gets a whole `/64` block of addresses, so an attacker can switch addresses and get around the per-address limit. For a household board this risk is accepted, because the fix (counting per `/64` block) adds address parsing for a small gain.
+- **Rejected:** counting IPv6 attempts per `/64` block (more code that is easy to get wrong).

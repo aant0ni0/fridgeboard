@@ -87,10 +87,12 @@ Logic first (2.1 – 2.3), then plumbing (2.4 – 2.7b), then resilience (2.8 �
   - *Verify:* the test passes for many rounds.
 - [x] **2.4 PostgreSQL** – Docker Compose (server + PostgreSQL), Flyway migration `V1__create_board_tables.sql` (house, board, card, operation; `member` comes with 2.5), Exposed repository that loads the board from `card` ([T6](decisions.md#t6), [D14](decisions.md#d14), [D32](decisions.md#d32))
   - *Verify:* `docker compose up -d`; a Testcontainers test runs the migration.
-- [ ] **2.5 HTTP: houses** – create a house, join with an invite code, token hashing, rate limits and input checks ([D34](decisions.md#d34)) ([protocol](protocol.md#2-http-api))
+- [x] **2.5 HTTP: houses** – create a house, join with an invite code, token hashing, rate limits and input checks ([D34](decisions.md#d34)) ([protocol](protocol.md#2-http-api))
   - *Verify:* `testApplication` tests.
-- [ ] **2.6 WebSocket endpoint** – bearer authentication ([D17](decisions.md#d17)); connects each socket to its `HouseRoom`; a send queue per connection; incoming `clientId` and card IDs must be UUIDs, otherwise `error INVALID_MESSAGE` (the database rejects other IDs)
+- [ ] **2.6 WebSocket endpoint** – bearer authentication ([D17](decisions.md#d17)); connects each socket to its `HouseRoom`; a send queue per connection; incoming `clientId` and card IDs must be UUIDs, otherwise `error INVALID_MESSAGE` (the database rejects other IDs); a `HouseRoom` is removed from memory when its last phone leaves, so the server does not keep every house it has ever opened
   - *Verify:* a WebSocket client test in `testApplication`.
+- [ ] **2.6b Server logs and errors** – request and error logging (`CallLogging`, never the token); every unexpected error answers `500` in the `ErrorResponse` shape
+  - *Verify:* a test that forces an error gets the `ErrorResponse` body; a failed request shows up in the log.
 - [ ] **2.7a Create / join house in the app** – screens; token storage with DataStore + `datastore-tink`, excluded from backup ([D18](decisions.md#d18)); debug `network_security_config`
   - *Verify:* a phone creates a house, a second phone joins it with the code.
 - [ ] **2.7b Live board** – WebSocket transport with Ktor Client + OkHttp, ping 15 s ([D9](decisions.md#d9), [D16](decisions.md#d16)); `BoardRepository` switched to the `SyncEngine`; a simple diagnostics panel (connection state, last `seq`, pending count) to help debugging
