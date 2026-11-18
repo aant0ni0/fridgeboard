@@ -70,6 +70,12 @@ docker compose up --build -d
 
 The server listens on port 8080 (`http://localhost:8080/health` returns `OK`). Run the app from Android Studio on an emulator or on devices in the same network.
 
+The emulator reaches the server at `http://10.0.2.2:8080` with no setup. For a real phone, add the computer's address to `local.properties` and run the app again:
+
+```properties
+fridgeboard.serverUrl=http://192.168.1.20:8080
+```
+
 Tests that use the database start PostgreSQL in Docker by themselves (Testcontainers), so Docker must be running:
 
 ```bash
