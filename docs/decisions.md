@@ -6,7 +6,7 @@ This document records every significant technical decision made for Fridgeboard:
 
 - **T1–T11** – foundational decisions from the technical discovery (October 2026).
 - **S1–S7** – synchronization and conflict rules.
-- **D1–D35** – detailed design decisions made before implementation (October–November 2026).
+- **D1–D36** – detailed design decisions made before implementation (October–November 2026).
 - A decision is never silently changed. If it is revised, the old entry stays and points to the new one (**Amended by** / **Detailed in**).
 
 ## Index
@@ -65,7 +65,8 @@ This document records every significant technical decision made for Fridgeboard:
 | [D32](#d32) | Load a house from the `card` table, not by replaying the log | Accepted |
 | [D33](#d33) | Server repositories with Exposed DSL queries, no DAO layer yet | Accepted |
 | [D34](#d34) | Security of device tokens, invite codes and house creation | Amended by D35 |
-| [D35](#d35) | Request body limit and per-address rate limits, IPv6 risk accepted | Accepted |
+| [D35](#d35) | Request body limit and per-address rate limits, IPv6 risk accepted | Amended by D36 |
+| [D36](#d36) | WebSocket message limit, `clientId` not tied to a member | Accepted |
 
 ---
 
@@ -589,3 +590,13 @@ Server repositories sit behind interfaces (e.g. `OperationRepository`) with a Po
 - Behind a reverse proxy the server must read the client address from the `Forwarded` headers (Ktor `ForwardedHeaders`); otherwise every client shares the proxy's limit.
 - **Accepted risk:** an IPv6 home connection gets a whole `/64` block of addresses, so an attacker can switch addresses and get around the per-address limit. For a household board this risk is accepted, because the fix (counting per `/64` block) adds address parsing for a small gain.
 - **Rejected:** counting IPv6 attempts per `/64` block (more code that is easy to get wrong).
+- **Amended by [D36](#d36):** the 16 KB limit covers only HTTP request bodies; WebSocket messages get their own limit of the same size.
+
+### D36
+
+**A WebSocket message is limited to 16 KB, the same as an HTTP request body, and a `clientId` is not tied to a member.** Amends [D35](#d35).
+
+- `RequestBodyLimit` applies only to the HTTP routes under `/api`; installed for the whole server it would also block the WebSocket upgrade. WebSocket messages are limited with `maxFrameSize`, and a larger message closes the connection with code `1009` (too big).
+- **Accepted risk:** a member who knows another phone's `clientId` (it is part of every `op` message) can send `hello` with it and push that phone off the board. Any member can already delete every card, because the invite code gives full access ([D34](#d34)), so this adds no new harm in a household.
+- **Rejected:** tying a `clientId` to the member who first used it (a new column in the operation log and a protocol change for no real gain today).
+- **Revisit when:** members get different rights (for example read-only); then stop sending another phone's `clientId` in `op`.

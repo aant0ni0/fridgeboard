@@ -44,6 +44,8 @@ class HouseRoom private constructor(
 
     suspend fun receive(clientId: String, mutation: ClientMessage.Mutation) {
         mutex.withLock {
+            if (clientId !in connectionByClient) return
+
             val lastMutationId = lastMutationIdByClient[clientId] ?: 0
             if (mutation.mutationId <= lastMutationId) return
 

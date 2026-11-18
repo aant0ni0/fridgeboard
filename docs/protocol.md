@@ -90,6 +90,8 @@ Every error response has the same shape:
 
 **Authentication:** the `Authorization: Bearer <token>` header on the handshake. An invalid token is answered with `401` and the connection never opens. The house is derived from the token, so it is not part of the URL ([D17](decisions.md#d17)).
 
+**Message size:** at most 16 KB; a larger message closes the connection with code `1009` ([D36](decisions.md#d36)).
+
 **Keep-alive:** both sides ping every 15 s; the server closes a connection that does not answer within 15 s ([D16](decisions.md#d16)).
 
 **Lifecycle:**
@@ -284,7 +286,7 @@ Forwarded to everyone except the sender, with the sender's `memberId` added.
 
 ### `error`
 
-A protocol violation (e.g. a message that cannot be read). The server sends this and closes the connection; the app reconnects and starts over with `hello`. A gap in `mutationId` is not an error ([D31](decisions.md#d31)).
+A protocol violation: a message that cannot be read, a first message that is not `hello`, or a `clientId` or `cardId` that is not a UUID. The server sends this and closes the connection; the app reconnects and starts over with `hello`. A gap in `mutationId` is not an error ([D31](decisions.md#d31)).
 
 ```json
 { "type": "error", "code": "INVALID_MESSAGE" }

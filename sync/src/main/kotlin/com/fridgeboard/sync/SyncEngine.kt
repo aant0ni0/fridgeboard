@@ -58,9 +58,15 @@ class SyncEngine(private val clientId: String, private val transport: Transport)
         mutex.withLock {
             when (message) {
                 is ServerMessage.OperationAccepted -> confirmOperation(message)
+
                 is ServerMessage.MutationRejected -> dropRejectedMutation(message)
+
                 is ServerMessage.CatchUp -> catchUp(message)
+
                 is ServerMessage.Snapshot -> replaceBoard(message)
+
+                // The server closes the connection after an error; the transport reconnects.
+                is ServerMessage.Error -> Unit
             }
             showVisibleBoard()
         }

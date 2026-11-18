@@ -196,6 +196,20 @@ class HouseRoomTest {
     }
 
     @Test
+    fun `change from a phone that is no longer connected is ignored`() = runTest {
+        val room = HouseRoom.load(HOUSE_ID, boardRepository)
+        val annaOutbox = joinedOutbox(room, clientId = "anna")
+        val benOutbox = Channel<ServerMessage>(Channel.UNLIMITED)
+        room.join("ben", lastKnownSequenceNumber = 0, outbox = benOutbox, disconnect = {})
+        room.leave("ben", benOutbox)
+
+        room.receive("ben", addCard(mutationId = 1, cardId = "milk"))
+
+        assertEquals(emptyList(), annaOutbox.receivedMessages())
+        assertEquals(emptyList(), boardRepository.loadOperationsAfter(HOUSE_ID, sequenceNumber = 0))
+    }
+
+    @Test
     fun `full board rejects a new card`() = runTest {
         val room = HouseRoom.load(HOUSE_ID, boardRepository)
         val annaOutbox = joinedOutbox(room, clientId = "anna")

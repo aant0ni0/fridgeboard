@@ -1,19 +1,25 @@
 package com.fridgeboard.server
 
+import com.fridgeboard.server.board.data.PostgresBoardRepository
+import com.fridgeboard.server.board.routes.boardSocketRoutes
+import com.fridgeboard.server.board.service.HouseRoomRegistry
 import com.fridgeboard.server.database.DatabaseSettings
 import com.fridgeboard.server.database.connectToDatabase
 import com.fridgeboard.server.database.migrateDatabase
 import com.fridgeboard.server.house.data.HouseRepository
 import com.fridgeboard.server.house.routes.houseRoutes
+import com.fridgeboard.server.house.routes.registerDeviceTokenAuthentication
 import com.fridgeboard.server.house.routes.registerHouseRateLimits
 import com.fridgeboard.server.house.service.HouseMembership
 import com.fridgeboard.shared.protocol.ErrorCode
 import com.fridgeboard.shared.protocol.ErrorResponse
+import com.fridgeboard.shared.protocol.SyncTimings
 import io.ktor.http.HttpStatusCode
 import io.ktor.serialization.kotlinx.json.json
 import io.ktor.server.application.Application
 import io.ktor.server.application.ApplicationStopped
 import io.ktor.server.application.install
+import io.ktor.server.auth.Authentication
 import io.ktor.server.engine.embeddedServer
 import io.ktor.server.netty.Netty
 import io.ktor.server.plugins.BadRequestException
@@ -25,11 +31,15 @@ import io.ktor.server.plugins.statuspages.StatusPages
 import io.ktor.server.response.respond
 import io.ktor.server.response.respondText
 import io.ktor.server.routing.get
+import io.ktor.server.routing.route
 import io.ktor.server.routing.routing
+import io.ktor.server.websocket.WebSockets
+import io.ktor.server.websocket.pingPeriod
+import io.ktor.server.websocket.timeout
 import org.jetbrains.exposed.v1.jdbc.Database
 
 private const val SERVER_PORT = 8080
-private const val MAX_REQUEST_BODY_BYTES = 16_384L
+private const val MAX_MESSAGE_BYTES = 16_384L
 
 fun main() {
     val databaseSettings = DatabaseSettings.fromEnvironment()
@@ -42,14 +52,23 @@ fun Application.module(databaseSettings: DatabaseSettings) {
     val database = startDatabase(databaseSettings)
     val houseRepository = HouseRepository(database)
     val houseMembership = HouseMembership(houseRepository)
+    val boardRepository = PostgresBoardRepository(database)
+    val houseRoomRegistry = HouseRoomRegistry(boardRepository)
 
     installPlugins()
+    installAuthentication(houseMembership)
 
     routing {
         get("/health") {
             call.respondText("OK")
         }
-        houseRoutes(houseMembership)
+        route("/api") {
+            install(RequestBodyLimit) {
+                bodyLimit { MAX_MESSAGE_BYTES }
+            }
+            houseRoutes(houseMembership)
+        }
+        boardSocketRoutes(houseRoomRegistry)
     }
 }
 
@@ -66,8 +85,10 @@ private fun Application.installPlugins() {
     install(ContentNegotiation) {
         json()
     }
-    install(RequestBodyLimit) {
-        bodyLimit { MAX_REQUEST_BODY_BYTES }
+    install(WebSockets) {
+        pingPeriod = SyncTimings.SERVER_PING_PERIOD
+        timeout = SyncTimings.SERVER_PING_TIMEOUT
+        maxFrameSize = MAX_MESSAGE_BYTES
     }
     install(RateLimit) {
         registerHouseRateLimits()
@@ -85,5 +106,11 @@ private fun Application.installPlugins() {
             val response = ErrorResponse(ErrorCode.TOO_MANY_REQUESTS, "Too many attempts. Try again later.")
             call.respond(status, response)
         }
+    }
+}
+
+private fun Application.installAuthentication(houseMembership: HouseMembership) {
+    install(Authentication) {
+        registerDeviceTokenAuthentication(houseMembership)
     }
 }
