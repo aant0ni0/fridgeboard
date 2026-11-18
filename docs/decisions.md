@@ -6,7 +6,7 @@ This document records every significant technical decision made for Fridgeboard:
 
 - **T1–T11** – foundational decisions from the technical discovery (October 2026).
 - **S1–S7** – synchronization and conflict rules.
-- **D1–D36** – detailed design decisions made before implementation (October–November 2026).
+- **D1–D37** – detailed design decisions made before implementation (October–November 2026).
 - A decision is never silently changed. If it is revised, the old entry stays and points to the new one (**Amended by** / **Detailed in**).
 
 ## Index
@@ -67,6 +67,7 @@ This document records every significant technical decision made for Fridgeboard:
 | [D34](#d34) | Security of device tokens, invite codes and house creation | Amended by D35 |
 | [D35](#d35) | Request body limit and per-address rate limits, IPv6 risk accepted | Amended by D36 |
 | [D36](#d36) | WebSocket message limit, `clientId` not tied to a member | Accepted |
+| [D37](#d37) | Server address from `local.properties`, emulator address by default | Accepted |
 
 ---
 
@@ -600,3 +601,12 @@ Server repositories sit behind interfaces (e.g. `OperationRepository`) with a Po
 - **Accepted risk:** a member who knows another phone's `clientId` (it is part of every `op` message) can send `hello` with it and push that phone off the board. Any member can already delete every card, because the invite code gives full access ([D34](#d34)), so this adds no new harm in a household.
 - **Rejected:** tying a `clientId` to the member who first used it (a new column in the operation log and a protocol change for no real gain today).
 - **Revisit when:** members get different rights (for example read-only); then stop sending another phone's `clientId` in `op`.
+
+### D37
+
+**The app reads the server address from `fridgeboard.serverUrl` in `local.properties` and builds it into `BuildConfig.SERVER_URL`; without the entry it uses `http://10.0.2.2:8080`, the address of the computer as seen from the emulator.**
+
+- `local.properties` stays out of git, so every developer and every network can have its own address without changing the code. After a change of the address the app is built again.
+- Cleartext HTTP is allowed only in the debug build (`src/debug` network security config); a release build needs an HTTPS address.
+- **Why:** the standard Android place for machine-specific settings (the SDK path already lives there); no extra screen or stored state.
+- **Rejected:** an address field in the app (an extra screen, validation and storage for a development need); a fixed emulator address (a code change before every test on a real phone).
