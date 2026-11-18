@@ -61,8 +61,10 @@ All endpoints are under `/api`. Endpoints that need a member identity use `Autho
 `200 OK`
 
 ```json
-{ "houseId": "5f0c…", "memberId": "c3d4…", "token": "p0Lm…" }
+{ "houseId": "5f0c…", "memberId": "c3d4…", "inviteCode": "K7Q2XMPA", "token": "p0Lm…" }
 ```
+
+`inviteCode` comes back cleaned (upper case, no spaces), so every member can show it and invite others.
 
 The token is returned **only once**. The server stores only its hash ([T10](decisions.md#t10)); the app stores it encrypted ([D18](decisions.md#d18)).
 

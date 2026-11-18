@@ -52,7 +52,9 @@ class HouseRoutesTest {
         }
 
         assertEquals(HttpStatusCode.OK, response.status)
-        assertEquals(createdHouse.houseId, response.body<JoinHouseResponse>().houseId)
+        val joinedHouse = response.body<JoinHouseResponse>()
+        assertEquals(createdHouse.houseId, joinedHouse.houseId)
+        assertEquals(createdHouse.inviteCode, joinedHouse.inviteCode)
     }
 
     @Test

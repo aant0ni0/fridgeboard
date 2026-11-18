@@ -56,6 +56,7 @@ private fun Route.joinHouseRoute(houseMembership: HouseMembership) {
         val response = JoinHouseResponse(
             houseId = membership.houseId,
             memberId = membership.memberId,
+            inviteCode = membership.inviteCode,
             token = membership.token,
         )
         call.respond(HttpStatusCode.OK, response)

@@ -17,27 +17,13 @@ import io.ktor.serialization.ContentConvertException
 import java.io.IOException
 import javax.inject.Inject
 
-sealed interface HouseRemoteResult<out Response> {
-    data class Success<Response>(val response: Response) : HouseRemoteResult<Response>
-
-    data class Failure(val reason: HouseFailure) : HouseRemoteResult<Nothing>
-}
-
-enum class HouseFailure {
-    INVALID_NAME,
-    INVITE_CODE_NOT_FOUND,
-    TOO_MANY_ATTEMPTS,
-    NO_CONNECTION,
-    SERVER_ERROR,
-}
-
 class HouseRemoteDataSource @Inject constructor(private val httpClient: HttpClient) {
-    suspend fun createHouse(houseName: String, displayName: String): HouseRemoteResult<CreateHouseResponse> {
+    suspend fun createHouse(houseName: String, displayName: String): HouseResult<CreateHouseResponse> {
         val request = CreateHouseRequest(houseName, displayName)
         return post("/api/houses", request)
     }
 
-    suspend fun joinHouse(inviteCode: String, displayName: String): HouseRemoteResult<JoinHouseResponse> {
+    suspend fun joinHouse(inviteCode: String, displayName: String): HouseResult<JoinHouseResponse> {
         val request = JoinHouseRequest(inviteCode, displayName)
         return post("/api/houses/join", request)
     }
@@ -45,24 +31,24 @@ class HouseRemoteDataSource @Inject constructor(private val httpClient: HttpClie
     private suspend inline fun <reified Request, reified Response> post(
         path: String,
         request: Request,
-    ): HouseRemoteResult<Response> {
+    ): HouseResult<Response> {
         val response = try {
             httpClient.post(path) {
                 contentType(ContentType.Application.Json)
                 setBody(request)
             }
         } catch (exception: IOException) {
-            return HouseRemoteResult.Failure(HouseFailure.NO_CONNECTION)
+            return HouseResult.Failure(HouseFailure.NO_CONNECTION)
         }
 
-        if (!response.status.isSuccess()) return HouseRemoteResult.Failure(failureOf(response.status))
+        if (!response.status.isSuccess()) return HouseResult.Failure(failureOf(response.status))
 
         return try {
-            HouseRemoteResult.Success(response.body())
+            HouseResult.Success(response.body())
         } catch (exception: NoTransformationFoundException) {
-            HouseRemoteResult.Failure(HouseFailure.SERVER_ERROR)
+            HouseResult.Failure(HouseFailure.SERVER_ERROR)
         } catch (exception: ContentConvertException) {
-            HouseRemoteResult.Failure(HouseFailure.SERVER_ERROR)
+            HouseResult.Failure(HouseFailure.SERVER_ERROR)
         }
     }
 

@@ -20,6 +20,7 @@ data class JoinHouseRequest(val inviteCode: String, val displayName: String)
 data class JoinHouseResponse(
     val houseId: String,
     val memberId: String,
+    val inviteCode: String,
     val token: String,
 )
 
