@@ -19,15 +19,18 @@ import io.ktor.serialization.kotlinx.json.json
 import io.ktor.server.application.Application
 import io.ktor.server.application.ApplicationStopped
 import io.ktor.server.application.install
+import io.ktor.server.application.log
 import io.ktor.server.auth.Authentication
 import io.ktor.server.engine.embeddedServer
 import io.ktor.server.netty.Netty
 import io.ktor.server.plugins.BadRequestException
 import io.ktor.server.plugins.PayloadTooLargeException
 import io.ktor.server.plugins.bodylimit.RequestBodyLimit
+import io.ktor.server.plugins.calllogging.CallLogging
 import io.ktor.server.plugins.contentnegotiation.ContentNegotiation
 import io.ktor.server.plugins.ratelimit.RateLimit
 import io.ktor.server.plugins.statuspages.StatusPages
+import io.ktor.server.request.path
 import io.ktor.server.response.respond
 import io.ktor.server.response.respondText
 import io.ktor.server.routing.get
@@ -82,6 +85,7 @@ private fun Application.startDatabase(databaseSettings: DatabaseSettings): Datab
 }
 
 private fun Application.installPlugins() {
+    install(CallLogging)
     install(ContentNegotiation) {
         json()
     }
@@ -101,6 +105,11 @@ private fun Application.installPlugins() {
         exception<PayloadTooLargeException> { call, _ ->
             val response = ErrorResponse(ErrorCode.REQUEST_TOO_LARGE, "The request body is too large.")
             call.respond(HttpStatusCode.PayloadTooLarge, response)
+        }
+        exception<Throwable> { call, cause ->
+            call.application.log.error("Unexpected error on ${call.request.path()}", cause)
+            val response = ErrorResponse(ErrorCode.INTERNAL_ERROR, "Something went wrong on the server.")
+            call.respond(HttpStatusCode.InternalServerError, response)
         }
         status(HttpStatusCode.TooManyRequests) { call, status ->
             val response = ErrorResponse(ErrorCode.TOO_MANY_REQUESTS, "Too many attempts. Try again later.")

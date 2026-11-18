@@ -83,6 +83,7 @@ Every error response has the same shape:
 | `404` | `INVITE_CODE_NOT_FOUND` | Wrong invite code |
 | `413` | `REQUEST_TOO_LARGE` | Request body larger than 16 KB ([D35](decisions.md#d35)) |
 | `429` | `TOO_MANY_REQUESTS` | Too many attempts from one IP address ([D34](decisions.md#d34)) |
+| `500` | `INTERNAL_ERROR` | Unexpected server error; the details go only to the server log |
 
 ## 3. WebSocket connection
 

@@ -32,4 +32,5 @@ enum class ErrorCode {
     INVITE_CODE_NOT_FOUND,
     TOO_MANY_REQUESTS,
     REQUEST_TOO_LARGE,
+    INTERNAL_ERROR,
 }
