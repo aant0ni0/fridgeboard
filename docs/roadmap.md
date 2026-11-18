@@ -91,7 +91,7 @@ Logic first (2.1 – 2.3), then plumbing (2.4 – 2.7b), then resilience (2.8 �
   - *Verify:* `testApplication` tests.
 - [x] **2.6 WebSocket endpoint** – bearer authentication ([D17](decisions.md#d17)); connects each socket to its `HouseRoom`; a send queue per connection; incoming `clientId` and card IDs must be UUIDs, otherwise `error INVALID_MESSAGE` (the database rejects other IDs); a `HouseRoom` is removed from memory when its last phone leaves, so the server does not keep every house it has ever opened; `HouseRoomRegistry` loads one house without blocking the others (a lock per house, not one for all), and its names use `houseRoom` instead of a bare `room`
   - *Verify:* a WebSocket client test in `testApplication`; a test where one house loads slowly and another house still gets its `HouseRoom`.
-- [ ] **2.6b Server logs and errors** – request and error logging (`CallLogging`, never the token); every unexpected error answers `500` in the `ErrorResponse` shape
+- [x] **2.6b Server logs and errors** – request and error logging (`CallLogging`, never the token); every unexpected error answers `500` in the `ErrorResponse` shape
   - *Verify:* a test that forces an error gets the `ErrorResponse` body; a failed request shows up in the log.
 - [ ] **2.7a Create / join house in the app** – screens; token storage with DataStore + `datastore-tink`, excluded from backup ([D18](decisions.md#d18)); debug `network_security_config`
   - *Verify:* a phone creates a house, a second phone joins it with the code.
@@ -156,3 +156,4 @@ Added in this order if there is time left. None of them is part of the MVP commi
 9. Google Play release
 10. List / grid view of the board as an alternative layout
 11. Changing the invite code and removing a member from a house ([D34](decisions.md#d34))
+12. Production logging: JSON logs, a request ID in every line (Ktor `CallId`) and metrics with alerts – worth it only with a log collector, so after the cloud deployment (5)
