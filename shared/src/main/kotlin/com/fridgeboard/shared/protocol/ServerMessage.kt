@@ -33,6 +33,15 @@ sealed interface ServerMessage {
         val board: BoardState,
         val lastMutationId: Long,
     ) : ServerMessage
+
+    @Serializable
+    @SerialName("error")
+    data class Error(val code: ProtocolErrorCode) : ServerMessage
+}
+
+@Serializable
+enum class ProtocolErrorCode {
+    INVALID_MESSAGE,
 }
 
 @Serializable

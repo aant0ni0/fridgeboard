@@ -26,7 +26,7 @@ fun Route.houseRoutes(houseMembership: HouseMembership) {
 }
 
 private fun Route.createHouseRoute(houseMembership: HouseMembership) {
-    post("/api/houses") {
+    post("/houses") {
         val request = call.receive<CreateHouseRequest>()
         val result = houseMembership.createHouse(request.houseName, request.displayName)
         val membership = when (result) {
@@ -45,7 +45,7 @@ private fun Route.createHouseRoute(houseMembership: HouseMembership) {
 }
 
 private fun Route.joinHouseRoute(houseMembership: HouseMembership) {
-    post("/api/houses/join") {
+    post("/houses/join") {
         val request = call.receive<JoinHouseRequest>()
         val result = houseMembership.joinHouse(request.inviteCode, request.displayName)
         val membership = when (result) {
