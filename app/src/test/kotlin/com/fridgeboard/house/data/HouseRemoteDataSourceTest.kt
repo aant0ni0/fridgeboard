@@ -35,7 +35,7 @@ class HouseRemoteDataSourceTest {
 
         val result = dataSource.createHouse(houseName = "Flat", displayName = "Anna")
 
-        assertEquals(HouseRemoteResult.Success(createdHouse), result)
+        assertEquals(HouseResult.Success(createdHouse), result)
         assertEquals(HttpMethod.Post, sentRequest?.method)
         assertEquals("/api/houses", sentRequest?.url?.encodedPath)
         val sentBody = sentRequest?.body?.toByteArray()?.decodeToString().orEmpty()
@@ -44,14 +44,14 @@ class HouseRemoteDataSourceTest {
 
     @Test
     fun `joined house comes back with a token`() = runTest {
-        val joinedHouse = JoinHouseResponse(houseId = "house", memberId = "ben", token = "t")
+        val joinedHouse = JoinHouseResponse(houseId = "house", memberId = "ben", inviteCode = "ABCD2345", token = "t")
         val dataSource = dataSourceAnswering {
             respondJson(HttpStatusCode.OK, Json.encodeToString(joinedHouse))
         }
 
         val result = dataSource.joinHouse(inviteCode = "ABCD2345", displayName = "Ben")
 
-        assertEquals(HouseRemoteResult.Success(joinedHouse), result)
+        assertEquals(HouseResult.Success(joinedHouse), result)
     }
 
     @Test
@@ -75,7 +75,7 @@ class HouseRemoteDataSourceTest {
 
         val result = dataSource.createHouse(houseName = "Flat", displayName = "Anna")
 
-        assertEquals(HouseRemoteResult.Failure(HouseFailure.SERVER_ERROR), result)
+        assertEquals(HouseResult.Failure(HouseFailure.SERVER_ERROR), result)
     }
 
     @Test
@@ -86,7 +86,7 @@ class HouseRemoteDataSourceTest {
 
         val result = dataSource.createHouse(houseName = "Flat", displayName = "Anna")
 
-        assertEquals(HouseRemoteResult.Failure(HouseFailure.SERVER_ERROR), result)
+        assertEquals(HouseResult.Failure(HouseFailure.SERVER_ERROR), result)
     }
 
     @Test
@@ -97,7 +97,7 @@ class HouseRemoteDataSourceTest {
 
         val result = dataSource.createHouse(houseName = "Flat", displayName = "Anna")
 
-        assertEquals(HouseRemoteResult.Failure(HouseFailure.NO_CONNECTION), result)
+        assertEquals(HouseResult.Failure(HouseFailure.NO_CONNECTION), result)
     }
 
     private suspend fun joinFailureFor(status: HttpStatusCode): HouseFailure? {
@@ -107,7 +107,7 @@ class HouseRemoteDataSourceTest {
 
         val result = dataSource.joinHouse(inviteCode = "ABCD2345", displayName = "Ben")
 
-        return (result as? HouseRemoteResult.Failure)?.reason
+        return (result as? HouseResult.Failure)?.reason
     }
 
     private fun dataSourceAnswering(

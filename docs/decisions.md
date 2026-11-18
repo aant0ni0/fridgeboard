@@ -6,7 +6,7 @@ This document records every significant technical decision made for Fridgeboard:
 
 - **T1–T11** – foundational decisions from the technical discovery (October 2026).
 - **S1–S7** – synchronization and conflict rules.
-- **D1–D37** – detailed design decisions made before implementation (October–November 2026).
+- **D1–D38** – detailed design decisions made before implementation (October–November 2026).
 - A decision is never silently changed. If it is revised, the old entry stays and points to the new one (**Amended by** / **Detailed in**).
 
 ## Index
@@ -48,7 +48,7 @@ This document records every significant technical decision made for Fridgeboard:
 | [D15](#d15) | Manual dependency injection on the server | Accepted |
 | [D16](#d16) | Timing parameters | Accepted |
 | [D17](#d17) | WebSocket authentication with a bearer token header | Accepted |
-| [D18](#d18) | Token storage with DataStore + `datastore-tink` | Accepted |
+| [D18](#d18) | Token storage with DataStore + `datastore-tink` | Amended by D38 |
 | [D19](#d19) | Convergence testing on two levels | Accepted |
 | [D20](#d20) | Fractional indexing library | Accepted |
 | [D21](#d21) | Room stores one row per card plus sync metadata | Accepted |
@@ -68,6 +68,7 @@ This document records every significant technical decision made for Fridgeboard:
 | [D35](#d35) | Request body limit and per-address rate limits, IPv6 risk accepted | Amended by D36 |
 | [D36](#d36) | WebSocket message limit, `clientId` not tied to a member | Accepted |
 | [D37](#d37) | Server address from `local.properties`, emulator address by default | Accepted |
+| [D38](#d38) | Stable `datastore-tink`, keyset excluded from backups, invite code in the join response | Accepted |
 
 ---
 
@@ -390,6 +391,7 @@ Presence = an open WebSocket connection; there is no separate heartbeat. The ope
 - **Risk:** alpha API – small, because it is one class used in one place.
 - **Fallback:** DataStore + Tink wired by hand (the same library).
 - **Rejected:** plain DataStore (the token in plain text).
+- **Amended by [D38](#d38):** `datastore-tink` is stable since DataStore 1.3.0; the Tink keyset is excluded from backups too.
 
 ### D19
 
@@ -610,3 +612,15 @@ Server repositories sit behind interfaces (e.g. `OperationRepository`) with a Po
 - Cleartext HTTP is allowed only in the debug build (`src/debug` network security config); a release build needs an HTTPS address.
 - **Why:** the standard Android place for machine-specific settings (the SDK path already lives there); no extra screen or stored state.
 - **Rejected:** an address field in the app (an extra screen, validation and storage for a development need); a fixed emulator address (a code change before every test on a real phone).
+
+### D38
+
+**The membership (`houseId`, `memberId`, `inviteCode`, `token`) is stored with the stable DataStore 1.3.0 and `datastore-tink`; the join response also returns the invite code.** Amends [D18](#d18).
+
+- `datastore-tink` left alpha in DataStore 1.3.0 (October 2026), so the risk of an alpha API from D18 is gone.
+- Both the encrypted DataStore file and the Tink keyset (`SharedPreferences`) are excluded from cloud backup and device transfer. A keyset restored without its Android Keystore master key could not be used anyway.
+- A file that cannot be decrypted or read is replaced with "no membership" (`ReplaceFileCorruptionHandler`), so the user simply joins again.
+- If the Tink keyset cannot be loaded at start (the Android Keystore lost or broke its master key, which happens on some devices), the app deletes the master key, the keyset and the membership file and creates a new key. Without this the app would crash at every start; with it the user joins the house again, as [D18](#d18) promises.
+- `POST /api/houses/join` returns `inviteCode` (cleaned), so every member can show the code and invite others, not only the person who created the house.
+- **Why:** one source for the code on every phone; the server already knows the cleaned code, so the app does not repeat the cleaning rules.
+- **Rejected:** keeping the code only on the creator's phone (other members could not invite anyone).

@@ -5,6 +5,8 @@
 
     <application
         android:name=".FridgeboardApplication"
+        android:dataExtractionRules="@xml/data_extraction_rules"
+        android:fullBackupContent="@xml/backup_rules"
         android:label="Fridgeboard"
         android:theme="@android:style/Theme.Material.Light.NoActionBar">
         <activity
