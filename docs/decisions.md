@@ -6,7 +6,7 @@ This document records every significant technical decision made for Fridgeboard:
 
 - **T1–T11** – foundational decisions from the technical discovery (October 2026).
 - **S1–S7** – synchronization and conflict rules.
-- **D1–D38** – detailed design decisions made before implementation (October–November 2026).
+- **D1–D39** – detailed design decisions made before implementation (October–November 2026).
 - A decision is never silently changed. If it is revised, the old entry stays and points to the new one (**Amended by** / **Detailed in**).
 
 ## Index
@@ -69,6 +69,7 @@ This document records every significant technical decision made for Fridgeboard:
 | [D36](#d36) | WebSocket message limit, `clientId` not tied to a member | Accepted |
 | [D37](#d37) | Server address from `local.properties`, emulator address by default | Accepted |
 | [D38](#d38) | Stable `datastore-tink`, keyset excluded from backups, invite code in the join response | Accepted |
+| [D39](#d39) | Invite code shown only on request, behind an "Invite" button | Accepted |
 
 ---
 
@@ -624,3 +625,12 @@ Server repositories sit behind interfaces (e.g. `OperationRepository`) with a Po
 - `POST /api/houses/join` returns `inviteCode` (cleaned), so every member can show the code and invite others, not only the person who created the house.
 - **Why:** one source for the code on every phone; the server already knows the cleaned code, so the app does not repeat the cleaning rules.
 - **Rejected:** keeping the code only on the creator's phone (other members could not invite anyone).
+
+### D39
+
+**The invite code is shown only on request: the board has an "Invite" button that opens a dialog with the code.**
+
+- The code never expires and gives full access to the house ([D34](#d34)), so it is not printed on the board all the time, where it would end up in screenshots or be seen by guests.
+- The first screen offers "Join" (the default tab, because most members join) and "Create"; after success the app switches to the board by itself, because it watches the saved membership.
+- **Why:** the same pattern as group invite links in messaging apps, behind one tap; one button and one dialog.
+- **Rejected:** a label with the code always visible on the board (easy to leak); a "copy" button (can be added later, not needed to invite someone in person).

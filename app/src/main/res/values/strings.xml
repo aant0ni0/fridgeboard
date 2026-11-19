@@ -10,4 +10,21 @@
     <string name="fridge_full">The fridge is full – remove something</string>
     <string name="card_not_found">This card is no longer on the board</string>
     <string name="change_not_allowed">This change is not allowed</string>
+    <string name="house_title">Your shared fridge door</string>
+    <string name="tab_join">Join</string>
+    <string name="tab_create">Create</string>
+    <string name="invite_code_label">Invite code</string>
+    <string name="house_name_label">House name</string>
+    <string name="display_name_label">Your name</string>
+    <string name="join_house">Join the house</string>
+    <string name="create_house">Create the house</string>
+    <string name="error_invalid_name">Names must be 1 to 40 characters long</string>
+    <string name="error_invite_code_not_found">No house uses this code – check it and try again</string>
+    <string name="error_too_many_attempts">Too many attempts – wait a minute and try again</string>
+    <string name="error_no_connection">Cannot reach the server – check the network</string>
+    <string name="error_server">Something went wrong – try again later</string>
+    <string name="invite">Invite</string>
+    <string name="invite_title">Invite to the house</string>
+    <string name="invite_message">Give this code to the person who wants to join:</string>
+    <string name="close">Close</string>
 </resources>

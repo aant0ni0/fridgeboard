@@ -121,9 +121,3 @@ class HouseRemoteDataSourceTest {
         return HouseRemoteDataSource(httpClient)
     }
 }
-
-private fun MockRequestHandleScope.respondJson(status: HttpStatusCode, json: String): HttpResponseData = respond(
-    content = json,
-    status = status,
-    headers = headersOf(HttpHeaders.ContentType, "application/json"),
-)

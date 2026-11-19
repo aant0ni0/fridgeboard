@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.wrapContentSize
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
@@ -24,6 +25,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -47,6 +49,7 @@ import androidx.compose.ui.zIndex
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.fridgeboard.R
+import com.fridgeboard.house.ui.InviteDialog
 import com.fridgeboard.shared.board.BoardRules
 import com.fridgeboard.shared.board.Card
 
@@ -54,9 +57,10 @@ private val FridgeBackground = Color(0xFF9E9E9E)
 private val BoardBackground = Color(0xFFF5F5F5)
 
 @Composable
-fun BoardScreen(viewModel: BoardViewModel = hiltViewModel()) {
+fun BoardScreen(inviteCode: String, viewModel: BoardViewModel = hiltViewModel()) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val snackbarHostState = remember { SnackbarHostState() }
+    var isInviteShown by rememberSaveable { mutableStateOf(false) }
 
     val messageId = uiState.messageId
     if (messageId != null) {
@@ -71,13 +75,26 @@ fun BoardScreen(viewModel: BoardViewModel = hiltViewModel()) {
         snackbarHost = { SnackbarHost(snackbarHostState) },
         containerColor = FridgeBackground,
     ) { innerPadding ->
-        Board(
-            cards = uiState.cards,
-            onAddCard = viewModel::addCard,
-            onMoveCard = viewModel::moveCard,
-            onOpenCard = viewModel::openCard,
-            modifier = Modifier.padding(innerPadding),
-        )
+        Box(modifier = Modifier.padding(innerPadding)) {
+            Board(
+                cards = uiState.cards,
+                onAddCard = viewModel::addCard,
+                onMoveCard = viewModel::moveCard,
+                onOpenCard = viewModel::openCard,
+            )
+            FilledTonalButton(
+                onClick = { isInviteShown = true },
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .padding(16.dp),
+            ) {
+                Text(stringResource(R.string.invite))
+            }
+        }
+    }
+
+    if (isInviteShown) {
+        InviteDialog(inviteCode = inviteCode, onClose = { isInviteShown = false })
     }
 
     val openCard = uiState.openCard
