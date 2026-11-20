@@ -36,6 +36,7 @@ android {
 
     testOptions {
         unitTests.all { test -> test.useJUnitPlatform() }
+        unitTests.isReturnDefaultValues = true
     }
 }
 

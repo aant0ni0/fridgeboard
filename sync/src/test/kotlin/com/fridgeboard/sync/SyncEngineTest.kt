@@ -24,11 +24,37 @@ class SyncEngineTest {
 
     @Test
     fun `submitted change shows on the board at once and is sent to the server`() = runTest {
+        engine.onConnected()
+        transport.sentMessages.clear()
+
         val rejectionReason = engine.submit(addCard("milk"))
 
         assertNull(rejectionReason)
         assertEquals(listOf("milk"), visibleCardIds())
         assertEquals(listOf<ClientMessage>(ClientMessage.Mutation(1, addCard("milk"))), transport.sentMessages)
+    }
+
+    @Test
+    fun `change made before hello waits and is sent right after it`() = runTest {
+        engine.submit(addCard("milk"))
+        assertEquals(emptyList(), transport.sentMessages)
+
+        engine.onConnected()
+
+        val expected = listOf(ClientMessage.Hello(CLIENT_ID, 0), ClientMessage.Mutation(1, addCard("milk")))
+        assertEquals(expected, transport.sentMessages)
+    }
+
+    @Test
+    fun `change made after the connection is lost is not sent`() = runTest {
+        engine.onConnected()
+        engine.onDisconnected()
+        transport.sentMessages.clear()
+
+        engine.submit(addCard("milk"))
+
+        assertEquals(emptyList(), transport.sentMessages)
+        assertEquals(listOf("milk"), visibleCardIds())
     }
 
     @Test

@@ -71,7 +71,7 @@ The project is finished when:
 - [x] **1.6 Card colors** – new cards rotate colors; color picker in the edit view; operation `card.setColor` ([D29](decisions.md#d29))
   - *Verify:* `./gradlew :shared:test`, a ViewModel test, manually on a phone.
 
-In step 2.7b `BoardRepository` starts using the `SyncEngine` inside; its `state` and `submit` stay the same, so the ViewModel does not change.
+In step 2.7b `BoardRepository` starts using the `SyncEngine` inside; `submit` becomes a suspend function and the ViewModel also starts the connection and shows rejections that come back from the server.
 
 **Outcome:** the board and text cards work on one device, using the same board rules that the sync engine and the server will use.
 
