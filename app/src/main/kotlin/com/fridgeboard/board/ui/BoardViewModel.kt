@@ -6,6 +6,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.fridgeboard.R
 import com.fridgeboard.board.data.BoardRepository
+import com.fridgeboard.board.data.ConnectionState
 import com.fridgeboard.shared.board.BoardOperation
 import com.fridgeboard.shared.board.BoardRules
 import com.fridgeboard.shared.board.BoardState
@@ -13,6 +14,7 @@ import com.fridgeboard.shared.board.Card
 import com.fridgeboard.shared.board.CardColor
 import com.fridgeboard.shared.board.CardType
 import com.fridgeboard.shared.board.RejectionReason
+import com.fridgeboard.sync.SyncStatus
 import dagger.hilt.android.lifecycle.HiltViewModel
 import java.util.UUID
 import javax.inject.Inject
@@ -29,6 +31,8 @@ data class BoardUiState(
     val cards: List<Card>,
     val openCard: Card? = null,
     @StringRes val messageId: Int? = null,
+    val connectionState: ConnectionState = ConnectionState.DISCONNECTED,
+    val syncStatus: SyncStatus = SyncStatus(),
 )
 
 @HiltViewModel
@@ -40,12 +44,20 @@ class BoardViewModel @Inject constructor(private val boardRepository: BoardRepos
         boardRepository.state,
         openCardId,
         messageId,
-    ) { board, currentOpenCardId, currentMessageId ->
-        toUiState(board, currentOpenCardId, currentMessageId)
+        boardRepository.connectionState,
+        boardRepository.syncStatus,
+    ) { board, currentOpenCardId, currentMessageId, connectionState, syncStatus ->
+        toUiState(board, currentOpenCardId, currentMessageId, connectionState, syncStatus)
     }.stateIn(
         scope = viewModelScope,
         started = SharingStarted.WhileSubscribed(stopTimeoutMillis = 5_000),
-        initialValue = toUiState(boardRepository.state.value, openCardId = null, messageId = null),
+        initialValue = toUiState(
+            board = boardRepository.state.value,
+            openCardId = null,
+            messageId = null,
+            connectionState = boardRepository.connectionState.value,
+            syncStatus = boardRepository.syncStatus.value,
+        ),
     )
 
     init {
@@ -157,9 +169,21 @@ class BoardViewModel @Inject constructor(private val boardRepository: BoardRepos
     }
 
     // Cards later in the list are drawn on top, so the order follows z.
-    private fun toUiState(board: BoardState, openCardId: String?, messageId: Int?): BoardUiState {
+    private fun toUiState(
+        board: BoardState,
+        openCardId: String?,
+        messageId: Int?,
+        connectionState: ConnectionState,
+        syncStatus: SyncStatus,
+    ): BoardUiState {
         val cardsFromBottomToTop = board.cards.sortedBy { card -> card.z }
         val openCard = board.cards.find { card -> card.id == openCardId }
-        return BoardUiState(cards = cardsFromBottomToTop, openCard = openCard, messageId = messageId)
+        return BoardUiState(
+            cards = cardsFromBottomToTop,
+            openCard = openCard,
+            messageId = messageId,
+            connectionState = connectionState,
+            syncStatus = syncStatus,
+        )
     }
 }

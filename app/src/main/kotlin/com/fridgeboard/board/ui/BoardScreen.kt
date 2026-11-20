@@ -48,10 +48,13 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.fridgeboard.BuildConfig
 import com.fridgeboard.R
+import com.fridgeboard.board.data.ConnectionState
 import com.fridgeboard.house.ui.InviteDialog
 import com.fridgeboard.shared.board.BoardRules
 import com.fridgeboard.shared.board.Card
+import com.fridgeboard.sync.SyncStatus
 
 private val FridgeBackground = Color(0xFF9E9E9E)
 private val BoardBackground = Color(0xFFF5F5F5)
@@ -82,6 +85,15 @@ fun BoardScreen(inviteCode: String, viewModel: BoardViewModel = hiltViewModel())
                 onMoveCard = viewModel::moveCard,
                 onOpenCard = viewModel::openCard,
             )
+            if (BuildConfig.DEBUG) {
+                DiagnosticsPanel(
+                    connectionState = uiState.connectionState,
+                    syncStatus = uiState.syncStatus,
+                    modifier = Modifier
+                        .align(Alignment.TopStart)
+                        .padding(16.dp),
+                )
+            }
             FilledTonalButton(
                 onClick = { isInviteShown = true },
                 modifier = Modifier
@@ -245,3 +257,21 @@ private fun CardNote(card: Card, onMove: (x: Float, y: Float) -> Unit, onOpen: (
 
 // One board unit is 1 dp.
 private fun Offset.toBoardUnits(density: Density) = with(density) { Offset(x.toDp().value, y.toDp().value) }
+
+@Composable
+private fun DiagnosticsPanel(connectionState: ConnectionState, syncStatus: SyncStatus, modifier: Modifier = Modifier) {
+    val text = stringResource(
+        R.string.diagnostics,
+        connectionState.name,
+        syncStatus.lastSequenceNumber,
+        syncStatus.pendingMutationCount,
+    )
+    Text(
+        text = text,
+        style = MaterialTheme.typography.labelSmall,
+        color = Color.White,
+        modifier = modifier
+            .background(Color.Black.copy(alpha = 0.5f))
+            .padding(horizontal = 8.dp, vertical = 4.dp),
+    )
+}

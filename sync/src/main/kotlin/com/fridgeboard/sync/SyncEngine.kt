@@ -26,11 +26,11 @@ class SyncEngine(private val clientId: String, private val transport: Transport)
     private val mutableVisibleBoard = MutableStateFlow(BoardState())
     val visibleBoard: StateFlow<BoardState> = mutableVisibleBoard.asStateFlow()
 
+    private val mutableStatus = MutableStateFlow(SyncStatus())
+    val status: StateFlow<SyncStatus> = mutableStatus.asStateFlow()
+
     private val rejectionChannel = Channel<RejectionReason>(Channel.UNLIMITED)
     val rejections: Flow<RejectionReason> = rejectionChannel.receiveAsFlow()
-
-    val pendingMutationCount: Int
-        get() = pendingMutations.size
 
     suspend fun submit(operation: BoardOperation): RejectionReason? {
         mutex.withLock {
@@ -40,7 +40,7 @@ class SyncEngine(private val clientId: String, private val transport: Transport)
             lastCreatedMutationId++
             val mutation = ClientMessage.Mutation(lastCreatedMutationId, operation)
             pendingMutations.add(mutation)
-            showVisibleBoard()
+            showCurrentState()
             if (isConnected) {
                 transport.send(mutation)
             }
@@ -78,7 +78,7 @@ class SyncEngine(private val clientId: String, private val transport: Transport)
                 // The server closes the connection after an error; the transport reconnects.
                 is ServerMessage.Error -> Unit
             }
-            showVisibleBoard()
+            showCurrentState()
         }
     }
 
@@ -116,7 +116,7 @@ class SyncEngine(private val clientId: String, private val transport: Transport)
         pendingMutations.removeAll { pendingMutation -> pendingMutation.mutationId <= mutationId }
     }
 
-    private fun showVisibleBoard() {
+    private fun showCurrentState() {
         var board = confirmedBoard
         var sequenceNumber = lastSequenceNumber
         for (pendingMutation in pendingMutations) {
@@ -127,5 +127,6 @@ class SyncEngine(private val clientId: String, private val transport: Transport)
             board = BoardRules.applyOperation(board, pendingMutation.operation, sequenceNumber)
         }
         mutableVisibleBoard.value = board
+        mutableStatus.value = SyncStatus(lastSequenceNumber, pendingMutationCount = pendingMutations.size)
     }
 }

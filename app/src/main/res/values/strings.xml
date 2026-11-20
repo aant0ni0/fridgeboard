@@ -27,4 +27,5 @@
     <string name="invite_title">Invite to the house</string>
     <string name="invite_message">Give this code to the person who wants to join:</string>
     <string name="close">Close</string>
+    <string name="diagnostics">%1$s · seq %2$d · pending %3$d</string>
 </resources>

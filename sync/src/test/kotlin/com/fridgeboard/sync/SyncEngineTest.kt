@@ -46,6 +46,16 @@ class SyncEngineTest {
     }
 
     @Test
+    fun `status counts pending changes until the server confirms them`() = runTest {
+        engine.submit(addCard("milk"))
+        assertEquals(SyncStatus(lastSequenceNumber = 0, pendingMutationCount = 1), engine.status.value)
+
+        engine.receive(accepted(sequenceNumber = 5, CLIENT_ID, mutationId = 1, addCard("milk")))
+
+        assertEquals(SyncStatus(lastSequenceNumber = 5, pendingMutationCount = 0), engine.status.value)
+    }
+
+    @Test
     fun `change made after the connection is lost is not sent`() = runTest {
         engine.onConnected()
         engine.onDisconnected()

@@ -5,6 +5,7 @@ import com.fridgeboard.shared.board.BoardOperation
 import com.fridgeboard.shared.board.BoardState
 import com.fridgeboard.shared.board.RejectionReason
 import com.fridgeboard.sync.SyncEngine
+import com.fridgeboard.sync.SyncStatus
 import java.util.UUID
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -24,6 +25,7 @@ class BoardRepository @Inject constructor(
     val state: StateFlow<BoardState> = syncEngine.visibleBoard
     val rejections: Flow<RejectionReason> = syncEngine.rejections
     val connectionState: StateFlow<ConnectionState> = webSocketTransport.connectionState
+    val syncStatus: StateFlow<SyncStatus> = syncEngine.status
 
     suspend fun submit(operation: BoardOperation): RejectionReason? = syncEngine.submit(operation)
 
