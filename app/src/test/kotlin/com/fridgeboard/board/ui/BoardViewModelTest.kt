@@ -2,6 +2,7 @@ package com.fridgeboard.board.ui
 
 import androidx.compose.ui.geometry.Offset
 import com.fridgeboard.R
+import com.fridgeboard.board.data.ConnectionState
 import com.fridgeboard.board.data.boardRepositoryWithoutServer
 import com.fridgeboard.shared.board.BoardRules
 import com.fridgeboard.shared.board.CardColor
@@ -166,6 +167,16 @@ class BoardViewModelTest {
 
         assertNull(viewModel.uiState.value.openCard)
         assertTrue(viewModel.uiState.value.cards.none { boardCard -> boardCard.id == card.id })
+    }
+
+    @Test
+    fun `diagnostics show a change waiting for the server while offline`() = runTest {
+        val viewModel = startedViewModel()
+
+        viewModel.addCard(visibleCenter)
+
+        assertEquals(ConnectionState.DISCONNECTED, viewModel.uiState.value.connectionState)
+        assertEquals(1, viewModel.uiState.value.syncStatus.pendingMutationCount)
     }
 
     // uiState is only updated while someone collects it, like the screen does.

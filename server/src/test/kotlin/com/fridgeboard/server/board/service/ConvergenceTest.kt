@@ -35,7 +35,7 @@ class ConvergenceTest {
             val serverBoard = simulation.serverBoard()
             for (phone in simulation.phones) {
                 assertEquals(serverBoard, phone.engine.visibleBoard.value, "seed $seed, ${phone.clientId}")
-                assertEquals(0, phone.engine.pendingMutationCount, "seed $seed, ${phone.clientId}")
+                assertEquals(0, phone.engine.status.value.pendingMutationCount, "seed $seed, ${phone.clientId}")
             }
         }
     }
