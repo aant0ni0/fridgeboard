@@ -61,7 +61,6 @@ class BoardViewModel @Inject constructor(private val boardRepository: BoardRepos
     )
 
     init {
-        viewModelScope.launch { boardRepository.connectUntilClosed() }
         viewModelScope.launch {
             boardRepository.rejections.collect { rejectionReason -> showRejection(rejectionReason) }
         }

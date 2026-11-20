@@ -53,6 +53,7 @@ dependencies {
     implementation(libs.androidx.compose.material3)
     implementation(libs.androidx.lifecycle.runtime.compose)
     implementation(libs.androidx.lifecycle.viewmodel)
+    implementation(libs.androidx.lifecycle.process)
     implementation(libs.androidx.hilt.lifecycle.viewmodel.compose)
     implementation(libs.hilt.android)
     ksp(libs.hilt.compiler)
@@ -64,6 +65,7 @@ dependencies {
     implementation(libs.tink.android)
 
     testImplementation(libs.ktor.client.mock)
+    testImplementation(libs.androidx.lifecycle.runtime.testing)
     testImplementation(libs.ktor.server.test.host)
     testImplementation(libs.ktor.server.websockets)
     testImplementation(libs.kotlin.test.junit5)
