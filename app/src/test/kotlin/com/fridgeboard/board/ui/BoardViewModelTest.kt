@@ -2,9 +2,10 @@ package com.fridgeboard.board.ui
 
 import androidx.compose.ui.geometry.Offset
 import com.fridgeboard.R
-import com.fridgeboard.board.data.BoardRepository
+import com.fridgeboard.board.data.boardRepositoryWithoutServer
 import com.fridgeboard.shared.board.BoardRules
 import com.fridgeboard.shared.board.CardColor
+import java.io.File
 import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
 import kotlin.test.Test
@@ -21,9 +22,13 @@ import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
+import org.junit.jupiter.api.io.TempDir
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class BoardViewModelTest {
+    @TempDir
+    lateinit var folder: File
+
     private val visibleCenter = Offset(x = 500f, y = 800f)
 
     @BeforeTest
@@ -75,6 +80,8 @@ class BoardViewModelTest {
     @Test
     fun `moved card is drawn on top`() = runTest {
         val viewModel = startedViewModel()
+        viewModel.addCard(visibleCenter)
+        viewModel.addCard(visibleCenter)
         val bottomCard = viewModel.uiState.value.cards.first()
 
         viewModel.moveCard(bottomCard.id, x = 10f, y = 20f)
@@ -103,6 +110,7 @@ class BoardViewModelTest {
     @Test
     fun `tapped card is opened`() = runTest {
         val viewModel = startedViewModel()
+        viewModel.addCard(visibleCenter)
         val card = viewModel.uiState.value.cards.first()
 
         viewModel.openCard(card.id)
@@ -113,6 +121,7 @@ class BoardViewModelTest {
     @Test
     fun `closing a card saves its new text`() = runTest {
         val viewModel = startedViewModel()
+        viewModel.addCard(visibleCenter)
         val card = viewModel.uiState.value.cards.first()
         viewModel.openCard(card.id)
 
@@ -137,6 +146,7 @@ class BoardViewModelTest {
     @Test
     fun `open card gets the chosen color and stays open`() = runTest {
         val viewModel = startedViewModel()
+        viewModel.addCard(visibleCenter)
         val card = viewModel.uiState.value.cards.first()
         viewModel.openCard(card.id)
 
@@ -148,6 +158,7 @@ class BoardViewModelTest {
     @Test
     fun `deleted card is closed and removed from the board`() = runTest {
         val viewModel = startedViewModel()
+        viewModel.addCard(visibleCenter)
         val card = viewModel.uiState.value.cards.first()
         viewModel.openCard(card.id)
 
@@ -159,7 +170,7 @@ class BoardViewModelTest {
 
     // uiState is only updated while someone collects it, like the screen does.
     private fun TestScope.startedViewModel(): BoardViewModel {
-        val viewModel = BoardViewModel(BoardRepository())
+        val viewModel = BoardViewModel(boardRepositoryWithoutServer(folder))
         backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
             viewModel.uiState.collect()
         }

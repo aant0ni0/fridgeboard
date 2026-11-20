@@ -113,6 +113,7 @@ private class HouseSimulation(private val houseRoom: HouseRoom, private val rand
 
     private suspend fun disconnect(phone: Phone) {
         phone.isConnected = false
+        phone.engine.onDisconnected()
         phone.messagesToServer.clear()
         houseRoom.leave(phone.clientId, phone.messagesFromServer)
     }

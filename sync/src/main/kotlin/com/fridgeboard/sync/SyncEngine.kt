@@ -21,6 +21,7 @@ class SyncEngine(private val clientId: String, private val transport: Transport)
     private var lastSequenceNumber = 0L
     private var lastCreatedMutationId = 0L
     private val pendingMutations = mutableListOf<ClientMessage.Mutation>()
+    private var isConnected = false
 
     private val mutableVisibleBoard = MutableStateFlow(BoardState())
     val visibleBoard: StateFlow<BoardState> = mutableVisibleBoard.asStateFlow()
@@ -40,17 +41,26 @@ class SyncEngine(private val clientId: String, private val transport: Transport)
             val mutation = ClientMessage.Mutation(lastCreatedMutationId, operation)
             pendingMutations.add(mutation)
             showVisibleBoard()
-            transport.send(mutation)
+            if (isConnected) {
+                transport.send(mutation)
+            }
             return null
         }
     }
 
     suspend fun onConnected() {
         mutex.withLock {
+            isConnected = true
             transport.send(ClientMessage.Hello(clientId, lastSequenceNumber))
             for (pendingMutation in pendingMutations) {
                 transport.send(pendingMutation)
             }
+        }
+    }
+
+    suspend fun onDisconnected() {
+        mutex.withLock {
+            isConnected = false
         }
     }
 

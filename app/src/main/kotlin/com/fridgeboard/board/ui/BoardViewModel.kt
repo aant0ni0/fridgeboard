@@ -21,6 +21,7 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
 
 private const val NEW_CARD_SHIFT = 30f
 
@@ -46,6 +47,13 @@ class BoardViewModel @Inject constructor(private val boardRepository: BoardRepos
         started = SharingStarted.WhileSubscribed(stopTimeoutMillis = 5_000),
         initialValue = toUiState(boardRepository.state.value, openCardId = null, messageId = null),
     )
+
+    init {
+        viewModelScope.launch { boardRepository.connectUntilClosed() }
+        viewModelScope.launch {
+            boardRepository.rejections.collect { rejectionReason -> showRejection(rejectionReason) }
+        }
+    }
 
     fun addCard(visibleCenter: Offset) {
         val centeredSpot = Offset(
@@ -96,10 +104,16 @@ class BoardViewModel @Inject constructor(private val boardRepository: BoardRepos
     }
 
     private fun submit(operation: BoardOperation) {
-        val rejectionReason = boardRepository.submit(operation)
-        if (rejectionReason != null) {
-            messageId.value = messageFor(rejectionReason)
+        viewModelScope.launch {
+            val rejectionReason = boardRepository.submit(operation)
+            if (rejectionReason != null) {
+                showRejection(rejectionReason)
+            }
         }
+    }
+
+    private fun showRejection(rejectionReason: RejectionReason) {
+        messageId.value = messageFor(rejectionReason)
     }
 
     // A new card is shifted so it does not hide another one at exactly the same spot (D7).

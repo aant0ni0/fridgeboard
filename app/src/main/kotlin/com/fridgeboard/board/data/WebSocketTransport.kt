@@ -1,5 +1,6 @@
 package com.fridgeboard.board.data
 
+import android.util.Log
 import com.fridgeboard.shared.protocol.ClientMessage
 import com.fridgeboard.shared.protocol.ServerMessage
 import com.fridgeboard.sync.Transport
@@ -21,6 +22,8 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.serialization.json.Json
+
+private const val LOG_TAG = "WebSocketTransport"
 
 enum class ConnectionState {
     CONNECTING,
@@ -58,6 +61,7 @@ class WebSocketTransport @Inject constructor(private val httpClient: HttpClient)
             }
         } catch (exception: Exception) {
             currentCoroutineContext().ensureActive()
+            Log.w(LOG_TAG, "The board connection ended", exception)
         } finally {
             currentOutbox = null
             mutableConnectionState.value = ConnectionState.DISCONNECTED

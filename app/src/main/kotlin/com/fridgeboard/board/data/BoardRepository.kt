@@ -1,46 +1,44 @@
 package com.fridgeboard.board.data
 
+import com.fridgeboard.house.data.HouseRepository
 import com.fridgeboard.shared.board.BoardOperation
-import com.fridgeboard.shared.board.BoardRules
 import com.fridgeboard.shared.board.BoardState
-import com.fridgeboard.shared.board.CardColor
-import com.fridgeboard.shared.board.CardType
 import com.fridgeboard.shared.board.RejectionReason
+import com.fridgeboard.sync.SyncEngine
+import java.util.UUID
 import javax.inject.Inject
 import javax.inject.Singleton
-import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.withContext
 
 @Singleton
-class BoardRepository @Inject constructor() {
-    private val mutableState = MutableStateFlow(BoardState())
-    val state: StateFlow<BoardState> = mutableState.asStateFlow()
+class BoardRepository @Inject constructor(
+    private val webSocketTransport: WebSocketTransport,
+    private val houseRepository: HouseRepository,
+) {
+    private val syncEngine = SyncEngine(clientId = UUID.randomUUID().toString(), transport = webSocketTransport)
 
-    private var lastSequenceNumber = 0L
+    val state: StateFlow<BoardState> = syncEngine.visibleBoard
+    val rejections: Flow<RejectionReason> = syncEngine.rejections
+    val connectionState: StateFlow<ConnectionState> = webSocketTransport.connectionState
 
-    init {
-        exampleCards.forEach { operation -> submit(operation) }
-    }
+    suspend fun submit(operation: BoardOperation): RejectionReason? = syncEngine.submit(operation)
 
-    fun submit(operation: BoardOperation): RejectionReason? {
-        val currentBoard = mutableState.value
-        val rejectionReason = BoardRules.validate(currentBoard, operation)
-        if (rejectionReason == null) {
-            lastSequenceNumber++
-            mutableState.value = BoardRules.applyOperation(currentBoard, operation, lastSequenceNumber)
+    suspend fun connectUntilClosed() {
+        val membership = houseRepository.membership.first() ?: return
+        try {
+            webSocketTransport.connectUntilClosed(
+                token = membership.token,
+                onConnected = { syncEngine.onConnected() },
+                onMessage = { message -> syncEngine.receive(message) },
+            )
+        } finally {
+            withContext(NonCancellable) {
+                syncEngine.onDisconnected()
+            }
         }
-        return rejectionReason
     }
 }
-
-private val exampleCards = listOf(
-    BoardOperation.AddCard("example-milk", CardType.TEXT, x = 80f, y = 120f, color = CardColor.YELLOW),
-    BoardOperation.SetCardText("example-milk", text = "Buy milk"),
-    BoardOperation.AddCard("example-plants", CardType.TEXT, x = 520f, y = 300f, color = CardColor.GREEN),
-    BoardOperation.SetCardText("example-plants", text = "Water the plants"),
-    BoardOperation.AddCard("example-rent", CardType.TEXT, x = 300f, y = 900f, color = CardColor.PINK),
-    BoardOperation.SetCardText("example-rent", text = "Rent due Friday"),
-    BoardOperation.AddCard("example-hello", CardType.TEXT, x = 380f, y = 1000f, color = CardColor.BLUE),
-    BoardOperation.SetCardText("example-hello", text = "Hello!"),
-)
