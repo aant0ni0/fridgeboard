@@ -6,7 +6,7 @@ This document records every significant technical decision made for Fridgeboard:
 
 - **T1–T11** – foundational decisions from the technical discovery (October 2026).
 - **S1–S7** – synchronization and conflict rules.
-- **D1–D39** – detailed design decisions made before implementation (October–November 2026).
+- **D1–D40** – detailed design decisions made before implementation (October–November 2026).
 - A decision is never silently changed. If it is revised, the old entry stays and points to the new one (**Amended by** / **Detailed in**).
 
 ## Index
@@ -70,6 +70,7 @@ This document records every significant technical decision made for Fridgeboard:
 | [D37](#d37) | Server address from `local.properties`, emulator address by default | Accepted |
 | [D38](#d38) | Stable `datastore-tink`, keyset excluded from backups, invite code in the join response | Accepted |
 | [D39](#d39) | Invite code shown only on request, behind an "Invite" button | Accepted |
+| [D40](#d40) | A new `clientId` for every launch of the app | Accepted |
 
 ---
 
@@ -634,3 +635,13 @@ Server repositories sit behind interfaces (e.g. `OperationRepository`) with a Po
 - The first screen offers "Join" (the default tab, because most members join) and "Create"; after success the app switches to the board by itself, because it watches the saved membership.
 - **Why:** the same pattern as group invite links in messaging apps, behind one tap; one button and one dialog.
 - **Rejected:** a label with the code always visible on the board (easy to leak); a "copy" button (can be added later, not needed to invite someone in person).
+
+### D40
+
+**The app draws a new random `clientId` every time it starts; it is a session identifier, not a device identifier.** Details [D10](#d10).
+
+- The `mutationId` counter and the pending changes live only in memory, so they start from zero after every launch. A new `clientId` keeps the server's duplicate check (`lastMutationId` per `clientId`) correct.
+- Who the user is comes from the token (`memberId`); the `clientId` only numbers the changes of one launch.
+- **Why:** the same model as Replicache (a new client on every app load, mutation IDs counted per client) and Yjs (a fresh client ID for every session).
+- **Rejected:** a `clientId` stored forever in DataStore. After a restart the counter would start again at 1, and the server would treat every new change as a duplicate and drop it without a word.
+- **Revisit when:** pending changes are stored on the phone (stretch goal 4); then the `clientId` and the counter are stored together.
