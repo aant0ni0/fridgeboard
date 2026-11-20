@@ -93,7 +93,7 @@ Logic first (2.1 – 2.3), then plumbing (2.4 – 2.7b), then resilience (2.8 �
   - *Verify:* a WebSocket client test in `testApplication`; a test where one house loads slowly and another house still gets its `HouseRoom`.
 - [x] **2.6b Server logs and errors** – request and error logging (`CallLogging`, never the token); every unexpected error answers `500` in the `ErrorResponse` shape
   - *Verify:* a test that forces an error gets the `ErrorResponse` body; a failed request shows up in the log.
-- [ ] **2.7a Create / join house in the app** – screens; token storage with DataStore + `datastore-tink`, excluded from backup ([D18](decisions.md#d18)); debug `network_security_config`
+- [x] **2.7a Create / join house in the app** – screens; token storage with DataStore + `datastore-tink`, excluded from backup ([D18](decisions.md#d18)); debug `network_security_config`
   - *Verify:* a phone creates a house, a second phone joins it with the code.
 - [ ] **2.7b Live board** – WebSocket transport with Ktor Client + OkHttp, ping 15 s ([D9](decisions.md#d9), [D16](decisions.md#d16)); `BoardRepository` switched to the `SyncEngine`; a simple diagnostics panel (connection state, last `seq`, pending count) to help debugging
   - *Verify:* two phones see the same changes live. **Milestone.**
