@@ -42,7 +42,7 @@ class WebSocketTransport @Inject constructor(private val httpClient: HttpClient)
         currentOutbox?.trySend(message)
     }
 
-    suspend fun connectUntilClosed(
+    suspend fun connectAndWaitUntilClosed(
         token: String,
         onConnected: suspend () -> Unit,
         onMessage: suspend (ServerMessage) -> Unit,

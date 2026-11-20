@@ -38,7 +38,7 @@ class WebSocketTransportTest {
         val transport = newTransport()
         val receivedMessages = mutableListOf<ServerMessage>()
 
-        transport.connectUntilClosed(
+        transport.connectAndWaitUntilClosed(
             token = "secret",
             onConnected = { transport.send(hello) },
             onMessage = { message -> receivedMessages.add(message) },
@@ -63,7 +63,7 @@ class WebSocketTransportTest {
         val mutation = ClientMessage.Mutation(mutationId = 1, operation = BoardOperation.DeleteCard("card"))
 
         transport.send(mutation)
-        transport.connectUntilClosed(
+        transport.connectAndWaitUntilClosed(
             token = "secret",
             onConnected = { transport.send(hello) },
             onMessage = {},
@@ -78,7 +78,7 @@ class WebSocketTransportTest {
         routing {}
         val transport = newTransport()
 
-        transport.connectUntilClosed(token = "secret", onConnected = {}, onMessage = {})
+        transport.connectAndWaitUntilClosed(token = "secret", onConnected = {}, onMessage = {})
 
         assertEquals(ConnectionState.DISCONNECTED, transport.connectionState.value)
     }

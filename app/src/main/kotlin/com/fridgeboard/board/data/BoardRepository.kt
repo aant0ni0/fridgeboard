@@ -12,6 +12,7 @@ import javax.inject.Singleton
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
 
@@ -29,10 +30,10 @@ class BoardRepository @Inject constructor(
 
     suspend fun submit(operation: BoardOperation): RejectionReason? = syncEngine.submit(operation)
 
-    suspend fun connectUntilClosed() {
-        val membership = houseRepository.membership.first() ?: return
+    suspend fun connectAndWaitUntilClosed() {
+        val membership = houseRepository.membership.filterNotNull().first()
         try {
-            webSocketTransport.connectUntilClosed(
+            webSocketTransport.connectAndWaitUntilClosed(
                 token = membership.token,
                 onConnected = { syncEngine.onConnected() },
                 onMessage = { message -> syncEngine.receive(message) },

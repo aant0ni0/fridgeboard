@@ -9,6 +9,8 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.io.TempDir
 
@@ -46,11 +48,13 @@ class BoardRepositoryTest {
     }
 
     @Test
-    fun `phone without a house does not connect`() = runTest {
+    fun `phone without a house waits instead of connecting`() = runTest {
         val boardRepository = boardRepositoryWithoutServer(folder)
 
-        boardRepository.connectUntilClosed()
+        val connecting = backgroundScope.launch { boardRepository.connectAndWaitUntilClosed() }
+        runCurrent()
 
+        assertTrue(connecting.isActive)
         assertEquals(ConnectionState.DISCONNECTED, boardRepository.connectionState.value)
     }
 }
