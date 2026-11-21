@@ -12,6 +12,9 @@ import com.fridgeboard.shared.protocol.ServerMessage
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
+import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.Duration.Companion.seconds
+import kotlin.time.TestTimeSource
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
 
@@ -216,6 +219,48 @@ class SyncEngineTest {
         val confirmedCardIds = engine.confirmedSnapshot.value.board.cards.map { card -> card.id }
         assertEquals(listOf("eggs"), confirmedCardIds)
         assertEquals(1, engine.confirmedSnapshot.value.sequenceNumber)
+    }
+
+    @Test
+    fun `latency is the time from sending a change to its confirmation`() = runTest {
+        val timeSource = TestTimeSource()
+        val engine = SyncEngine(CLIENT_ID, transport, timeSource)
+        engine.onConnected()
+        assertNull(engine.status.value.latency)
+
+        engine.submit(addCard("milk"))
+        timeSource += 42.milliseconds
+        engine.receive(accepted(sequenceNumber = 1, CLIENT_ID, mutationId = 1, addCard("milk")))
+
+        assertEquals(42.milliseconds, engine.status.value.latency)
+    }
+
+    @Test
+    fun `change sent again after a reconnect is measured from the second sending`() = runTest {
+        val timeSource = TestTimeSource()
+        val engine = SyncEngine(CLIENT_ID, transport, timeSource)
+        engine.onConnected()
+        engine.submit(addCard("milk"))
+        engine.onDisconnected()
+
+        timeSource += 5.seconds
+        engine.onConnected()
+        timeSource += 20.milliseconds
+        engine.receive(accepted(sequenceNumber = 1, CLIENT_ID, mutationId = 1, addCard("milk")))
+
+        assertEquals(20.milliseconds, engine.status.value.latency)
+    }
+
+    @Test
+    fun `changes of other people do not change the latency`() = runTest {
+        val timeSource = TestTimeSource()
+        val engine = SyncEngine(CLIENT_ID, transport, timeSource)
+        engine.onConnected()
+
+        timeSource += 42.milliseconds
+        engine.receive(accepted(sequenceNumber = 1, OTHER_CLIENT_ID, mutationId = 1, addCard("eggs")))
+
+        assertNull(engine.status.value.latency)
     }
 
     private fun visibleCardIds(): List<String> = engine.visibleBoard.value.cards.map { card -> card.id }
