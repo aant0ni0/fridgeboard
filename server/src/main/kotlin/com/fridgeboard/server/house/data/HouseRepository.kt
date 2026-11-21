@@ -20,7 +20,11 @@ data class NewMember(
     val tokenHash: String,
 )
 
-data class Member(val id: String, val houseId: String)
+data class Member(
+    val id: String,
+    val houseId: String,
+    val displayName: String,
+)
 
 class HouseRepository(private val database: Database) {
     suspend fun createHouse(houseId: String, houseName: String, inviteCode: String, firstMember: NewMember) {
@@ -86,5 +90,6 @@ class HouseRepository(private val database: Database) {
     private fun ResultRow.toMember(): Member = Member(
         id = this[MemberTable.id].toString(),
         houseId = this[MemberTable.houseId].toString(),
+        displayName = this[MemberTable.displayName],
     )
 }

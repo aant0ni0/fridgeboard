@@ -10,6 +10,7 @@
     <string name="fridge_full">The fridge is full – remove something</string>
     <string name="card_not_found">This card is no longer on the board</string>
     <string name="change_not_allowed">This change is not allowed</string>
+    <string name="card_locked">Someone else is using this card</string>
     <string name="house_title">Your shared fridge door</string>
     <string name="tab_join">Join</string>
     <string name="tab_create">Create</string>

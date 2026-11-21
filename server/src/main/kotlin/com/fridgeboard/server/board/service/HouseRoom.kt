@@ -3,10 +3,17 @@ package com.fridgeboard.server.board.service
 import com.fridgeboard.server.board.data.BoardRepository
 import com.fridgeboard.server.board.data.LoggedOperation
 import com.fridgeboard.server.board.data.SavedBoard
+import com.fridgeboard.server.house.data.Member
+import com.fridgeboard.shared.board.BoardOperation
 import com.fridgeboard.shared.board.BoardRules
+import com.fridgeboard.shared.board.RejectionReason
 import com.fridgeboard.shared.protocol.ClientMessage
+import com.fridgeboard.shared.protocol.LockPurpose
 import com.fridgeboard.shared.protocol.SequencedOperation
 import com.fridgeboard.shared.protocol.ServerMessage
+import com.fridgeboard.shared.protocol.SyncTimings
+import kotlin.time.TimeMark
+import kotlin.time.TimeSource
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.channels.SendChannel
 import kotlinx.coroutines.sync.Mutex
@@ -18,6 +25,7 @@ private const val MAX_CATCH_UP_OPERATIONS = 500
 class HouseRoom private constructor(
     private val houseId: String,
     private val boardRepository: BoardRepository,
+    private val timeSource: TimeSource,
     savedBoard: SavedBoard,
 ) {
     private val mutex = Mutex()
@@ -26,7 +34,18 @@ class HouseRoom private constructor(
     private val lastMutationIdByClient = savedBoard.lastMutationIdByClient.toMutableMap()
     private class Connection(val outbox: SendChannel<ServerMessage>, val disconnect: () -> Unit)
 
+    private data class CardLock(
+        val clientId: String,
+        val holderMemberId: String,
+        val holderName: String,
+        val purpose: LockPurpose,
+        val expiresAt: TimeMark,
+    ) {
+        fun isExpired(): Boolean = expiresAt.hasPassedNow()
+    }
+
     private val connectionByClient = mutableMapOf<String, Connection>()
+    private val lockByCardId = mutableMapOf<String, CardLock>()
 
     suspend fun join(
         clientId: String,
@@ -49,7 +68,8 @@ class HouseRoom private constructor(
             val lastMutationId = lastMutationIdByClient[clientId] ?: 0
             if (mutation.mutationId <= lastMutationId) return
 
-            val rejectionReason = BoardRules.validate(board, mutation.operation)
+            val rejectionReason =
+                BoardRules.validate(board, mutation.operation) ?: lockRejectionReason(clientId, mutation)
             if (rejectionReason != null) {
                 lastMutationIdByClient[clientId] = mutation.mutationId
                 sendTo(clientId, ServerMessage.MutationRejected(mutation.mutationId, rejectionReason))
@@ -83,6 +103,55 @@ class HouseRoom private constructor(
         }
     }
 
+    suspend fun acquireLock(clientId: String, member: Member, request: ClientMessage.AcquireLock) {
+        mutex.withLock {
+            if (clientId !in connectionByClient) return
+
+            val isCardOnBoard = board.cards.any { card -> card.id == request.cardId }
+            if (!isCardOnBoard) return
+
+            val currentLock = lockByCardId[request.cardId]
+            if (currentLock != null && currentLock.clientId != clientId && !currentLock.isExpired()) {
+                sendTo(clientId, ServerMessage.LockDenied(request.cardId, currentLock.holderName))
+                return
+            }
+
+            lockByCardId[request.cardId] = CardLock(
+                clientId = clientId,
+                holderMemberId = member.id,
+                holderName = member.displayName,
+                purpose = request.purpose,
+                expiresAt = newExpiryTime(),
+            )
+            sendTo(clientId, ServerMessage.LockGranted(request.cardId, SyncTimings.LOCK_LIFETIME.inWholeMilliseconds))
+            sendToEveryone(ServerMessage.LockChanged(request.cardId, member.id))
+        }
+    }
+
+    suspend fun renewLock(clientId: String, cardId: String) {
+        mutex.withLock {
+            val lock = lockByCardId[cardId] ?: return
+            if (lock.clientId != clientId || lock.isExpired()) return
+
+            lockByCardId[cardId] = lock.copy(expiresAt = newExpiryTime())
+        }
+    }
+
+    suspend fun releaseLock(clientId: String, cardId: String) {
+        mutex.withLock {
+            val lock = lockByCardId[cardId] ?: return
+            if (lock.clientId != clientId) return
+
+            removeLock(cardId)
+        }
+    }
+
+    suspend fun removeExpiredLocks() {
+        mutex.withLock {
+            removeLocksWhere { lock -> lock.isExpired() }
+        }
+    }
+
     suspend fun leave(clientId: String, outbox: SendChannel<ServerMessage>) {
         mutex.withLock {
             val connection = connectionByClient[clientId] ?: return
@@ -113,6 +182,35 @@ class HouseRoom private constructor(
         return ServerMessage.CatchUp(missedSequencedOperations, lastMutationId)
     }
 
+    private fun lockRejectionReason(clientId: String, mutation: ClientMessage.Mutation): RejectionReason? {
+        val requiredPurpose = when (mutation.operation) {
+            is BoardOperation.MoveCard -> LockPurpose.MOVE
+            is BoardOperation.SetCardText -> LockPurpose.EDIT_TEXT
+            is BoardOperation.AddCard, is BoardOperation.SetCardColor, is BoardOperation.DeleteCard -> return null
+        }
+        val lock = lockByCardId[mutation.operation.cardId]
+        val holdsLock = lock != null &&
+            lock.clientId == clientId &&
+            lock.purpose == requiredPurpose &&
+            !lock.isExpired()
+        if (holdsLock) return null
+        return RejectionReason.LOCKED
+    }
+
+    private fun newExpiryTime(): TimeMark = timeSource.markNow() + SyncTimings.LOCK_LIFETIME
+
+    private fun removeLock(cardId: String) {
+        lockByCardId.remove(cardId) ?: return
+        sendToEveryone(ServerMessage.LockChanged(cardId, holderMemberId = null))
+    }
+
+    private fun removeLocksWhere(condition: (CardLock) -> Boolean) {
+        val cardIds = lockByCardId.filterValues(condition).keys
+        for (cardId in cardIds) {
+            removeLock(cardId)
+        }
+    }
+
     private fun sendToEveryone(message: ServerMessage) {
         for (clientId in connectionByClient.keys.toList()) {
             sendTo(clientId, message)
@@ -131,12 +229,17 @@ class HouseRoom private constructor(
         val connection = connectionByClient.remove(clientId) ?: return
         connection.outbox.close()
         connection.disconnect()
+        removeLocksWhere { lock -> lock.clientId == clientId }
     }
 
     companion object {
-        suspend fun load(houseId: String, boardRepository: BoardRepository): HouseRoom {
+        suspend fun load(
+            houseId: String,
+            boardRepository: BoardRepository,
+            timeSource: TimeSource = TimeSource.Monotonic,
+        ): HouseRoom {
             val savedBoard = boardRepository.loadBoard(houseId)
-            return HouseRoom(houseId, boardRepository, savedBoard)
+            return HouseRoom(houseId, boardRepository, timeSource, savedBoard)
         }
     }
 }

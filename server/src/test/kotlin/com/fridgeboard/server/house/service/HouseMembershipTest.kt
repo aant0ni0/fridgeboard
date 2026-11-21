@@ -86,7 +86,7 @@ class HouseMembershipTest {
 
         val member = houseMembership.findMemberByToken(membership.token)
 
-        assertEquals(Member(id = membership.memberId, houseId = membership.houseId), member)
+        assertEquals(Member(id = membership.memberId, houseId = membership.houseId, displayName = "Anna"), member)
     }
 
     @Test

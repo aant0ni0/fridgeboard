@@ -13,4 +13,22 @@ sealed interface ClientMessage {
     @Serializable
     @SerialName("mutation")
     data class Mutation(val mutationId: Long, @SerialName("op") val operation: BoardOperation) : ClientMessage
+
+    @Serializable
+    @SerialName("lock.acquire")
+    data class AcquireLock(val cardId: String, val purpose: LockPurpose) : ClientMessage
+
+    @Serializable
+    @SerialName("lock.renew")
+    data class RenewLock(val cardId: String) : ClientMessage
+
+    @Serializable
+    @SerialName("lock.release")
+    data class ReleaseLock(val cardId: String) : ClientMessage
+}
+
+@Serializable
+enum class LockPurpose {
+    EDIT_TEXT,
+    MOVE,
 }

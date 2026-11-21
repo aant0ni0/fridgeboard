@@ -163,6 +163,7 @@ class BoardViewModel @Inject constructor(private val boardRepository: BoardRepos
 
     private fun messageFor(rejectionReason: RejectionReason): Int = when (rejectionReason) {
         RejectionReason.CARD_LIMIT -> R.string.fridge_full
+        RejectionReason.LOCKED -> R.string.card_locked
         RejectionReason.NOT_FOUND -> R.string.card_not_found
         RejectionReason.INVALID -> R.string.change_not_allowed
     }
