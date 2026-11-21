@@ -35,6 +35,19 @@ sealed interface ServerMessage {
     ) : ServerMessage
 
     @Serializable
+    @SerialName("lock.granted")
+    data class LockGranted(val cardId: String, @SerialName("expiresInMs") val expiresInMilliseconds: Long) :
+        ServerMessage
+
+    @Serializable
+    @SerialName("lock.denied")
+    data class LockDenied(val cardId: String, val holderName: String) : ServerMessage
+
+    @Serializable
+    @SerialName("lock.changed")
+    data class LockChanged(val cardId: String, val holderMemberId: String?) : ServerMessage
+
+    @Serializable
     @SerialName("error")
     data class Error(val code: ProtocolErrorCode) : ServerMessage
 }

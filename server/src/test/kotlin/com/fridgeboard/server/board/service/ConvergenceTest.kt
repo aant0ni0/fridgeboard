@@ -1,6 +1,7 @@
 package com.fridgeboard.server.board.service
 
 import com.fridgeboard.server.board.data.FakeBoardRepository
+import com.fridgeboard.server.house.data.Member
 import com.fridgeboard.shared.board.BoardOperation
 import com.fridgeboard.shared.board.BoardRules
 import com.fridgeboard.shared.board.BoardState
@@ -8,6 +9,7 @@ import com.fridgeboard.shared.board.Card
 import com.fridgeboard.shared.board.CardColor
 import com.fridgeboard.shared.board.CardType
 import com.fridgeboard.shared.protocol.ClientMessage
+import com.fridgeboard.shared.protocol.LockPurpose
 import com.fridgeboard.shared.protocol.ServerMessage
 import com.fridgeboard.sync.SyncEngine
 import com.fridgeboard.sync.Transport
@@ -42,6 +44,7 @@ class ConvergenceTest {
 }
 
 private class Phone(val clientId: String) : Transport {
+    val member = Member(id = "$clientId-member", houseId = "house", displayName = clientId)
     val messagesToServer = ArrayDeque<ClientMessage>()
     var messagesFromServer = Channel<ServerMessage>(Channel.UNLIMITED)
     var isConnected = false
@@ -128,9 +131,27 @@ private class HouseSimulation(private val houseRoom: HouseRoom, private val rand
                 disconnect = {},
             )
 
-            is ClientMessage.Mutation -> houseRoom.receive(phone.clientId, message)
+            is ClientMessage.Mutation -> {
+                acquireNeededLock(phone, message.operation)
+                houseRoom.receive(phone.clientId, message)
+            }
+
+            is ClientMessage.AcquireLock,
+            is ClientMessage.RenewLock,
+            is ClientMessage.ReleaseLock,
+            -> error("Phones in this test do not use locks")
         }
         return true
+    }
+
+    // A phone takes the lock right before moving or editing a card. Another phone holding it gets the change rejected.
+    private suspend fun acquireNeededLock(phone: Phone, operation: BoardOperation) {
+        val purpose = when (operation) {
+            is BoardOperation.MoveCard -> LockPurpose.MOVE
+            is BoardOperation.SetCardText -> LockPurpose.EDIT_TEXT
+            else -> return
+        }
+        houseRoom.acquireLock(phone.clientId, phone.member, ClientMessage.AcquireLock(operation.cardId, purpose))
     }
 
     private suspend fun deliverToPhone(phone: Phone): Boolean {

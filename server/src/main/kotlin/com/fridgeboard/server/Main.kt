@@ -39,6 +39,8 @@ import io.ktor.server.routing.routing
 import io.ktor.server.websocket.WebSockets
 import io.ktor.server.websocket.pingPeriod
 import io.ktor.server.websocket.timeout
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import org.jetbrains.exposed.v1.jdbc.Database
 
 private const val SERVER_PORT = 8080
@@ -60,6 +62,7 @@ fun Application.module(databaseSettings: DatabaseSettings) {
 
     installPlugins()
     installAuthentication(houseMembership)
+    launch { removeExpiredLocksForever(houseRoomRegistry) }
 
     routing {
         get("/health") {
@@ -72,6 +75,13 @@ fun Application.module(databaseSettings: DatabaseSettings) {
             houseRoutes(houseMembership)
         }
         boardSocketRoutes(houseRoomRegistry)
+    }
+}
+
+private suspend fun removeExpiredLocksForever(houseRoomRegistry: HouseRoomRegistry) {
+    while (true) {
+        delay(SyncTimings.LOCK_EXPIRY_CHECK_INTERVAL)
+        houseRoomRegistry.removeExpiredLocks()
     }
 }
 

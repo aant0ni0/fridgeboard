@@ -13,4 +13,7 @@ object SyncTimings {
     val STABLE_CONNECTION_TIME = 10.seconds
     val BACKGROUND_DISCONNECT_DELAY = 5.seconds
     val SNAPSHOT_SAVE_DELAY = 1.seconds
+    val LOCK_LIFETIME = 15.seconds
+    val LOCK_RENEW_INTERVAL = 5.seconds
+    val LOCK_EXPIRY_CHECK_INTERVAL = 1.seconds
 }

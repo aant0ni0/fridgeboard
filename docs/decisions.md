@@ -6,7 +6,7 @@ This document records every significant technical decision made for Fridgeboard:
 
 - **T1–T11** – foundational decisions from the technical discovery (October 2026).
 - **S1–S7** – synchronization and conflict rules.
-- **D1–D42** – detailed design decisions made before implementation (October–November 2026).
+- **D1–D43** – detailed design decisions made before implementation (October–November 2026).
 - A decision is never silently changed. If it is revised, the old entry stays and points to the new one (**Amended by** / **Detailed in**).
 
 ## Index
@@ -73,6 +73,7 @@ This document records every significant technical decision made for Fridgeboard:
 | [D40](#d40) | A new `clientId` for every launch of the app | Accepted |
 | [D41](#d41) | Reconnect wait shortens only after a stable connection | Accepted |
 | [D42](#d42) | Latency = time from sending a change to the server's confirmation | Accepted |
+| [D43](#d43) | The server removes expired locks once a second | Accepted |
 
 ---
 
@@ -668,3 +669,13 @@ Server repositories sit behind interfaces (e.g. `OperationRepository`) with a Po
 - **Why:** it uses messages the protocol already has, so the server does not change, and it measures what the user feels: how long a change waits for confirmation.
 - **Rejected:** a separate `ping` / `pong` message every few seconds. It would update all the time, but it needs new protocol messages and server code only for a debugging panel. The WebSocket ping of OkHttp does not report its round-trip time.
 - **Revisit when:** the panel should show the latency while nobody edits the board.
+
+### D43
+
+**The server looks for expired locks once a second, removes them and tells everyone with `lock.changed { null }`.** Details [S2](#s2) and [D16](#d16).
+
+- The phone renews its lock every 5 s and releases it with `lock.release` when it finishes. Expiry is only a safety net for a phone that stops answering (no network, app killed). The check reads the server's own list of locks and sends nothing unless a lock has expired.
+- A lock past its time no longer counts even before the check runs: a change that needs it is rejected with `LOCKED`, and another phone can take the card.
+- A lock belongs to one connection and is released when that phone disconnects.
+- **Why:** the lease pattern used by etcd (the client renews, the server removes leases past their time). With a few cards per house, checking all locks once a second costs nothing.
+- **Rejected:** a separate timer for every lock, restarted on every renewal. It is exact to the millisecond, but every renewal, release and disconnect must cancel its timer: more code for a gain of under 1 s.

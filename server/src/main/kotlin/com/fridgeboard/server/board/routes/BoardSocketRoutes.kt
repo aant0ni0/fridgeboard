@@ -31,15 +31,16 @@ fun Route.boardSocketRoutes(houseRoomRegistry: HouseRoomRegistry) {
     authenticate(DEVICE_TOKEN_AUTHENTICATION) {
         webSocket("/ws") {
             val member = call.principal<Member>() ?: return@webSocket
-            runBoardSession(member.houseId, houseRoomRegistry)
+            runBoardSession(member, houseRoomRegistry)
         }
     }
 }
 
 private suspend fun DefaultWebSocketServerSession.runBoardSession(
-    houseId: String,
+    member: Member,
     houseRoomRegistry: HouseRoomRegistry,
 ) {
+    val houseId = member.houseId
     val firstFrame = incoming.receiveCatching().getOrNull() ?: return
     val hello = readHello(firstFrame)
     if (hello == null) return closeWithInvalidMessage()
@@ -52,7 +53,7 @@ private suspend fun DefaultWebSocketServerSession.runBoardSession(
     launch { sendOutbox(outbox) }
 
     try {
-        receiveMutations(houseRoom, hello.clientId)
+        receiveMessages(houseRoom, hello.clientId, member)
     } finally {
         // Leaving must finish even when the connection was cancelled, or the HouseRoom would keep this phone.
         withContext(NonCancellable) {
@@ -61,12 +62,20 @@ private suspend fun DefaultWebSocketServerSession.runBoardSession(
     }
 }
 
-private suspend fun DefaultWebSocketServerSession.receiveMutations(houseRoom: HouseRoom, clientId: String) {
+private suspend fun DefaultWebSocketServerSession.receiveMessages(
+    houseRoom: HouseRoom,
+    clientId: String,
+    member: Member,
+) {
     for (frame in incoming) {
-        val mutation = readMutation(frame)
-        if (mutation == null) return closeWithInvalidMessage()
-
-        houseRoom.receive(clientId, mutation)
+        val message = readSessionMessage(frame)
+        when (message) {
+            is ClientMessage.Mutation -> houseRoom.receive(clientId, message)
+            is ClientMessage.AcquireLock -> houseRoom.acquireLock(clientId, member, message)
+            is ClientMessage.RenewLock -> houseRoom.renewLock(clientId, message.cardId)
+            is ClientMessage.ReleaseLock -> houseRoom.releaseLock(clientId, message.cardId)
+            is ClientMessage.Hello, null -> return closeWithInvalidMessage()
+        }
     }
 }
 
@@ -92,10 +101,17 @@ private fun readHello(frame: Frame): ClientMessage.Hello? {
     return hello
 }
 
-private fun readMutation(frame: Frame): ClientMessage.Mutation? {
-    val mutation = decodeClientMessage(frame) as? ClientMessage.Mutation ?: return null
-    if (!isUuid(mutation.operation.cardId)) return null
-    return mutation
+private fun readSessionMessage(frame: Frame): ClientMessage? {
+    val message = decodeClientMessage(frame) ?: return null
+    val cardId = when (message) {
+        is ClientMessage.Hello -> return message
+        is ClientMessage.Mutation -> message.operation.cardId
+        is ClientMessage.AcquireLock -> message.cardId
+        is ClientMessage.RenewLock -> message.cardId
+        is ClientMessage.ReleaseLock -> message.cardId
+    }
+    if (!isUuid(cardId)) return null
+    return message
 }
 
 private fun decodeClientMessage(frame: Frame): ClientMessage? {

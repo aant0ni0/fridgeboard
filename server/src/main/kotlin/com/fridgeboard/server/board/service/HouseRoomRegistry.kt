@@ -35,5 +35,11 @@ class HouseRoomRegistry(private val boardRepository: BoardRepository) {
         }
     }
 
+    suspend fun removeExpiredLocks() {
+        for (houseRoom in houseRoomByHouseId.values) {
+            houseRoom.removeExpiredLocks()
+        }
+    }
+
     private fun lockFor(houseId: String): Mutex = lockByHouseId.computeIfAbsent(houseId) { Mutex() }
 }

@@ -97,6 +97,8 @@ class SyncEngine(
 
                 // The server closes the connection after an error; the transport reconnects.
                 is ServerMessage.Error -> Unit
+
+                is ServerMessage.LockGranted, is ServerMessage.LockDenied, is ServerMessage.LockChanged -> Unit
             }
             showCurrentState()
         }
