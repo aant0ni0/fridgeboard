@@ -29,8 +29,19 @@ class SyncEngine(private val clientId: String, private val transport: Transport)
     private val mutableStatus = MutableStateFlow(SyncStatus())
     val status: StateFlow<SyncStatus> = mutableStatus.asStateFlow()
 
+    private val mutableConfirmedSnapshot = MutableStateFlow(ConfirmedSnapshot())
+    val confirmedSnapshot: StateFlow<ConfirmedSnapshot> = mutableConfirmedSnapshot.asStateFlow()
+
     private val rejectionChannel = Channel<RejectionReason>(Channel.UNLIMITED)
     val rejections: Flow<RejectionReason> = rejectionChannel.receiveAsFlow()
+
+    suspend fun restore(snapshot: ConfirmedSnapshot) {
+        mutex.withLock {
+            confirmedBoard = snapshot.board
+            lastSequenceNumber = snapshot.sequenceNumber
+            showCurrentState()
+        }
+    }
 
     suspend fun submit(operation: BoardOperation): RejectionReason? {
         mutex.withLock {
@@ -128,5 +139,6 @@ class SyncEngine(private val clientId: String, private val transport: Transport)
         }
         mutableVisibleBoard.value = board
         mutableStatus.value = SyncStatus(lastSequenceNumber, pendingMutationCount = pendingMutations.size)
+        mutableConfirmedSnapshot.value = ConfirmedSnapshot(confirmedBoard, lastSequenceNumber)
     }
 }

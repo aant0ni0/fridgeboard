@@ -14,5 +14,9 @@ fun TestScope.boardRepositoryWithoutServer(folder: File): BoardRepository {
         respondJson(HttpStatusCode.NotFound, "")
     }
     val unreachableServer = HttpClient(MockEngine { respondError(HttpStatusCode.ServiceUnavailable) })
-    return BoardRepository(WebSocketTransport(unreachableServer), houseRepository)
+    return BoardRepository(
+        WebSocketTransport(unreachableServer),
+        houseRepository,
+        BoardLocalDataSource(InMemoryBoardDao()),
+    )
 }

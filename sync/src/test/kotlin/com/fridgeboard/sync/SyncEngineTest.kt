@@ -193,6 +193,31 @@ class SyncEngineTest {
         )
     }
 
+    @Test
+    fun `restored board is shown and its sequence number is used in hello`() = runTest {
+        val savedBoard = BoardState(listOf(Card("eggs", CardType.TEXT, x = 0f, y = 0f, z = 3, color = CardColor.PINK)))
+
+        engine.restore(ConfirmedSnapshot(savedBoard, sequenceNumber = 7))
+        engine.onConnected()
+
+        assertEquals(listOf("eggs"), visibleCardIds())
+        assertEquals(
+            listOf<ClientMessage>(ClientMessage.Hello(CLIENT_ID, lastSequenceNumber = 7)),
+            transport.sentMessages,
+        )
+    }
+
+    @Test
+    fun `confirmed snapshot leaves out changes the server has not confirmed`() = runTest {
+        engine.receive(accepted(sequenceNumber = 1, OTHER_CLIENT_ID, mutationId = 1, addCard("eggs")))
+
+        engine.submit(addCard("milk"))
+
+        val confirmedCardIds = engine.confirmedSnapshot.value.board.cards.map { card -> card.id }
+        assertEquals(listOf("eggs"), confirmedCardIds)
+        assertEquals(1, engine.confirmedSnapshot.value.sequenceNumber)
+    }
+
     private fun visibleCardIds(): List<String> = engine.visibleBoard.value.cards.map { card -> card.id }
 
     private fun visibleCard(cardId: String): Card = engine.visibleBoard.value.cards.single { card -> card.id == cardId }
