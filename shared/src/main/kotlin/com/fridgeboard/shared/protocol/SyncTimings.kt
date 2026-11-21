@@ -12,4 +12,5 @@ object SyncTimings {
     const val RECONNECT_JITTER = 0.2
     val STABLE_CONNECTION_TIME = 10.seconds
     val BACKGROUND_DISCONNECT_DELAY = 5.seconds
+    val SNAPSHOT_SAVE_DELAY = 1.seconds
 }

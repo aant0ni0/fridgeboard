@@ -4,14 +4,18 @@ import com.fridgeboard.house.data.HouseRepository
 import com.fridgeboard.shared.board.BoardOperation
 import com.fridgeboard.shared.board.BoardState
 import com.fridgeboard.shared.board.RejectionReason
+import com.fridgeboard.shared.protocol.SyncTimings
 import com.fridgeboard.sync.SyncEngine
 import com.fridgeboard.sync.SyncStatus
 import java.util.UUID
 import javax.inject.Inject
 import javax.inject.Singleton
+import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.debounce
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
@@ -20,8 +24,10 @@ import kotlinx.coroutines.withContext
 class BoardRepository @Inject constructor(
     private val webSocketTransport: WebSocketTransport,
     private val houseRepository: HouseRepository,
+    private val boardLocalDataSource: BoardLocalDataSource,
 ) {
     private val syncEngine = SyncEngine(clientId = UUID.randomUUID().toString(), transport = webSocketTransport)
+    private var isSavedBoardRestored = false
 
     val state: StateFlow<BoardState> = syncEngine.visibleBoard
     val rejections: Flow<RejectionReason> = syncEngine.rejections
@@ -32,6 +38,7 @@ class BoardRepository @Inject constructor(
 
     suspend fun connectAndWaitUntilClosed() {
         val membership = houseRepository.membership.filterNotNull().first()
+        restoreSavedBoardOnce(membership.houseId)
         try {
             webSocketTransport.connectAndWaitUntilClosed(
                 token = membership.token,
@@ -43,5 +50,22 @@ class BoardRepository @Inject constructor(
                 syncEngine.onDisconnected()
             }
         }
+    }
+
+    @OptIn(FlowPreview::class)
+    suspend fun keepSavingConfirmedChanges() {
+        val membership = houseRepository.membership.filterNotNull().first()
+        syncEngine.confirmedSnapshot
+            .drop(1)
+            .debounce(SyncTimings.SNAPSHOT_SAVE_DELAY)
+            .collect { snapshot -> boardLocalDataSource.save(snapshot, membership.houseId) }
+    }
+
+    private suspend fun restoreSavedBoardOnce(houseId: String) {
+        if (isSavedBoardRestored) return
+
+        val savedSnapshot = boardLocalDataSource.load(houseId)
+        syncEngine.restore(savedSnapshot)
+        isSavedBoardRestored = true
     }
 }

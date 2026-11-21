@@ -97,9 +97,9 @@ Logic first (2.1 – 2.3), then plumbing (2.4 – 2.7b), then resilience (2.8 �
   - *Verify:* a phone creates a house, a second phone joins it with the code.
 - [x] **2.7b Live board** – WebSocket transport with Ktor Client + OkHttp, ping 15 s ([D9](decisions.md#d9), [D16](decisions.md#d16)); `BoardRepository` switched to the `SyncEngine`; a simple diagnostics panel (connection state, last `seq`, pending count) to help debugging
   - *Verify:* two phones see the same changes live. **Milestone.**
-- [ ] **2.8 Reconnect** – backoff with jitter; close the connection 5 s after going to the background ([D16](decisions.md#d16), [T8](decisions.md#t8))
+- [x] **2.8 Reconnect** – backoff with jitter; close the connection 5 s after going to the background ([D16](decisions.md#d16), [T8](decisions.md#t8))
   - *Verify:* airplane mode on one phone, edits on the other, back online → same state on both.
-- [ ] **2.9 Room snapshot** – one row per card + `SyncMeta` ([D21](decisions.md#d21))
+- [x] **2.9 Room snapshot** – one row per card + `SyncMeta` ([D21](decisions.md#d21))
   - *Verify:* the app started without a network shows the last board.
 - [ ] **2.10 Diagnostics panel, full** – adds latency to the panel from step 2.7b
   - *Verify:* latency changes when the network is slower.
