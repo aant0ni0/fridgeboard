@@ -107,4 +107,5 @@ private fun decodeClientMessage(frame: Frame): ClientMessage? {
     }
 }
 
-private fun isUuid(text: String): Boolean = Uuid.parseOrNull(text) != null
+// Only the lowercase form with dashes, so one card cannot be added twice under two spellings.
+private fun isUuid(text: String): Boolean = Uuid.parseOrNull(text)?.toString() == text
