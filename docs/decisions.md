@@ -6,7 +6,7 @@ This document records every significant technical decision made for Fridgeboard:
 
 - **T1–T11** – foundational decisions from the technical discovery (October 2026).
 - **S1–S7** – synchronization and conflict rules.
-- **D1–D40** – detailed design decisions made before implementation (October–November 2026).
+- **D1–D42** – detailed design decisions made before implementation (October–November 2026).
 - A decision is never silently changed. If it is revised, the old entry stays and points to the new one (**Amended by** / **Detailed in**).
 
 ## Index
@@ -46,7 +46,7 @@ This document records every significant technical decision made for Fridgeboard:
 | [D13](#d13) | Strokes and list items in their own tables | Accepted |
 | [D14](#d14) | Database migrations with Flyway and plain SQL | Accepted |
 | [D15](#d15) | Manual dependency injection on the server | Accepted |
-| [D16](#d16) | Timing parameters | Accepted |
+| [D16](#d16) | Timing parameters | Detailed in D41 |
 | [D17](#d17) | WebSocket authentication with a bearer token header | Accepted |
 | [D18](#d18) | Token storage with DataStore + `datastore-tink` | Amended by D38 |
 | [D19](#d19) | Convergence testing on two levels | Accepted |
@@ -71,6 +71,8 @@ This document records every significant technical decision made for Fridgeboard:
 | [D38](#d38) | Stable `datastore-tink`, keyset excluded from backups, invite code in the join response | Accepted |
 | [D39](#d39) | Invite code shown only on request, behind an "Invite" button | Accepted |
 | [D40](#d40) | A new `clientId` for every launch of the app | Accepted |
+| [D41](#d41) | Reconnect wait shortens only after a stable connection | Accepted |
+| [D42](#d42) | Latency = time from sending a change to the server's confirmation | Accepted |
 
 ---
 
@@ -377,6 +379,7 @@ Presence = an open WebSocket connection; there is no separate heartbeat. The ope
 
 - **Why:** Renewing at ⅓ of the lifetime tolerates two lost messages. A lock expires (15 s) faster than a dead connection is detected (up to 30 s), so others can edit sooner. The delayed close avoids reconnects when the user glances at notifications ([T8](#t8)). Backoff with jitter does not overload the server after a restart.
 - **Revisit:** after testing on real devices in stage 3 – the values are a single file to change.
+- **Detailed in [D41](#d41):** when the reconnect wait goes back to 0.5 s.
 
 ### D17
 
@@ -645,3 +648,23 @@ Server repositories sit behind interfaces (e.g. `OperationRepository`) with a Po
 - **Why:** the same model as Replicache (a new client on every app load, mutation IDs counted per client) and Yjs (a fresh client ID for every session).
 - **Rejected:** a `clientId` stored forever in DataStore. After a restart the counter would start again at 1, and the server would treat every new change as a duplicate and drop it without a word.
 - **Revisit when:** pending changes are stored on the phone (stretch goal 4); then the `clientId` and the counter are stored together.
+
+### D41
+
+**The wait before a reconnect goes back to 0.5 s only after a connection that lasted at least 10 s (`STABLE_CONNECTION_TIME`).** Details [D16](#d16).
+
+- A connection that opens and closes at once (the server answers `error` and closes, or is overloaded) does not count as a success, so the waits keep growing up to 10 s instead of repeating every 0.5 s.
+- The 10 s limit is applied after the random part, so no wait is ever longer than 10 s.
+- When the app comes back to the foreground, the waiting starts from 0.5 s again.
+- **Why:** a phone must not hammer a server that keeps closing its connections (battery, network, server log).
+- **Rejected:** resetting the wait at every successful handshake (a server that closes at once would be tried twice a second, without end).
+
+### D42
+
+**The latency in the diagnostics panel is the time from sending one of our changes to the server's `accepted` for it.**
+
+- The `SyncEngine` notes when each change is sent (also when it is sent again after a reconnect) and measures the time when its `accepted` arrives. The panel shows the last measurement, or `—` before the first one.
+- Changes confirmed by `sync` or `snapshot` after a reconnect are not measured, because their `accepted` was lost with the old connection.
+- **Why:** it uses messages the protocol already has, so the server does not change, and it measures what the user feels: how long a change waits for confirmation.
+- **Rejected:** a separate `ping` / `pong` message every few seconds. It would update all the time, but it needs new protocol messages and server code only for a debugging panel. The WebSocket ping of OkHttp does not report its round-trip time.
+- **Revisit when:** the panel should show the latency while nobody edits the board.

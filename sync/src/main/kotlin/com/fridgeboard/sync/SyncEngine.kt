@@ -6,6 +6,9 @@ import com.fridgeboard.shared.board.BoardState
 import com.fridgeboard.shared.board.RejectionReason
 import com.fridgeboard.shared.protocol.ClientMessage
 import com.fridgeboard.shared.protocol.ServerMessage
+import kotlin.time.Duration
+import kotlin.time.TimeMark
+import kotlin.time.TimeSource
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -15,12 +18,18 @@ import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 
-class SyncEngine(private val clientId: String, private val transport: Transport) {
+class SyncEngine(
+    private val clientId: String,
+    private val transport: Transport,
+    private val timeSource: TimeSource = TimeSource.Monotonic,
+) {
     private val mutex = Mutex()
     private var confirmedBoard = BoardState()
     private var lastSequenceNumber = 0L
     private var lastCreatedMutationId = 0L
     private val pendingMutations = mutableListOf<ClientMessage.Mutation>()
+    private val sendTimesByMutationId = mutableMapOf<Long, TimeMark>()
+    private var lastLatency: Duration? = null
     private var isConnected = false
 
     private val mutableVisibleBoard = MutableStateFlow(BoardState())
@@ -53,7 +62,7 @@ class SyncEngine(private val clientId: String, private val transport: Transport)
             pendingMutations.add(mutation)
             showCurrentState()
             if (isConnected) {
-                transport.send(mutation)
+                sendMutation(mutation)
             }
             return null
         }
@@ -64,7 +73,7 @@ class SyncEngine(private val clientId: String, private val transport: Transport)
             isConnected = true
             transport.send(ClientMessage.Hello(clientId, lastSequenceNumber))
             for (pendingMutation in pendingMutations) {
-                transport.send(pendingMutation)
+                sendMutation(pendingMutation)
             }
         }
     }
@@ -96,8 +105,19 @@ class SyncEngine(private val clientId: String, private val transport: Transport)
     private fun confirmOperation(message: ServerMessage.OperationAccepted) {
         applyConfirmedOperation(message.sequenceNumber, message.operation)
         if (message.clientId == clientId) {
+            measureLatency(message.mutationId)
             dropPendingUpTo(message.mutationId)
         }
+    }
+
+    private fun sendMutation(mutation: ClientMessage.Mutation) {
+        sendTimesByMutationId[mutation.mutationId] = timeSource.markNow()
+        transport.send(mutation)
+    }
+
+    private fun measureLatency(mutationId: Long) {
+        val sendTime = sendTimesByMutationId[mutationId] ?: return
+        lastLatency = sendTime.elapsedNow()
     }
 
     private fun dropRejectedMutation(message: ServerMessage.MutationRejected) {
@@ -125,6 +145,7 @@ class SyncEngine(private val clientId: String, private val transport: Transport)
 
     private fun dropPendingUpTo(mutationId: Long) {
         pendingMutations.removeAll { pendingMutation -> pendingMutation.mutationId <= mutationId }
+        sendTimesByMutationId.keys.removeAll { sentMutationId -> sentMutationId <= mutationId }
     }
 
     private fun showCurrentState() {
@@ -138,7 +159,11 @@ class SyncEngine(private val clientId: String, private val transport: Transport)
             board = BoardRules.applyOperation(board, pendingMutation.operation, sequenceNumber)
         }
         mutableVisibleBoard.value = board
-        mutableStatus.value = SyncStatus(lastSequenceNumber, pendingMutationCount = pendingMutations.size)
+        mutableStatus.value = SyncStatus(
+            lastSequenceNumber,
+            pendingMutationCount = pendingMutations.size,
+            latency = lastLatency,
+        )
         mutableConfirmedSnapshot.value = ConfirmedSnapshot(confirmedBoard, lastSequenceNumber)
     }
 }

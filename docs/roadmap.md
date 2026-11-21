@@ -101,7 +101,7 @@ Logic first (2.1 – 2.3), then plumbing (2.4 – 2.7b), then resilience (2.8 �
   - *Verify:* airplane mode on one phone, edits on the other, back online → same state on both.
 - [x] **2.9 Room snapshot** – one row per card + `SyncMeta` ([D21](decisions.md#d21))
   - *Verify:* the app started without a network shows the last board.
-- [ ] **2.10 Diagnostics panel, full** – adds latency to the panel from step 2.7b
+- [x] **2.10 Diagnostics panel, full** – adds latency to the panel from step 2.7b
   - *Verify:* latency changes when the network is slower.
 
 **Outcome:** two devices see the same board live and recover after a lost connection.

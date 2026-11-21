@@ -1,3 +1,9 @@
 package com.fridgeboard.sync
 
-data class SyncStatus(val lastSequenceNumber: Long = 0, val pendingMutationCount: Int = 0)
+import kotlin.time.Duration
+
+data class SyncStatus(
+    val lastSequenceNumber: Long = 0,
+    val pendingMutationCount: Int = 0,
+    val latency: Duration? = null,
+)

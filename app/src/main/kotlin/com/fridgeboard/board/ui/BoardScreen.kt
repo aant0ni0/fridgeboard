@@ -260,11 +260,18 @@ private fun Offset.toBoardUnits(density: Density) = with(density) { Offset(x.toD
 
 @Composable
 private fun DiagnosticsPanel(connectionState: ConnectionState, syncStatus: SyncStatus, modifier: Modifier = Modifier) {
+    val latency = syncStatus.latency
+    val latencyText = if (latency == null) {
+        stringResource(R.string.latency_unknown)
+    } else {
+        stringResource(R.string.latency_milliseconds, latency.inWholeMilliseconds)
+    }
     val text = stringResource(
         R.string.diagnostics,
         connectionState.name,
         syncStatus.lastSequenceNumber,
         syncStatus.pendingMutationCount,
+        latencyText,
     )
     Text(
         text = text,
