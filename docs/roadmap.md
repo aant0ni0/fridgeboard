@@ -113,7 +113,7 @@ Logic first (2.1 – 2.3), then plumbing (2.4 – 2.7b), then resilience (2.8 �
 - [x] **3.3 Live drag updates** every 50 ms ([T9](decisions.md#t9))
 - [x] **3.4 Presence and card users** – who is online, who is using which card, from its lock ([D45](decisions.md#d45)); locks and presence in `snapshot` / `sync`; a locked card has a border with the holder's name and cannot be grabbed or opened; the edit window opens only after `lock.granted`, so a refused card never flashes open
 - [x] **3.4b Live text editing** – the text of an open card is saved 0.5 s after the last keystroke, so the others see it as it is written ([D46](decisions.md#d46))
-- [ ] **3.5 Card in use** – refuse deleting it, with the name of the person using it ([S4](decisions.md#s4))
+- [x] **3.5 Card in use** – refuse deleting it, with the name of the person using it ([S4](decisions.md#s4))
 - [ ] **3.6 Offline read-only mode** with a "No connection – view only" banner; blocks both moving and text editing ([S6](decisions.md#s6))
 - [ ] **3.7 Timing tuning** on real devices ([D16](decisions.md#d16))
 
@@ -134,6 +134,7 @@ Logic first (2.1 – 2.3), then plumbing (2.4 – 2.7b), then resilience (2.8 �
 ## Stage 5 – Finish (27 – 31 Dec)
 
 - [ ] **5.1 Convergence test, end-to-end level** – `testApplication`, real WebSockets, Testcontainers PostgreSQL ([D19](decisions.md#d19))
+- [ ] **5.1b Undo and a trash bin for deleting** – "Card deleted · Undo" in a snackbar (deletes are soft, [S4](decisions.md#s4)); while a card is dragged a trash icon appears, and dropping the card on it deletes it. The server rule from 3.5 stays the same
 - [ ] **5.2 Bug fixes and UI polish**
 - [ ] **5.3 Demo rehearsal** on 3 devices over a phone hotspot; fallback tunnel ready ([T6](decisions.md#t6))
 - [ ] **5.4 README** – setup instructions and screenshots

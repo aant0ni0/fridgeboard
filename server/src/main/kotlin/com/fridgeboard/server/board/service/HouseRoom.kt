@@ -119,9 +119,9 @@ class HouseRoom private constructor(
             val isCardOnBoard = board.cards.any { card -> card.id == request.cardId }
             if (!isCardOnBoard) return
 
-            val currentLock = lockByCardId[request.cardId]
-            if (currentLock != null && currentLock.clientId != clientId && !currentLock.isExpired()) {
-                sendTo(clientId, ServerMessage.LockDenied(request.cardId, currentLock.holderName))
+            val lockOfSomeoneElse = lockHeldBySomeoneElse(clientId, request.cardId)
+            if (lockOfSomeoneElse != null) {
+                sendTo(clientId, ServerMessage.LockDenied(request.cardId, lockOfSomeoneElse.holderName))
                 return
             }
 
@@ -220,14 +220,31 @@ class HouseRoom private constructor(
         return validLocks.map { (cardId, lock) -> HeldLock(cardId, lock.holderMemberId) }
     }
 
+    // Deleting needs no lock of its own, but a card someone else is using cannot be deleted (S4).
     private fun lockRejectionReason(clientId: String, mutation: ClientMessage.Mutation): RejectionReason? {
-        val requiredPurpose = when (mutation.operation) {
-            is BoardOperation.MoveCard -> LockPurpose.MOVE
-            is BoardOperation.SetCardText -> LockPurpose.EDIT_TEXT
-            is BoardOperation.AddCard, is BoardOperation.SetCardColor, is BoardOperation.DeleteCard -> return null
+        val cardId = mutation.operation.cardId
+        return when (mutation.operation) {
+            is BoardOperation.MoveCard -> rejectUnlessHeld(clientId, cardId, LockPurpose.MOVE)
+            is BoardOperation.SetCardText -> rejectUnlessHeld(clientId, cardId, LockPurpose.EDIT_TEXT)
+            is BoardOperation.DeleteCard -> rejectIfHeldBySomeoneElse(clientId, cardId)
+            is BoardOperation.AddCard, is BoardOperation.SetCardColor -> null
         }
-        if (holdsLock(clientId, mutation.operation.cardId, requiredPurpose)) return null
+    }
+
+    private fun rejectUnlessHeld(clientId: String, cardId: String, purpose: LockPurpose): RejectionReason? {
+        if (holdsLock(clientId, cardId, purpose)) return null
         return RejectionReason.LOCKED
+    }
+
+    private fun rejectIfHeldBySomeoneElse(clientId: String, cardId: String): RejectionReason? {
+        if (lockHeldBySomeoneElse(clientId, cardId) == null) return null
+        return RejectionReason.LOCKED
+    }
+
+    private fun lockHeldBySomeoneElse(clientId: String, cardId: String): CardLock? {
+        val lock = lockByCardId[cardId] ?: return null
+        if (lock.clientId == clientId || lock.isExpired()) return null
+        return lock
     }
 
     private fun holdsLock(clientId: String, cardId: String, purpose: LockPurpose): Boolean {

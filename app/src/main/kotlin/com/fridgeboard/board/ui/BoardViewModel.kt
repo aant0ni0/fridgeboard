@@ -90,7 +90,7 @@ class BoardViewModel @Inject constructor(private val boardRepository: BoardRepos
 
     init {
         viewModelScope.launch {
-            boardRepository.rejections.collect { rejectionReason -> showRejection(rejectionReason) }
+            boardRepository.rejections.collect { rejection -> showRejection(rejection.reason, rejection.cardId) }
         }
         viewModelScope.launch {
             boardRepository.lockDenials.collect { lockDenial -> showLockDenial(lockDenial) }
@@ -216,7 +216,7 @@ class BoardViewModel @Inject constructor(private val boardRepository: BoardRepos
     private suspend fun submitAndShowRejection(operation: BoardOperation) {
         val rejectionReason = boardRepository.submit(operation)
         if (rejectionReason != null) {
-            showRejection(rejectionReason)
+            showRejection(rejectionReason, operation.cardId)
         }
     }
 
@@ -263,7 +263,13 @@ class BoardViewModel @Inject constructor(private val boardRepository: BoardRepos
         message.value = BoardMessage(R.string.card_used_by, lockDenial.holderName)
     }
 
-    private fun showRejection(rejectionReason: RejectionReason) {
+    // A card someone else is using is refused with their name, when this phone knows who it is.
+    private fun showRejection(rejectionReason: RejectionReason, cardId: String?) {
+        val cardUserName = cardId?.let { rejectedCardId -> uiState.value.cardUserNames[rejectedCardId] }
+        if (rejectionReason == RejectionReason.LOCKED && cardUserName != null) {
+            message.value = BoardMessage(R.string.card_used_by, cardUserName)
+            return
+        }
         message.value = BoardMessage(messageFor(rejectionReason))
     }
 

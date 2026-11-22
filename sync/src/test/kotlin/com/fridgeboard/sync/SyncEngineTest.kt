@@ -106,7 +106,7 @@ class SyncEngineTest {
         engine.receive(ServerMessage.MutationRejected(mutationId = 1, reason = RejectionReason.CARD_LIMIT))
 
         assertEquals(emptyList(), visibleCardIds())
-        assertEquals(RejectionReason.CARD_LIMIT, engine.rejections.first())
+        assertEquals(Rejection(RejectionReason.CARD_LIMIT, cardId = "milk"), engine.rejections.first())
     }
 
     @Test

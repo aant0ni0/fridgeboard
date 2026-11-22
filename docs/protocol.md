@@ -298,7 +298,7 @@ Operations are the only way to change the board. They are sent inside `mutation`
 | `card.setText` | `cardId`, `text` | Text cards only; at most 500 characters ([D27](decisions.md#d27)); requires the `EDIT_TEXT` lock |
 | `card.setColor` | `cardId`, `color` (`YELLOW` / `PINK` / `BLUE` / `GREEN`) | Any card type; no lock, last write wins ([D29](decisions.md#d29)) |
 | `card.setTitle` | `cardId`, `title` | List cards only |
-| `card.delete` | `cardId` | Refused while someone has the card open ([S4](decisions.md#s4)); soft delete |
+| `card.delete` | `cardId` | Refused with `LOCKED` while another phone holds a valid lock on the card, for editing or moving ([S4](decisions.md#s4), [D45](decisions.md#d45)); soft delete |
 | `stroke.add` | `cardId`, `strokeId`, `points`, `color`, `width` | Drawing cards only; points in card coordinates (0–200) |
 | `stroke.delete` | `cardId`, `strokeId` | Deleting an already deleted stroke is ignored ([S3](decisions.md#s3)) |
 | `item.add` | `cardId`, `itemId`, `text`, `sortKey` | List cards only |
