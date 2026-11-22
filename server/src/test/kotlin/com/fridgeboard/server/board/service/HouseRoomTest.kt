@@ -358,6 +358,35 @@ class HouseRoomTest {
     }
 
     @Test
+    fun `card someone else is using cannot be deleted`() = runTest {
+        val room = roomWithMilkCard()
+        joinedOutbox(room, clientId = "anna")
+        val benOutbox = joinedOutbox(room, clientId = "ben")
+        room.acquireLock("anna", ANNA, acquireLock("milk", LockPurpose.MOVE))
+        benOutbox.receivedMessages()
+
+        room.receive("ben", ClientMessage.Mutation(1, BoardOperation.DeleteCard("milk")))
+
+        val rejection = assertIs<ServerMessage.MutationRejected>(benOutbox.receivedMessages().single())
+        assertEquals(RejectionReason.LOCKED, rejection.reason)
+    }
+
+    @Test
+    fun `card can be deleted by the phone holding it or when nobody does`() = runTest {
+        val room = roomWithMilkCard()
+        val annaOutbox = joinedOutbox(room, clientId = "anna")
+        room.receive("anna", addCard(mutationId = 1, cardId = "eggs"))
+        room.acquireLock("anna", ANNA, acquireLock("milk", LockPurpose.EDIT_TEXT))
+        annaOutbox.receivedMessages()
+
+        room.receive("anna", ClientMessage.Mutation(2, BoardOperation.DeleteCard("milk")))
+        room.receive("anna", ClientMessage.Mutation(3, BoardOperation.DeleteCard("eggs")))
+
+        val messages = annaOutbox.receivedMessages()
+        assertEquals(2, messages.filterIsInstance<ServerMessage.OperationAccepted>().size)
+    }
+
+    @Test
     fun `dragged card position reaches the other phones but not the one dragging it`() = runTest {
         val room = roomWithMilkCard()
         val annaOutbox = joinedOutbox(room, clientId = "anna")

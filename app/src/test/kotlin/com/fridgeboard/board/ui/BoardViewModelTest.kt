@@ -10,6 +10,7 @@ import com.fridgeboard.board.data.boardRepositoryWithoutServer
 import com.fridgeboard.shared.board.BoardOperation
 import com.fridgeboard.shared.board.BoardRules
 import com.fridgeboard.shared.board.CardColor
+import com.fridgeboard.shared.board.RejectionReason
 import com.fridgeboard.shared.protocol.ClientMessage
 import com.fridgeboard.shared.protocol.OnlineMember
 import com.fridgeboard.shared.protocol.ServerMessage
@@ -241,6 +242,22 @@ class BoardViewModelTest {
         syncEngine.receive(ServerMessage.LockGranted(card.id, expiresInMilliseconds = 15_000))
 
         assertNull(viewModel.uiState.value.openCard)
+    }
+
+    @Test
+    fun `delete refused because someone else took the card says who has it`() = runTest {
+        val viewModel = startedViewModel()
+        viewModel.addCard(visibleCenter)
+        val card = viewModel.uiState.value.cards.first()
+        openCardWithLock(viewModel, card.id)
+        viewModel.deleteOpenCard()
+        val deletion = transport.sentMessages.filterIsInstance<ClientMessage.Mutation>().last()
+
+        syncEngine.receive(ServerMessage.Presence(listOf(OnlineMember("ben-member", "Ben"))))
+        syncEngine.receive(ServerMessage.LockChanged(card.id, holderMemberId = "ben-member"))
+        syncEngine.receive(ServerMessage.MutationRejected(deletion.mutationId, reason = RejectionReason.LOCKED))
+
+        assertEquals(BoardMessage(R.string.card_used_by, holderName = "Ben"), viewModel.uiState.value.message)
     }
 
     @Test

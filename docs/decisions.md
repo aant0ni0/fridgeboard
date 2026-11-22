@@ -178,7 +178,7 @@ This document records every significant technical decision made for Fridgeboard:
 
 **The server knows who has a card open and refuses to delete a card that someone is editing or drawing on**, telling the user who is using it. Deletion is soft (a flag), which makes a future "Undo" easy.
 
-*Amended by [D45](#d45): the server knows who uses a card from its lock, not from a separate `focus` message.*
+*Amended by [D45](#d45): the server knows who uses a card from its lock, not from a separate `focus` message. A card is in use while another phone holds a valid lock on it, for editing or moving; deleting it is then refused with `LOCKED`, and the app shows the holder's name.*
 
 ### S5
 

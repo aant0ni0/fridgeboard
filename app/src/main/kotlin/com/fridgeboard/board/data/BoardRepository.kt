@@ -7,6 +7,7 @@ import com.fridgeboard.shared.board.RejectionReason
 import com.fridgeboard.shared.protocol.LockPurpose
 import com.fridgeboard.shared.protocol.ServerMessage
 import com.fridgeboard.shared.protocol.SyncTimings
+import com.fridgeboard.sync.Rejection
 import com.fridgeboard.sync.SyncEngine
 import com.fridgeboard.sync.SyncStatus
 import javax.inject.Inject
@@ -38,7 +39,7 @@ class BoardRepository @Inject constructor(
     private val connectedMemberId = MutableStateFlow<String?>(null)
 
     val state: StateFlow<BoardState> = syncEngine.visibleBoard
-    val rejections: Flow<RejectionReason> = syncEngine.rejections
+    val rejections: Flow<Rejection> = syncEngine.rejections
     val connectionState: StateFlow<ConnectionState> = webSocketTransport.connectionState
     val syncStatus: StateFlow<SyncStatus> = syncEngine.status
 

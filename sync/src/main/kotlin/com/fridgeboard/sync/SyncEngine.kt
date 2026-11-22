@@ -48,8 +48,8 @@ class SyncEngine(
     private val mutableConfirmedSnapshot = MutableStateFlow(ConfirmedSnapshot())
     val confirmedSnapshot: StateFlow<ConfirmedSnapshot> = mutableConfirmedSnapshot.asStateFlow()
 
-    private val rejectionChannel = Channel<RejectionReason>(Channel.UNLIMITED)
-    val rejections: Flow<RejectionReason> = rejectionChannel.receiveAsFlow()
+    private val rejectionChannel = Channel<Rejection>(Channel.UNLIMITED)
+    val rejections: Flow<Rejection> = rejectionChannel.receiveAsFlow()
 
     private val lockDenialChannel = Channel<ServerMessage.LockDenied>(Channel.UNLIMITED)
     val lockDenials: Flow<ServerMessage.LockDenied> = lockDenialChannel.receiveAsFlow()
@@ -223,8 +223,12 @@ class SyncEngine(
     }
 
     private fun dropRejectedMutation(message: ServerMessage.MutationRejected) {
+        val rejectedMutation = pendingMutations.find { pendingMutation ->
+            pendingMutation.mutationId == message.mutationId
+        }
         dropPendingUpTo(message.mutationId)
-        rejectionChannel.trySend(message.reason)
+        val cardId = rejectedMutation?.operation?.cardId
+        rejectionChannel.trySend(Rejection(message.reason, cardId))
     }
 
     private fun dropDeniedLock(message: ServerMessage.LockDenied) {
