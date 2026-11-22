@@ -6,7 +6,7 @@ This document records every significant technical decision made for Fridgeboard:
 
 - **T1–T11** – foundational decisions from the technical discovery (October 2026).
 - **S1–S7** – synchronization and conflict rules.
-- **D1–D45** – detailed design decisions made before implementation (October–November 2026).
+- **D1–D46** – detailed design decisions made before implementation (October–November 2026).
 - A decision is never silently changed. If it is revised, the old entry stays and points to the new one (**Amended by** / **Detailed in**).
 
 ## Index
@@ -76,6 +76,7 @@ This document records every significant technical decision made for Fridgeboard:
 | [D43](#d43) | The server removes expired locks once a second | Accepted |
 | [D44](#d44) | The server does not limit how often `drag` is sent | Accepted |
 | [D45](#d45) | Who is using a card comes from its lock; no `focus` message | Accepted |
+| [D46](#d46) | Text is saved while typing, 0.5 s after the last keystroke | Accepted |
 
 ---
 
@@ -375,6 +376,7 @@ list_item (id, card_id, text, checked, sort_key, deleted)
 | Lock renewal | every 5 s |
 | Close WebSocket after the app goes to background | 5 s after `ON_STOP` from `ProcessLifecycleOwner` |
 | Drag / drawing batches | every 50 ms |
+| Text saved while typing | 0.5 s after the last keystroke ([D46](#d46)) |
 | WebSocket ping (client) | every 15 s (`OkHttpClient.Builder().pingInterval`) |
 | WebSocket ping (server) | `pingPeriod` 15 s, `timeout` 15 s |
 | Reconnect backoff | 0.5 → 1 → 2 → 4 → 8 → max 10 s, ±20% random jitter |
@@ -705,3 +707,13 @@ Server repositories sit behind interfaces (e.g. `OperationRepository`) with a Po
 - **Why:** the lock already says who uses a card, with expiry and release on disconnect. A second message for the same thing would need its own cleanup and could disagree with the lock.
 - **Rejected:** `focus { cardId }` sent when a card is opened, as first planned. It shows a card as open even before the lock is granted, but it duplicates the lock.
 - **Revisit when:** a card can be open without a lock, for example to only look at a drawing.
+
+### D46
+
+**While a card is open, its text is saved with a normal `card.setText` 0.5 s after the last keystroke**, so the others see the text as it is written. Closing the card saves whatever is still unsaved.
+
+- The writer holds the `EDIT_TEXT` lock the whole time ([S2](#s2)), so nobody else can change the text meanwhile and no two versions can mix.
+- The text field on the writer's phone keeps its own state, so the changes coming back from the server do not move the cursor.
+- **Why:** it reuses the change that already exists: the lock, the server's checks and the broadcast. A text that is written but not closed is not lost if the app is killed.
+- **Rejected:** a transient preview message like `drag` ([T9](#t9)), with only the final text saved. It writes less to the database, but needs a new message on the server, in the engine and on the screen, and loses the text if the app is killed. With at most 500 characters per card, the extra saves cost nothing.
+- **Revisit when:** the operation log grows too fast because of typing.
