@@ -17,4 +17,5 @@ object SyncTimings {
     val LOCK_RENEW_INTERVAL = 5.seconds
     val LOCK_EXPIRY_CHECK_INTERVAL = 1.seconds
     val DRAG_UPDATE_INTERVAL = 50.milliseconds
+    val TEXT_SAVE_DELAY = 500.milliseconds
 }

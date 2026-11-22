@@ -54,6 +54,7 @@ class BoardViewModel @Inject constructor(private val boardRepository: BoardRepos
     private val message = MutableStateFlow<BoardMessage?>(null)
     private var cardIdWaitingForLock: String? = null
     private var lockRenewal: Job? = null
+    private var textSaving: Job? = null
 
     private val presence = combine(
         boardRepository.cardUserNames,
@@ -161,15 +162,22 @@ class BoardViewModel @Inject constructor(private val boardRepository: BoardRepos
         }
     }
 
+    // Saved a moment after the last keystroke, so the others see the text as it is written (D46).
+    fun changeOpenCardText(newText: String) {
+        val cardId = openCardId.value ?: return
+        textSaving?.cancel()
+        textSaving = viewModelScope.launch {
+            delay(SyncTimings.TEXT_SAVE_DELAY)
+            saveTextIfChanged(cardId, newText)
+        }
+    }
+
     fun closeCardAndSaveText(newText: String) {
         val cardId = openCardId.value ?: return
         openCardId.value = null
-        val currentText = boardRepository.state.value.cards.find { card -> card.id == cardId }?.text
+        textSaving?.cancel()
         viewModelScope.launch {
-            val isTextChanged = newText != currentText
-            if (isTextChanged && boardRepository.hasRequestedLock(cardId)) {
-                submitAndShowRejection(BoardOperation.SetCardText(cardId, newText))
-            }
+            saveTextIfChanged(cardId, newText)
             boardRepository.releaseLock(cardId)
         }
     }
@@ -182,6 +190,7 @@ class BoardViewModel @Inject constructor(private val boardRepository: BoardRepos
     fun deleteOpenCard() {
         val cardId = openCardId.value ?: return
         openCardId.value = null
+        textSaving?.cancel()
         viewModelScope.launch {
             submitAndShowRejection(BoardOperation.DeleteCard(cardId))
             boardRepository.releaseLock(cardId)
@@ -194,6 +203,14 @@ class BoardViewModel @Inject constructor(private val boardRepository: BoardRepos
 
     private fun submit(operation: BoardOperation) {
         viewModelScope.launch { submitAndShowRejection(operation) }
+    }
+
+    private suspend fun saveTextIfChanged(cardId: String, newText: String) {
+        val currentText = boardRepository.state.value.cards.find { card -> card.id == cardId }?.text
+        if (newText == currentText) return
+        if (!boardRepository.hasRequestedLock(cardId)) return
+
+        submitAndShowRejection(BoardOperation.SetCardText(cardId, newText))
     }
 
     private suspend fun submitAndShowRejection(operation: BoardOperation) {
