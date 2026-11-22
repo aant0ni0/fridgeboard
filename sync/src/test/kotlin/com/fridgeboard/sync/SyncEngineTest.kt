@@ -334,6 +334,63 @@ class SyncEngineTest {
         assertEquals(ServerMessage.LockDenied("milk", holderName = "Ben"), engine.lockDenials.first())
     }
 
+    @Test
+    fun `dragged card position is sent at most every 50 milliseconds`() = runTest {
+        val timeSource = TestTimeSource()
+        val engine = SyncEngine(CLIENT_ID, transport, timeSource)
+        engine.onConnected()
+        engine.acquireLock("milk", LockPurpose.MOVE)
+        transport.sentMessages.clear()
+
+        engine.dragCard("milk", x = 1f, y = 1f)
+        timeSource += 30.milliseconds
+        engine.dragCard("milk", x = 2f, y = 2f)
+        timeSource += 20.milliseconds
+        engine.dragCard("milk", x = 3f, y = 3f)
+
+        val expected = listOf<ClientMessage>(
+            ClientMessage.DragCard("milk", x = 1f, y = 1f),
+            ClientMessage.DragCard("milk", x = 3f, y = 3f),
+        )
+        assertEquals(expected, transport.sentMessages)
+    }
+
+    @Test
+    fun `card dragged by someone else is shown where it is until the move is saved`() = runTest {
+        engine.onConnected()
+        engine.receive(accepted(sequenceNumber = 1, OTHER_CLIENT_ID, mutationId = 1, addCard("milk")))
+
+        engine.receive(ServerMessage.CardDragged(memberId = "ben-member", cardId = "milk", x = 40f, y = 50f))
+        assertEquals(40f, visibleCard("milk").x)
+        assertEquals(0f, engine.confirmedSnapshot.value.board.cards.single().x)
+
+        val move = BoardOperation.MoveCard("milk", x = 60f, y = 70f)
+        engine.receive(accepted(sequenceNumber = 2, OTHER_CLIENT_ID, mutationId = 2, move))
+        assertEquals(60f, visibleCard("milk").x)
+    }
+
+    @Test
+    fun `cancelled drag of someone else puts the card back`() = runTest {
+        engine.onConnected()
+        engine.receive(accepted(sequenceNumber = 1, OTHER_CLIENT_ID, mutationId = 1, addCard("milk")))
+        engine.receive(ServerMessage.CardDragged(memberId = "ben-member", cardId = "milk", x = 40f, y = 50f))
+
+        engine.receive(ServerMessage.LockChanged("milk", holderMemberId = null))
+
+        assertEquals(0f, visibleCard("milk").x)
+    }
+
+    @Test
+    fun `card dragged by someone else goes back to its saved place when the connection is lost`() = runTest {
+        engine.onConnected()
+        engine.receive(accepted(sequenceNumber = 1, OTHER_CLIENT_ID, mutationId = 1, addCard("milk")))
+        engine.receive(ServerMessage.CardDragged(memberId = "ben-member", cardId = "milk", x = 40f, y = 50f))
+
+        engine.onDisconnected()
+
+        assertEquals(0f, visibleCard("milk").x)
+    }
+
     private fun visibleCardIds(): List<String> = engine.visibleBoard.value.cards.map { card -> card.id }
 
     private fun visibleCard(cardId: String): Card = engine.visibleBoard.value.cards.single { card -> card.id == cardId }

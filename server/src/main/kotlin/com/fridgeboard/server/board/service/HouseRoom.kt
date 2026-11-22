@@ -146,6 +146,16 @@ class HouseRoom private constructor(
         }
     }
 
+    suspend fun forwardDrag(clientId: String, drag: ClientMessage.DragCard) {
+        mutex.withLock {
+            if (!holdsLock(clientId, drag.cardId, LockPurpose.MOVE)) return
+
+            val lock = lockByCardId.getValue(drag.cardId)
+            val cardDragged = ServerMessage.CardDragged(lock.holderMemberId, drag.cardId, drag.x, drag.y)
+            sendToEveryoneExcept(clientId, cardDragged)
+        }
+    }
+
     suspend fun removeExpiredLocks() {
         mutex.withLock {
             removeLocksWhere { lock -> lock.isExpired() }
@@ -188,13 +198,13 @@ class HouseRoom private constructor(
             is BoardOperation.SetCardText -> LockPurpose.EDIT_TEXT
             is BoardOperation.AddCard, is BoardOperation.SetCardColor, is BoardOperation.DeleteCard -> return null
         }
-        val lock = lockByCardId[mutation.operation.cardId]
-        val holdsLock = lock != null &&
-            lock.clientId == clientId &&
-            lock.purpose == requiredPurpose &&
-            !lock.isExpired()
-        if (holdsLock) return null
+        if (holdsLock(clientId, mutation.operation.cardId, requiredPurpose)) return null
         return RejectionReason.LOCKED
+    }
+
+    private fun holdsLock(clientId: String, cardId: String, purpose: LockPurpose): Boolean {
+        val lock = lockByCardId[cardId] ?: return false
+        return lock.clientId == clientId && lock.purpose == purpose && !lock.isExpired()
     }
 
     private fun newExpiryTime(): TimeMark = timeSource.markNow() + SyncTimings.LOCK_LIFETIME
@@ -214,6 +224,14 @@ class HouseRoom private constructor(
     private fun sendToEveryone(message: ServerMessage) {
         for (clientId in connectionByClient.keys.toList()) {
             sendTo(clientId, message)
+        }
+    }
+
+    private fun sendToEveryoneExcept(excludedClientId: String, message: ServerMessage) {
+        for (clientId in connectionByClient.keys.toList()) {
+            if (clientId != excludedClientId) {
+                sendTo(clientId, message)
+            }
         }
     }
 

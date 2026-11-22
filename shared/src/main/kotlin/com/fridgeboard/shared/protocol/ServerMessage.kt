@@ -48,6 +48,15 @@ sealed interface ServerMessage {
     data class LockChanged(val cardId: String, val holderMemberId: String?) : ServerMessage
 
     @Serializable
+    @SerialName("drag")
+    data class CardDragged(
+        val memberId: String,
+        val cardId: String,
+        val x: Float,
+        val y: Float,
+    ) : ServerMessage
+
+    @Serializable
     @SerialName("error")
     data class Error(val code: ProtocolErrorCode) : ServerMessage
 }

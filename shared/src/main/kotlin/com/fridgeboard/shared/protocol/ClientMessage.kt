@@ -25,6 +25,14 @@ sealed interface ClientMessage {
     @Serializable
     @SerialName("lock.release")
     data class ReleaseLock(val cardId: String) : ClientMessage
+
+    @Serializable
+    @SerialName("drag")
+    data class DragCard(
+        val cardId: String,
+        val x: Float,
+        val y: Float,
+    ) : ClientMessage
 }
 
 @Serializable

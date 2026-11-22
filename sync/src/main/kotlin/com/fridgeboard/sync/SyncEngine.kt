@@ -7,6 +7,7 @@ import com.fridgeboard.shared.board.RejectionReason
 import com.fridgeboard.shared.protocol.ClientMessage
 import com.fridgeboard.shared.protocol.LockPurpose
 import com.fridgeboard.shared.protocol.ServerMessage
+import com.fridgeboard.shared.protocol.SyncTimings
 import kotlin.time.Duration
 import kotlin.time.TimeMark
 import kotlin.time.TimeSource
@@ -31,6 +32,8 @@ class SyncEngine(
     private val pendingMutations = mutableListOf<ClientMessage.Mutation>()
     private val requestedLockPurposeByCardId = mutableMapOf<String, LockPurpose>()
     private val sendTimesByMutationId = mutableMapOf<Long, TimeMark>()
+    private val dragByCardId = mutableMapOf<String, ServerMessage.CardDragged>()
+    private var lastDragSendTime: TimeMark? = null
     private var lastLatency: Duration? = null
     private var isConnected = false
 
@@ -100,6 +103,20 @@ class SyncEngine(
         }
     }
 
+    suspend fun dragCard(cardId: String, x: Float, y: Float) {
+        mutex.withLock {
+            if (!isConnected) return
+            if (requestedLockPurposeByCardId[cardId] != LockPurpose.MOVE) return
+
+            val lastSendTime = lastDragSendTime
+            val isTooSoon = lastSendTime != null && lastSendTime.elapsedNow() < SyncTimings.DRAG_UPDATE_INTERVAL
+            if (isTooSoon) return
+
+            lastDragSendTime = timeSource.markNow()
+            transport.send(ClientMessage.DragCard(cardId, x, y))
+        }
+    }
+
     suspend fun hasRequestedLock(cardId: String): Boolean {
         mutex.withLock {
             return cardId in requestedLockPurposeByCardId
@@ -129,6 +146,9 @@ class SyncEngine(
     suspend fun onDisconnected() {
         mutex.withLock {
             isConnected = false
+            // The server releases the locks of a disconnected phone, so no one is still dragging a card.
+            dragByCardId.clear()
+            showCurrentState()
         }
     }
 
@@ -148,7 +168,12 @@ class SyncEngine(
 
                 is ServerMessage.LockDenied -> dropDeniedLock(message)
 
-                is ServerMessage.LockGranted, is ServerMessage.LockChanged -> Unit
+                is ServerMessage.CardDragged -> dragByCardId[message.cardId] = message
+
+                // A new holder or no holder at all means the previous drag is over.
+                is ServerMessage.LockChanged -> dragByCardId.remove(message.cardId)
+
+                is ServerMessage.LockGranted -> Unit
             }
             showCurrentState()
         }
@@ -156,6 +181,9 @@ class SyncEngine(
 
     private fun confirmOperation(message: ServerMessage.OperationAccepted) {
         applyConfirmedOperation(message.sequenceNumber, message.operation)
+        if (message.operation is BoardOperation.MoveCard) {
+            dragByCardId.remove(message.operation.cardId)
+        }
         if (message.clientId == clientId) {
             measureLatency(message.mutationId)
             dropPendingUpTo(message.mutationId)
@@ -205,6 +233,19 @@ class SyncEngine(
         sendTimesByMutationId.keys.removeAll { sentMutationId -> sentMutationId <= mutationId }
     }
 
+    // Cards that other phones are dragging right now are shown where they are, not where they were saved.
+    private fun showDraggedCards(board: BoardState): BoardState {
+        val cards = board.cards.map { card ->
+            val drag = dragByCardId[card.id]
+            if (drag == null) {
+                card
+            } else {
+                card.copy(x = BoardRules.clampX(drag.x), y = BoardRules.clampY(drag.y))
+            }
+        }
+        return board.copy(cards = cards)
+    }
+
     private fun showCurrentState() {
         var board = confirmedBoard
         var sequenceNumber = lastSequenceNumber
@@ -215,7 +256,7 @@ class SyncEngine(
             sequenceNumber++
             board = BoardRules.applyOperation(board, pendingMutation.operation, sequenceNumber)
         }
-        mutableVisibleBoard.value = board
+        mutableVisibleBoard.value = showDraggedCards(board)
         mutableStatus.value = SyncStatus(
             lastSequenceNumber,
             pendingMutationCount = pendingMutations.size,
