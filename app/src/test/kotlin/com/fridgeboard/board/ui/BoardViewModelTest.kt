@@ -7,6 +7,7 @@ import com.fridgeboard.board.data.BoardRepository
 import com.fridgeboard.board.data.ConnectionState
 import com.fridgeboard.board.data.RecordingTransport
 import com.fridgeboard.board.data.boardRepositoryWithoutServer
+import com.fridgeboard.shared.board.BoardOperation
 import com.fridgeboard.shared.board.BoardRules
 import com.fridgeboard.shared.board.CardColor
 import com.fridgeboard.shared.protocol.ClientMessage
@@ -22,6 +23,7 @@ import kotlin.test.assertFalse
 import kotlin.test.assertNotEquals
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
+import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -280,6 +282,29 @@ class BoardViewModelTest {
         assertNull(viewModel.uiState.value.openCard)
         val savedCard = viewModel.uiState.value.cards.first { boardCard -> boardCard.id == card.id }
         assertEquals("Buy eggs", savedCard.text)
+    }
+
+    @Test
+    fun `typed text is saved half a second after the last keystroke`() = runTest {
+        val viewModel = startedViewModel()
+        viewModel.addCard(visibleCenter)
+        val card = viewModel.uiState.value.cards.first()
+        openCardWithLock(viewModel, card.id)
+
+        viewModel.changeOpenCardText("Bu")
+        advanceTimeBy(300.milliseconds)
+        viewModel.changeOpenCardText("Buy")
+        advanceTimeBy(400.milliseconds)
+        assertEquals("", viewModel.uiState.value.cards.first().text)
+
+        advanceTimeBy(100.milliseconds)
+        runCurrent()
+        assertEquals("Buy", viewModel.uiState.value.cards.first().text)
+        val sentOperations = transport.sentMessages.filterIsInstance<ClientMessage.Mutation>().map { mutation ->
+            mutation.operation
+        }
+        val sentTexts = sentOperations.filterIsInstance<BoardOperation.SetCardText>()
+        assertEquals(listOf(BoardOperation.SetCardText(card.id, "Buy")), sentTexts)
     }
 
     @Test

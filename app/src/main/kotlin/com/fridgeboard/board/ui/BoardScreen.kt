@@ -128,6 +128,7 @@ fun BoardScreen(inviteCode: String, viewModel: BoardViewModel = hiltViewModel())
     if (openCard != null) {
         CardEditDialog(
             card = openCard,
+            onTextChange = viewModel::changeOpenCardText,
             onClose = viewModel::closeCardAndSaveText,
             onColorChange = viewModel::changeOpenCardColor,
             onDelete = viewModel::deleteOpenCard,
@@ -263,7 +264,10 @@ private fun CardNote(
         isDragged = false
     }
 
+    // A changed card restarts the gesture, which reports a cancel even when nothing was dragged.
+    // Only a started drag holds the lock for moving; the card may be open with its lock for editing.
     fun cancelDrag() {
+        if (!isDragged) return
         onCancelMove()
         finishDrag()
     }
@@ -301,8 +305,8 @@ private fun CardNote(
                         onDragCancel = { cancelDrag() },
                     )
                 } finally {
-                    // A changed card restarts this gesture without onDragCancel, and its lock must not stay held.
-                    if (isDragged) cancelDrag()
+                    // A changed card restarts this gesture, and the lock of a started drag must not stay held.
+                    cancelDrag()
                 }
             }
             .pointerInput(card.id, userName) {

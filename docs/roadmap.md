@@ -112,7 +112,7 @@ Logic first (2.1 – 2.3), then plumbing (2.4 – 2.7b), then resilience (2.8 �
 - [x] **3.2 Lock-protected editing** – text editing and card moving in the app require a lock; after a reconnect the app takes its lock again, because the server releases the locks of a disconnected phone
 - [x] **3.3 Live drag updates** every 50 ms ([T9](decisions.md#t9))
 - [x] **3.4 Presence and card users** – who is online, who is using which card, from its lock ([D45](decisions.md#d45)); locks and presence in `snapshot` / `sync`; a locked card has a border with the holder's name and cannot be grabbed or opened; the edit window opens only after `lock.granted`, so a refused card never flashes open
-- [ ] **3.4b Live text editing** – the text of an open card is saved 0.5 s after the last keystroke, so the others see it as it is written ([D46](decisions.md#d46))
+- [x] **3.4b Live text editing** – the text of an open card is saved 0.5 s after the last keystroke, so the others see it as it is written ([D46](decisions.md#d46))
 - [ ] **3.5 Card in use** – refuse deleting it, with the name of the person using it ([S4](decisions.md#s4))
 - [ ] **3.6 Offline read-only mode** with a "No connection – view only" banner; blocks both moving and text editing ([S6](decisions.md#s6))
 - [ ] **3.7 Timing tuning** on real devices ([D16](decisions.md#d16))

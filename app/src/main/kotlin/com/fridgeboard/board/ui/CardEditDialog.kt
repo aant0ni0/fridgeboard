@@ -22,6 +22,8 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.TextField
 import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
@@ -35,15 +37,23 @@ import com.fridgeboard.R
 import com.fridgeboard.shared.board.BoardRules
 import com.fridgeboard.shared.board.Card
 import com.fridgeboard.shared.board.CardColor
+import kotlinx.coroutines.flow.drop
 
 @Composable
 fun CardEditDialog(
     card: Card,
+    onTextChange: (newText: String) -> Unit,
     onClose: (newText: String) -> Unit,
     onColorChange: (CardColor) -> Unit,
     onDelete: () -> Unit,
 ) {
     val textState = rememberTextFieldState(initialText = card.text)
+
+    LaunchedEffect(textState) {
+        val typedTexts = snapshotFlow { textState.text.toString() }
+        // The first value is the text the card already had.
+        typedTexts.drop(1).collect { typedText -> onTextChange(typedText) }
+    }
 
     fun close() {
         onClose(textState.text.toString())
