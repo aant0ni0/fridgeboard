@@ -12,6 +12,7 @@ import io.ktor.websocket.Frame
 import io.ktor.websocket.readText
 import io.ktor.websocket.send
 import javax.inject.Inject
+import javax.inject.Singleton
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.channels.ReceiveChannel
 import kotlinx.coroutines.channels.SendChannel
@@ -31,6 +32,8 @@ enum class ConnectionState {
     DISCONNECTED,
 }
 
+// One connection for the whole app, shared by the BoardRepository and its SyncEngine.
+@Singleton
 class WebSocketTransport @Inject constructor(private val httpClient: HttpClient) : Transport {
     @Volatile
     private var currentOutbox: SendChannel<ClientMessage>? = null

@@ -62,6 +62,8 @@ class BoardSocketRoutesTest {
                 assertEquals(cardId, accepted.operation.cardId)
             }
 
+            val presence = assertIs<ServerMessage.Presence>(receiveMessage())
+            assertEquals(listOf("Anna", "Ben"), presence.members.map { member -> member.displayName })
             val accepted = assertIs<ServerMessage.OperationAccepted>(receiveMessage())
             assertEquals(cardId, accepted.operation.cardId)
         }

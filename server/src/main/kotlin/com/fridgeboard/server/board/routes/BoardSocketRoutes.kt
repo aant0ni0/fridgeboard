@@ -46,7 +46,7 @@ private suspend fun DefaultWebSocketServerSession.runBoardSession(
     if (hello == null) return closeWithInvalidMessage()
 
     val outbox = Channel<ServerMessage>(OUTBOX_CAPACITY)
-    val houseRoom = houseRoomRegistry.join(houseId, hello.clientId, hello.lastSequenceNumber, outbox) {
+    val houseRoom = houseRoomRegistry.join(hello.clientId, member, hello.lastSequenceNumber, outbox) {
         // disconnect is not suspending, so the close runs as a separate coroutine.
         launch { close() }
     }

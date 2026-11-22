@@ -38,24 +38,43 @@ data class BoardUiState(
     val cards: List<Card>,
     val openCard: Card? = null,
     val message: BoardMessage? = null,
+    val cardUserNames: Map<String, String> = emptyMap(),
+    val onlineNames: List<String> = emptyList(),
     val connectionState: ConnectionState = ConnectionState.DISCONNECTED,
     val syncStatus: SyncStatus = SyncStatus(),
 )
+
+private data class BoardPresence(val cardUserNames: Map<String, String>, val onlineNames: List<String>)
+
+private data class Diagnostics(val connectionState: ConnectionState, val syncStatus: SyncStatus)
 
 @HiltViewModel
 class BoardViewModel @Inject constructor(private val boardRepository: BoardRepository) : ViewModel() {
     private val openCardId = MutableStateFlow<String?>(null)
     private val message = MutableStateFlow<BoardMessage?>(null)
+    private var cardIdWaitingForLock: String? = null
     private var lockRenewal: Job? = null
+
+    private val presence = combine(
+        boardRepository.cardUserNames,
+        boardRepository.onlineNames,
+        ::BoardPresence,
+    )
+
+    private val diagnostics = combine(
+        boardRepository.connectionState,
+        boardRepository.syncStatus,
+        ::Diagnostics,
+    )
 
     val uiState: StateFlow<BoardUiState> = combine(
         boardRepository.state,
         openCardId,
         message,
-        boardRepository.connectionState,
-        boardRepository.syncStatus,
-    ) { board, currentOpenCardId, currentMessage, connectionState, syncStatus ->
-        toUiState(board, currentOpenCardId, currentMessage, connectionState, syncStatus)
+        presence,
+        diagnostics,
+    ) { board, currentOpenCardId, currentMessage, currentPresence, currentDiagnostics ->
+        toUiState(board, currentOpenCardId, currentMessage, currentPresence, currentDiagnostics)
     }.stateIn(
         scope = viewModelScope,
         started = SharingStarted.WhileSubscribed(stopTimeoutMillis = 5_000),
@@ -63,8 +82,8 @@ class BoardViewModel @Inject constructor(private val boardRepository: BoardRepos
             board = boardRepository.state.value,
             openCardId = null,
             message = null,
-            connectionState = boardRepository.connectionState.value,
-            syncStatus = boardRepository.syncStatus.value,
+            presence = BoardPresence(cardUserNames = emptyMap(), onlineNames = emptyList()),
+            diagnostics = Diagnostics(boardRepository.connectionState.value, boardRepository.syncStatus.value),
         ),
     )
 
@@ -74,6 +93,14 @@ class BoardViewModel @Inject constructor(private val boardRepository: BoardRepos
         }
         viewModelScope.launch {
             boardRepository.lockDenials.collect { lockDenial -> showLockDenial(lockDenial) }
+        }
+        viewModelScope.launch {
+            boardRepository.lockGrants.collect { cardId -> openCardIfWaiting(cardId) }
+        }
+        viewModelScope.launch {
+            boardRepository.connectionState.collect { connectionState ->
+                if (connectionState == ConnectionState.DISCONNECTED) stopWaitingForLock()
+            }
         }
     }
 
@@ -94,6 +121,10 @@ class BoardViewModel @Inject constructor(private val boardRepository: BoardRepos
     }
 
     fun startMovingCard(cardId: String) {
+        // Moving asks for the card's lock again, so a grant that follows is for moving, not for opening.
+        if (cardIdWaitingForLock == cardId) {
+            cardIdWaitingForLock = null
+        }
         takeLock(cardId, LockPurpose.MOVE)
     }
 
@@ -114,9 +145,20 @@ class BoardViewModel @Inject constructor(private val boardRepository: BoardRepos
         viewModelScope.launch { boardRepository.releaseLock(cardId) }
     }
 
+    // The card opens only when the server grants its lock, so a card that someone else took never flashes open.
+    // Offline the board is view only (S6), because no grant could arrive.
     fun openCard(cardId: String) {
-        openCardId.value = cardId
-        takeLock(cardId, LockPurpose.EDIT_TEXT)
+        if (openCardId.value != null) return
+        if (cardIdWaitingForLock == cardId) return
+
+        viewModelScope.launch {
+            if (!boardRepository.isConnected()) return@launch
+
+            // The last tap wins: a card that got no answer, for example because it was just deleted, is given up.
+            stopWaitingForLock()
+            cardIdWaitingForLock = cardId
+            takeLock(cardId, LockPurpose.EDIT_TEXT)
+        }
     }
 
     fun closeCardAndSaveText(newText: String) {
@@ -180,7 +222,24 @@ class BoardViewModel @Inject constructor(private val boardRepository: BoardRepos
         }
     }
 
+    private fun stopWaitingForLock() {
+        val cardId = cardIdWaitingForLock ?: return
+        cardIdWaitingForLock = null
+        viewModelScope.launch { boardRepository.releaseLock(cardId) }
+    }
+
+    private fun openCardIfWaiting(cardId: String) {
+        if (cardId != cardIdWaitingForLock) return
+
+        cardIdWaitingForLock = null
+        openCardId.value = cardId
+    }
+
     private fun showLockDenial(lockDenial: ServerMessage.LockDenied) {
+        if (cardIdWaitingForLock == lockDenial.cardId) {
+            cardIdWaitingForLock = null
+        }
+        // After a reconnect the lock of an open card is asked for again, and someone else may have taken it.
         if (openCardId.value == lockDenial.cardId) {
             openCardId.value = null
         }
@@ -237,8 +296,8 @@ class BoardViewModel @Inject constructor(private val boardRepository: BoardRepos
         board: BoardState,
         openCardId: String?,
         message: BoardMessage?,
-        connectionState: ConnectionState,
-        syncStatus: SyncStatus,
+        presence: BoardPresence,
+        diagnostics: Diagnostics,
     ): BoardUiState {
         val cardsFromBottomToTop = board.cards.sortedBy { card -> card.z }
         val openCard = board.cards.find { card -> card.id == openCardId }
@@ -246,8 +305,10 @@ class BoardViewModel @Inject constructor(private val boardRepository: BoardRepos
             cards = cardsFromBottomToTop,
             openCard = openCard,
             message = message,
-            connectionState = connectionState,
-            syncStatus = syncStatus,
+            cardUserNames = presence.cardUserNames,
+            onlineNames = presence.onlineNames,
+            connectionState = diagnostics.connectionState,
+            syncStatus = diagnostics.syncStatus,
         )
     }
 }

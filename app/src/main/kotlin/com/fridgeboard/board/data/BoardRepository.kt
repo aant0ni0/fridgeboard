@@ -9,17 +9,19 @@ import com.fridgeboard.shared.protocol.ServerMessage
 import com.fridgeboard.shared.protocol.SyncTimings
 import com.fridgeboard.sync.SyncEngine
 import com.fridgeboard.sync.SyncStatus
-import java.util.UUID
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withContext
 
 @Singleton
@@ -27,9 +29,13 @@ class BoardRepository @Inject constructor(
     private val webSocketTransport: WebSocketTransport,
     private val houseRepository: HouseRepository,
     private val boardLocalDataSource: BoardLocalDataSource,
+    private val syncEngine: SyncEngine,
 ) {
-    private val syncEngine = SyncEngine(clientId = UUID.randomUUID().toString(), transport = webSocketTransport)
     private var isSavedBoardRestored = false
+
+    // Taken when connecting, not read from the membership flow, which comes from a file and would hold back every
+    // update of the board until it is read. Without a connection nobody's locks are known, so null shows no names.
+    private val connectedMemberId = MutableStateFlow<String?>(null)
 
     val state: StateFlow<BoardState> = syncEngine.visibleBoard
     val rejections: Flow<RejectionReason> = syncEngine.rejections
@@ -37,6 +43,18 @@ class BoardRepository @Inject constructor(
     val syncStatus: StateFlow<SyncStatus> = syncEngine.status
 
     val lockDenials: Flow<ServerMessage.LockDenied> = syncEngine.lockDenials
+    val lockGrants: Flow<String> = syncEngine.lockGrants
+
+    val onlineNames: Flow<List<String>> = syncEngine.collaboration.map { collaboration ->
+        collaboration.onlineMembers.map { member -> member.displayName }
+    }
+
+    val cardUserNames: Flow<Map<String, String>> = combine(
+        syncEngine.collaboration,
+        connectedMemberId,
+    ) { collaboration, memberId ->
+        collaboration.cardUserNamesSeenBy(memberId)
+    }
 
     suspend fun submit(operation: BoardOperation): RejectionReason? = syncEngine.submit(operation)
 
@@ -52,9 +70,12 @@ class BoardRepository @Inject constructor(
 
     suspend fun hasRequestedAnyLock(): Boolean = syncEngine.hasRequestedAnyLock()
 
+    suspend fun isConnected(): Boolean = syncEngine.isConnected()
+
     suspend fun connectAndWaitUntilClosed() {
         val membership = houseRepository.membership.filterNotNull().first()
         restoreSavedBoardOnce(membership.houseId)
+        connectedMemberId.value = membership.memberId
         try {
             webSocketTransport.connectAndWaitUntilClosed(
                 token = membership.token,

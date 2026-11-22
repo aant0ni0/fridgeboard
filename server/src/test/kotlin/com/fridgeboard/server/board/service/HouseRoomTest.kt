@@ -8,7 +8,9 @@ import com.fridgeboard.shared.board.CardColor
 import com.fridgeboard.shared.board.CardType
 import com.fridgeboard.shared.board.RejectionReason
 import com.fridgeboard.shared.protocol.ClientMessage
+import com.fridgeboard.shared.protocol.HeldLock
 import com.fridgeboard.shared.protocol.LockPurpose
+import com.fridgeboard.shared.protocol.OnlineMember
 import com.fridgeboard.shared.protocol.ServerMessage
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -122,7 +124,7 @@ class HouseRoomTest {
         room.receive("anna", addCard(mutationId = 2, cardId = "eggs"))
 
         val benOutbox = Channel<ServerMessage>(Channel.UNLIMITED)
-        room.join("ben", lastKnownSequenceNumber = 1, outbox = benOutbox, disconnect = {})
+        room.join("ben", memberOf("ben"), lastKnownSequenceNumber = 1, outbox = benOutbox, disconnect = {})
 
         val catchUp = assertIs<ServerMessage.CatchUp>(benOutbox.receivedMessages().single())
         val missedSequenceNumbers = catchUp.operations.map { sequencedOperation -> sequencedOperation.sequenceNumber }
@@ -136,7 +138,7 @@ class HouseRoomTest {
         room.receive("anna", addCard(mutationId = 1, cardId = "milk"))
 
         val benOutbox = Channel<ServerMessage>(Channel.UNLIMITED)
-        room.join("ben", lastKnownSequenceNumber = 0, outbox = benOutbox, disconnect = {})
+        room.join("ben", memberOf("ben"), lastKnownSequenceNumber = 0, outbox = benOutbox, disconnect = {})
 
         val snapshot = assertIs<ServerMessage.Snapshot>(benOutbox.receivedMessages().single())
         assertEquals(1, snapshot.sequenceNumber)
@@ -166,7 +168,7 @@ class HouseRoomTest {
 
         val roomAfterRestart = HouseRoom.load(HOUSE_ID, boardRepository)
         val benOutbox = Channel<ServerMessage>(Channel.UNLIMITED)
-        roomAfterRestart.join("ben", lastKnownSequenceNumber = 0, outbox = benOutbox, disconnect = {})
+        roomAfterRestart.join("ben", memberOf("ben"), lastKnownSequenceNumber = 0, outbox = benOutbox, disconnect = {})
 
         val snapshot = assertIs<ServerMessage.Snapshot>(benOutbox.receivedMessages().single())
         assertEquals(listOf("milk"), snapshot.board.cards.map { card -> card.id })
@@ -178,7 +180,10 @@ class HouseRoomTest {
         val annaOutbox = joinedOutbox(room, clientId = "anna")
         val slowOutbox = Channel<ServerMessage>(capacity = 1)
         var disconnected = false
-        room.join("slow", lastKnownSequenceNumber = 0, outbox = slowOutbox, disconnect = { disconnected = true })
+        room.join("slow", memberOf("slow"), lastKnownSequenceNumber = 0, outbox = slowOutbox, disconnect = {
+            disconnected =
+                true
+        })
 
         room.receive("anna", addCard(mutationId = 1, cardId = "milk"))
 
@@ -193,7 +198,7 @@ class HouseRoomTest {
         val room = HouseRoom.load(HOUSE_ID, boardRepository)
         val oldOutbox = Channel<ServerMessage>(capacity = 1)
         var oldDisconnected = false
-        room.join("anna", 0, oldOutbox, disconnect = { oldDisconnected = true })
+        room.join("anna", memberOf("anna"), 0, oldOutbox, disconnect = { oldDisconnected = true })
         val newOutbox = joinedOutbox(room, clientId = "anna")
 
         room.leave("anna", oldOutbox)
@@ -208,7 +213,7 @@ class HouseRoomTest {
         val room = HouseRoom.load(HOUSE_ID, boardRepository)
         val annaOutbox = joinedOutbox(room, clientId = "anna")
         val benOutbox = Channel<ServerMessage>(Channel.UNLIMITED)
-        room.join("ben", lastKnownSequenceNumber = 0, outbox = benOutbox, disconnect = {})
+        room.join("ben", memberOf("ben"), lastKnownSequenceNumber = 0, outbox = benOutbox, disconnect = {})
         room.leave("ben", benOutbox)
 
         room.receive("ben", addCard(mutationId = 1, cardId = "milk"))
@@ -342,7 +347,7 @@ class HouseRoomTest {
     fun `lock is released when its phone disconnects`() = runTest {
         val room = roomWithMilkCard()
         val annaOutbox = Channel<ServerMessage>(Channel.UNLIMITED)
-        room.join("anna", lastKnownSequenceNumber = 0, outbox = annaOutbox, disconnect = {})
+        room.join("anna", memberOf("anna"), lastKnownSequenceNumber = 0, outbox = annaOutbox, disconnect = {})
         val benOutbox = joinedOutbox(room, clientId = "ben")
         room.acquireLock("anna", ANNA, acquireLock("milk", LockPurpose.EDIT_TEXT))
         benOutbox.receivedMessages()
@@ -397,10 +402,38 @@ class HouseRoomTest {
         assertEquals(emptyList(), benOutbox.receivedMessages())
     }
 
+    @Test
+    fun `everyone sees who is online when a phone joins and leaves`() = runTest {
+        val room = HouseRoom.load(HOUSE_ID, boardRepository)
+        val annaOutbox = joinedOutbox(room, clientId = "anna")
+        val benOutbox = joinedOutbox(room, clientId = "ben")
+
+        val anna = OnlineMember(ANNA.id, "Anna")
+        val ben = OnlineMember(BEN.id, "Ben")
+        assertEquals(listOf(ServerMessage.Presence(listOf(anna, ben))), annaOutbox.receivedPresence())
+
+        room.leave("ben", benOutbox as SendChannel<ServerMessage>)
+        assertEquals(listOf(ServerMessage.Presence(listOf(anna))), annaOutbox.receivedPresence())
+    }
+
+    @Test
+    fun `joining phone gets who is online and which cards are taken`() = runTest {
+        val room = roomWithMilkCard()
+        joinedOutbox(room, clientId = "anna")
+        room.acquireLock("anna", ANNA, acquireLock("milk", LockPurpose.EDIT_TEXT))
+
+        val benOutbox = Channel<ServerMessage>(Channel.UNLIMITED)
+        room.join("ben", BEN, lastKnownSequenceNumber = 0, outbox = benOutbox, disconnect = {})
+
+        val snapshot = assertIs<ServerMessage.Snapshot>(benOutbox.receivedMessages().single())
+        assertEquals(listOf(OnlineMember(ANNA.id, "Anna"), OnlineMember(BEN.id, "Ben")), snapshot.presence)
+        assertEquals(listOf(HeldLock("milk", ANNA.id)), snapshot.locks)
+    }
+
     // Joins as a phone that is up to date, and drops the catch-up message so tests see only new changes.
     private suspend fun joinedOutbox(room: HouseRoom, clientId: String): ReceiveChannel<ServerMessage> {
         val outbox = Channel<ServerMessage>(Channel.UNLIMITED)
-        room.join(clientId, lastKnownSequenceNumber = 0, outbox = outbox, disconnect = {})
+        room.join(clientId, memberOf(clientId), lastKnownSequenceNumber = 0, outbox = outbox, disconnect = {})
         outbox.receivedMessages()
         return outbox
     }
@@ -424,6 +457,13 @@ class HouseRoomTest {
         assertEquals(emptyList(), annaOutbox.receivedMessages())
     }
 
+    // Every phone in these tests belongs to its own member.
+    private fun memberOf(clientId: String): Member = when (clientId) {
+        "anna" -> ANNA
+        "ben" -> BEN
+        else -> Member(id = "$clientId-member", houseId = HOUSE_ID, displayName = clientId)
+    }
+
     private fun acquireLock(cardId: String, purpose: LockPurpose) = ClientMessage.AcquireLock(cardId, purpose)
 
     private fun moveCard(mutationId: Long, cardId: String) =
@@ -435,7 +475,14 @@ class HouseRoomTest {
     )
 }
 
-private fun ReceiveChannel<ServerMessage>.receivedMessages(): List<ServerMessage> {
+// Who is online is checked only by its own tests, so the other tests see just the board and the locks.
+private fun ReceiveChannel<ServerMessage>.receivedMessages(): List<ServerMessage> =
+    receivedAll().filterNot { message -> message is ServerMessage.Presence }
+
+private fun ReceiveChannel<ServerMessage>.receivedPresence(): List<ServerMessage.Presence> =
+    receivedAll().filterIsInstance<ServerMessage.Presence>()
+
+private fun ReceiveChannel<ServerMessage>.receivedAll(): List<ServerMessage> {
     val messages = mutableListOf<ServerMessage>()
     while (true) {
         val message = tryReceive().getOrNull() ?: return messages
