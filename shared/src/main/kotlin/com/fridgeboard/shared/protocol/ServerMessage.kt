@@ -23,8 +23,12 @@ sealed interface ServerMessage {
 
     @Serializable
     @SerialName("sync")
-    data class CatchUp(@SerialName("ops") val operations: List<SequencedOperation>, val lastMutationId: Long) :
-        ServerMessage
+    data class CatchUp(
+        @SerialName("ops") val operations: List<SequencedOperation>,
+        val lastMutationId: Long,
+        val presence: List<OnlineMember> = emptyList(),
+        val locks: List<HeldLock> = emptyList(),
+    ) : ServerMessage
 
     @Serializable
     @SerialName("snapshot")
@@ -32,6 +36,8 @@ sealed interface ServerMessage {
         @SerialName("seq") val sequenceNumber: Long,
         val board: BoardState,
         val lastMutationId: Long,
+        val presence: List<OnlineMember> = emptyList(),
+        val locks: List<HeldLock> = emptyList(),
     ) : ServerMessage
 
     @Serializable
@@ -46,6 +52,10 @@ sealed interface ServerMessage {
     @Serializable
     @SerialName("lock.changed")
     data class LockChanged(val cardId: String, val holderMemberId: String?) : ServerMessage
+
+    @Serializable
+    @SerialName("presence")
+    data class Presence(val members: List<OnlineMember>) : ServerMessage
 
     @Serializable
     @SerialName("drag")
@@ -65,6 +75,12 @@ sealed interface ServerMessage {
 enum class ProtocolErrorCode {
     INVALID_MESSAGE,
 }
+
+@Serializable
+data class OnlineMember(val memberId: String, val displayName: String)
+
+@Serializable
+data class HeldLock(val cardId: String, val holderMemberId: String)
 
 @Serializable
 data class SequencedOperation(

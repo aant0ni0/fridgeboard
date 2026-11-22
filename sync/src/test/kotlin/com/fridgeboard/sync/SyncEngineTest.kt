@@ -7,7 +7,9 @@ import com.fridgeboard.shared.board.CardColor
 import com.fridgeboard.shared.board.CardType
 import com.fridgeboard.shared.board.RejectionReason
 import com.fridgeboard.shared.protocol.ClientMessage
+import com.fridgeboard.shared.protocol.HeldLock
 import com.fridgeboard.shared.protocol.LockPurpose
+import com.fridgeboard.shared.protocol.OnlineMember
 import com.fridgeboard.shared.protocol.SequencedOperation
 import com.fridgeboard.shared.protocol.ServerMessage
 import kotlin.test.Test
@@ -362,6 +364,7 @@ class SyncEngineTest {
 
         engine.receive(ServerMessage.CardDragged(memberId = "ben-member", cardId = "milk", x = 40f, y = 50f))
         assertEquals(40f, visibleCard("milk").x)
+        assertEquals(Long.MAX_VALUE, visibleCard("milk").z)
         assertEquals(0f, engine.confirmedSnapshot.value.board.cards.single().x)
 
         val move = BoardOperation.MoveCard("milk", x = 60f, y = 70f)
@@ -389,6 +392,47 @@ class SyncEngineTest {
         engine.onDisconnected()
 
         assertEquals(0f, visibleCard("milk").x)
+    }
+
+    @Test
+    fun `people online and taken cards come with the board and follow lock changes`() = runTest {
+        engine.onConnected()
+        val ben = OnlineMember("ben-member", "Ben")
+        val snapshot = ServerMessage.Snapshot(
+            sequenceNumber = 0,
+            board = BoardState(),
+            lastMutationId = 0,
+            presence = listOf(ben),
+            locks = listOf(HeldLock("milk", "ben-member")),
+        )
+
+        engine.receive(snapshot)
+        assertEquals(Collaboration(listOf(ben), mapOf("milk" to "ben-member")), engine.collaboration.value)
+
+        engine.receive(ServerMessage.LockChanged("milk", holderMemberId = null))
+        engine.receive(ServerMessage.LockChanged("eggs", holderMemberId = "ben-member"))
+        assertEquals(mapOf("eggs" to "ben-member"), engine.collaboration.value.lockHolderByCardId)
+    }
+
+    @Test
+    fun `people online and taken cards are forgotten when the connection is lost`() = runTest {
+        engine.onConnected()
+        engine.receive(ServerMessage.Presence(listOf(OnlineMember("ben-member", "Ben"))))
+        engine.receive(ServerMessage.LockChanged("milk", holderMemberId = "ben-member"))
+
+        engine.onDisconnected()
+
+        assertEquals(Collaboration(), engine.collaboration.value)
+    }
+
+    @Test
+    fun `card user names leave out the cards of this member`() {
+        val collaboration = Collaboration(
+            onlineMembers = listOf(OnlineMember("anna-member", "Anna"), OnlineMember("ben-member", "Ben")),
+            lockHolderByCardId = mapOf("milk" to "anna-member", "eggs" to "ben-member"),
+        )
+
+        assertEquals(mapOf("eggs" to "Ben"), collaboration.cardUserNamesSeenBy("anna-member"))
     }
 
     private fun visibleCardIds(): List<String> = engine.visibleBoard.value.cards.map { card -> card.id }

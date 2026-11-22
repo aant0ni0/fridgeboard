@@ -5,9 +5,14 @@ import androidx.lifecycle.viewModelScope
 import com.fridgeboard.R
 import com.fridgeboard.board.data.BoardRepository
 import com.fridgeboard.board.data.ConnectionState
+import com.fridgeboard.board.data.RecordingTransport
 import com.fridgeboard.board.data.boardRepositoryWithoutServer
 import com.fridgeboard.shared.board.BoardRules
 import com.fridgeboard.shared.board.CardColor
+import com.fridgeboard.shared.protocol.ClientMessage
+import com.fridgeboard.shared.protocol.OnlineMember
+import com.fridgeboard.shared.protocol.ServerMessage
+import com.fridgeboard.sync.SyncEngine
 import java.io.File
 import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
@@ -17,6 +22,7 @@ import kotlin.test.assertFalse
 import kotlin.test.assertNotEquals
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
+import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.cancel
@@ -24,7 +30,9 @@ import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import org.junit.jupiter.api.io.TempDir
@@ -35,6 +43,8 @@ class BoardViewModelTest {
     lateinit var folder: File
 
     private val visibleCenter = Offset(x = 500f, y = 800f)
+    private val transport = RecordingTransport()
+    private val syncEngine = SyncEngine(clientId = "anna-phone", transport = transport)
 
     @BeforeTest
     fun useTestMainDispatcher() {
@@ -111,7 +121,7 @@ class BoardViewModelTest {
 
     @Test
     fun `dropped card gives its lock back`() = runTest {
-        val boardRepository = boardRepositoryWithoutServer(folder)
+        val boardRepository = boardRepositoryWithoutServer(folder, syncEngine)
         val viewModel = startedViewModel(boardRepository)
         viewModel.addCard(visibleCenter)
         val card = viewModel.uiState.value.cards.first()
@@ -125,7 +135,7 @@ class BoardViewModelTest {
 
     @Test
     fun `cancelled move gives the lock back`() = runTest {
-        val boardRepository = boardRepositoryWithoutServer(folder)
+        val boardRepository = boardRepositoryWithoutServer(folder, syncEngine)
         val viewModel = startedViewModel(boardRepository)
         viewModel.addCard(visibleCenter)
         val card = viewModel.uiState.value.cards.first()
@@ -138,12 +148,12 @@ class BoardViewModelTest {
 
     @Test
     fun `opened card holds its lock until it is closed`() = runTest {
-        val boardRepository = boardRepositoryWithoutServer(folder)
+        val boardRepository = boardRepositoryWithoutServer(folder, syncEngine)
         val viewModel = startedViewModel(boardRepository)
         viewModel.addCard(visibleCenter)
         val card = viewModel.uiState.value.cards.first()
 
-        viewModel.openCard(card.id)
+        openCardWithLock(viewModel, card.id)
         assertTrue(boardRepository.hasRequestedLock(card.id))
 
         viewModel.closeCardAndSaveText(newText = "")
@@ -166,14 +176,96 @@ class BoardViewModelTest {
     }
 
     @Test
-    fun `tapped card is opened`() = runTest {
+    fun `tapped card opens only when the server grants its lock`() = runTest {
         val viewModel = startedViewModel()
         viewModel.addCard(visibleCenter)
         val card = viewModel.uiState.value.cards.first()
 
         viewModel.openCard(card.id)
+        assertNull(viewModel.uiState.value.openCard)
 
+        syncEngine.receive(ServerMessage.LockGranted(card.id, expiresInMilliseconds = 15_000))
         assertEquals(card, viewModel.uiState.value.openCard)
+    }
+
+    @Test
+    fun `card taken by someone else does not open and says who has it`() = runTest {
+        val viewModel = startedViewModel()
+        viewModel.addCard(visibleCenter)
+        val card = viewModel.uiState.value.cards.first()
+
+        viewModel.openCard(card.id)
+        syncEngine.receive(ServerMessage.LockDenied(card.id, holderName = "Ben"))
+
+        assertNull(viewModel.uiState.value.openCard)
+        assertEquals(BoardMessage(R.string.card_used_by, holderName = "Ben"), viewModel.uiState.value.message)
+    }
+
+    @Test
+    fun `card that got no answer is given up when another card is tapped`() = runTest {
+        val viewModel = startedViewModel()
+        viewModel.addCard(visibleCenter)
+        viewModel.addCard(visibleCenter)
+        val (firstCard, secondCard) = viewModel.uiState.value.cards
+
+        viewModel.openCard(firstCard.id)
+        viewModel.openCard(secondCard.id)
+        syncEngine.receive(ServerMessage.LockGranted(secondCard.id, expiresInMilliseconds = 15_000))
+
+        assertEquals(secondCard, viewModel.uiState.value.openCard)
+        assertFalse(syncEngine.hasRequestedLock(firstCard.id))
+    }
+
+    @Test
+    fun `card is not opened without a connection`() = runTest {
+        val viewModel = startedViewModel()
+        viewModel.addCard(visibleCenter)
+        val card = viewModel.uiState.value.cards.first()
+        syncEngine.onDisconnected()
+
+        viewModel.openCard(card.id)
+
+        assertFalse(syncEngine.hasRequestedLock(card.id))
+    }
+
+    @Test
+    fun `grant of the lock for moving does not open the card`() = runTest {
+        val viewModel = startedViewModel()
+        viewModel.addCard(visibleCenter)
+        val card = viewModel.uiState.value.cards.first()
+
+        viewModel.openCard(card.id)
+        viewModel.startMovingCard(card.id)
+        syncEngine.receive(ServerMessage.LockGranted(card.id, expiresInMilliseconds = 15_000))
+
+        assertNull(viewModel.uiState.value.openCard)
+    }
+
+    @Test
+    fun `card used by someone else shows their name`() = runTest {
+        val viewModel = startedViewModel()
+        viewModel.addCard(visibleCenter)
+        val card = viewModel.uiState.value.cards.first()
+
+        syncEngine.receive(ServerMessage.Presence(listOf(OnlineMember("ben-member", "Ben"))))
+        syncEngine.receive(ServerMessage.LockChanged(card.id, holderMemberId = "ben-member"))
+
+        assertEquals(mapOf(card.id to "Ben"), viewModel.uiState.value.cardUserNames)
+        assertEquals(listOf("Ben"), viewModel.uiState.value.onlineNames)
+    }
+
+    @Test
+    fun `lock of an open card is renewed every 5 seconds`() = runTest {
+        val viewModel = startedViewModel()
+        viewModel.addCard(visibleCenter)
+        val card = viewModel.uiState.value.cards.first()
+        openCardWithLock(viewModel, card.id)
+        transport.sentMessages.clear()
+
+        advanceTimeBy(5.seconds)
+        runCurrent()
+
+        assertEquals(listOf<ClientMessage>(ClientMessage.RenewLock(card.id)), transport.sentMessages)
     }
 
     @Test
@@ -181,7 +273,7 @@ class BoardViewModelTest {
         val viewModel = startedViewModel()
         viewModel.addCard(visibleCenter)
         val card = viewModel.uiState.value.cards.first()
-        viewModel.openCard(card.id)
+        openCardWithLock(viewModel, card.id)
 
         viewModel.closeCardAndSaveText(newText = "Buy eggs")
 
@@ -206,7 +298,7 @@ class BoardViewModelTest {
         val viewModel = startedViewModel()
         viewModel.addCard(visibleCenter)
         val card = viewModel.uiState.value.cards.first()
-        viewModel.openCard(card.id)
+        openCardWithLock(viewModel, card.id)
 
         viewModel.changeOpenCardColor(CardColor.GREEN)
 
@@ -218,7 +310,7 @@ class BoardViewModelTest {
         val viewModel = startedViewModel()
         viewModel.addCard(visibleCenter)
         val card = viewModel.uiState.value.cards.first()
-        viewModel.openCard(card.id)
+        openCardWithLock(viewModel, card.id)
 
         viewModel.deleteOpenCard()
 
@@ -236,10 +328,17 @@ class BoardViewModelTest {
         assertEquals(1, viewModel.uiState.value.syncStatus.pendingMutationCount)
     }
 
+    private suspend fun openCardWithLock(viewModel: BoardViewModel, cardId: String) {
+        viewModel.openCard(cardId)
+        syncEngine.receive(ServerMessage.LockGranted(cardId, expiresInMilliseconds = 15_000))
+    }
+
     // uiState is only updated while someone collects it, like the screen does.
-    private fun TestScope.startedViewModel(
-        boardRepository: BoardRepository = boardRepositoryWithoutServer(folder),
+    // The phone starts connected, because cards open only with a lock from the server.
+    private suspend fun TestScope.startedViewModel(
+        boardRepository: BoardRepository = boardRepositoryWithoutServer(folder, syncEngine),
     ): BoardViewModel {
+        syncEngine.onConnected()
         val viewModel = BoardViewModel(boardRepository)
         backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
             try {

@@ -5,7 +5,9 @@ import com.fridgeboard.shared.board.BoardRules
 import com.fridgeboard.shared.board.BoardState
 import com.fridgeboard.shared.board.RejectionReason
 import com.fridgeboard.shared.protocol.ClientMessage
+import com.fridgeboard.shared.protocol.HeldLock
 import com.fridgeboard.shared.protocol.LockPurpose
+import com.fridgeboard.shared.protocol.OnlineMember
 import com.fridgeboard.shared.protocol.ServerMessage
 import com.fridgeboard.shared.protocol.SyncTimings
 import kotlin.time.Duration
@@ -51,6 +53,12 @@ class SyncEngine(
 
     private val lockDenialChannel = Channel<ServerMessage.LockDenied>(Channel.UNLIMITED)
     val lockDenials: Flow<ServerMessage.LockDenied> = lockDenialChannel.receiveAsFlow()
+
+    private val lockGrantChannel = Channel<String>(Channel.UNLIMITED)
+    val lockGrants: Flow<String> = lockGrantChannel.receiveAsFlow()
+
+    private val mutableCollaboration = MutableStateFlow(Collaboration())
+    val collaboration: StateFlow<Collaboration> = mutableCollaboration.asStateFlow()
 
     suspend fun restore(snapshot: ConfirmedSnapshot) {
         mutex.withLock {
@@ -123,6 +131,12 @@ class SyncEngine(
         }
     }
 
+    suspend fun isConnected(): Boolean {
+        mutex.withLock {
+            return isConnected
+        }
+    }
+
     suspend fun hasRequestedAnyLock(): Boolean {
         mutex.withLock {
             return requestedLockPurposeByCardId.isNotEmpty()
@@ -146,8 +160,9 @@ class SyncEngine(
     suspend fun onDisconnected() {
         mutex.withLock {
             isConnected = false
-            // The server releases the locks of a disconnected phone, so no one is still dragging a card.
+            // Without a connection nobody's presence or locks are known, and no one is still dragging a card.
             dragByCardId.clear()
+            mutableCollaboration.value = Collaboration()
             showCurrentState()
         }
     }
@@ -159,9 +174,17 @@ class SyncEngine(
 
                 is ServerMessage.MutationRejected -> dropRejectedMutation(message)
 
-                is ServerMessage.CatchUp -> catchUp(message)
+                is ServerMessage.CatchUp -> {
+                    catchUp(message)
+                    replaceCollaboration(message.presence, message.locks)
+                }
 
-                is ServerMessage.Snapshot -> replaceBoard(message)
+                is ServerMessage.Snapshot -> {
+                    replaceBoard(message)
+                    replaceCollaboration(message.presence, message.locks)
+                }
+
+                is ServerMessage.Presence -> replaceOnlineMembers(message.members)
 
                 // The server closes the connection after an error; the transport reconnects.
                 is ServerMessage.Error -> Unit
@@ -170,10 +193,9 @@ class SyncEngine(
 
                 is ServerMessage.CardDragged -> dragByCardId[message.cardId] = message
 
-                // A new holder or no holder at all means the previous drag is over.
-                is ServerMessage.LockChanged -> dragByCardId.remove(message.cardId)
+                is ServerMessage.LockChanged -> replaceLockHolder(message)
 
-                is ServerMessage.LockGranted -> Unit
+                is ServerMessage.LockGranted -> lockGrantChannel.trySend(message.cardId)
             }
             showCurrentState()
         }
@@ -210,6 +232,28 @@ class SyncEngine(
         lockDenialChannel.trySend(message)
     }
 
+    private fun replaceCollaboration(onlineMembers: List<OnlineMember>, heldLocks: List<HeldLock>) {
+        val lockHolderByCardId = heldLocks.associate { heldLock -> heldLock.cardId to heldLock.holderMemberId }
+        mutableCollaboration.value = Collaboration(onlineMembers, lockHolderByCardId)
+    }
+
+    private fun replaceOnlineMembers(onlineMembers: List<OnlineMember>) {
+        mutableCollaboration.value = mutableCollaboration.value.copy(onlineMembers = onlineMembers)
+    }
+
+    private fun replaceLockHolder(message: ServerMessage.LockChanged) {
+        // A new holder or no holder at all means the previous drag is over.
+        dragByCardId.remove(message.cardId)
+        val lockHolderByCardId = mutableCollaboration.value.lockHolderByCardId.toMutableMap()
+        val holderMemberId = message.holderMemberId
+        if (holderMemberId == null) {
+            lockHolderByCardId.remove(message.cardId)
+        } else {
+            lockHolderByCardId[message.cardId] = holderMemberId
+        }
+        mutableCollaboration.value = mutableCollaboration.value.copy(lockHolderByCardId = lockHolderByCardId)
+    }
+
     private fun catchUp(message: ServerMessage.CatchUp) {
         for (sequencedOperation in message.operations) {
             applyConfirmedOperation(sequencedOperation.sequenceNumber, sequencedOperation.operation)
@@ -233,14 +277,15 @@ class SyncEngine(
         sendTimesByMutationId.keys.removeAll { sentMutationId -> sentMutationId <= mutationId }
     }
 
-    // Cards that other phones are dragging right now are shown where they are, not where they were saved.
+    // Cards that other phones are dragging right now are shown where they are, not where they were saved,
+    // and on top of the others, like the card the person drags on their own phone.
     private fun showDraggedCards(board: BoardState): BoardState {
         val cards = board.cards.map { card ->
             val drag = dragByCardId[card.id]
             if (drag == null) {
                 card
             } else {
-                card.copy(x = BoardRules.clampX(drag.x), y = BoardRules.clampY(drag.y))
+                card.copy(x = BoardRules.clampX(drag.x), y = BoardRules.clampY(drag.y), z = Long.MAX_VALUE)
             }
         }
         return board.copy(cards = cards)

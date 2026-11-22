@@ -155,14 +155,6 @@ Locks protect text editing and moving a card ([S2](decisions.md#s2)). The holder
 { "type": "lock.release", "cardId": "9a8b…" }
 ```
 
-### `focus`
-
-Tells the server which card this person has open (or `null` when they close it). Used to show who is using a card and to refuse deleting it ([S4](decisions.md#s4)).
-
-```json
-{ "type": "focus", "cardId": "9a8b…" }
-```
-
 ### `drag` *(transient)*
 
 The current position of a card being dragged, sent about every 50 ms. Forwarded to others, never stored ([T9](decisions.md#t9)). The final position is sent as a `card.move` mutation.
@@ -190,8 +182,8 @@ The reply to `hello` when the gap is small: the missed operations in order ([S7]
   "type": "sync",
   "ops": [ { "seq": 121, "memberId": "c3d4…", "op": { "type": "card.move", "cardId": "9a8b…", "x": 300.0, "y": 650.0 } } ],
   "lastMutationId": 6,
-  "presence": [ { "memberId": "c3d4…", "displayName": "Ben", "focusCardId": null } ],
-  "locks": [ ]
+  "presence": [ { "memberId": "c3d4…", "displayName": "Ben" } ],
+  "locks": [ { "cardId": "9a8b…", "holderMemberId": "c3d4…" } ]
 }
 ```
 
@@ -265,14 +257,14 @@ Broadcast whenever a lock is taken, released or expires, so every app can show w
 
 ### `presence`
 
-Broadcast when someone connects, disconnects or opens/closes a card.
+Sent to the others when someone connects or disconnects. The connecting phone gets the list in `snapshot` / `sync`. Who is using a card comes from its lock, not from presence ([D45](decisions.md#d45)).
 
 ```json
 {
   "type": "presence",
   "members": [
-    { "memberId": "a1b2…", "displayName": "Anna", "focusCardId": "9a8b…" },
-    { "memberId": "c3d4…", "displayName": "Ben", "focusCardId": null }
+    { "memberId": "a1b2…", "displayName": "Anna" },
+    { "memberId": "c3d4…", "displayName": "Ben" }
   ]
 }
 ```
@@ -350,8 +342,6 @@ sequenceDiagram
     participant S as Server
     participant A as Anna
 
-    B->>S: focus { cardId }
-    S-->>A: presence (Ben → card)
     B->>S: lock.acquire { cardId, EDIT_TEXT }
     S-->>B: lock.granted { expiresInMs: 15000 }
     S-->>A: lock.changed { holder: Ben }
@@ -363,5 +353,4 @@ sequenceDiagram
     S-->>A: op { seq 300 }
     B->>S: lock.release
     S-->>A: lock.changed { holder: null }
-    B->>S: focus { null }
 ```

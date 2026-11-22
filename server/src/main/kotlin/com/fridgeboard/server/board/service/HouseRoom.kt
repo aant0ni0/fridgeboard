@@ -8,7 +8,9 @@ import com.fridgeboard.shared.board.BoardOperation
 import com.fridgeboard.shared.board.BoardRules
 import com.fridgeboard.shared.board.RejectionReason
 import com.fridgeboard.shared.protocol.ClientMessage
+import com.fridgeboard.shared.protocol.HeldLock
 import com.fridgeboard.shared.protocol.LockPurpose
+import com.fridgeboard.shared.protocol.OnlineMember
 import com.fridgeboard.shared.protocol.SequencedOperation
 import com.fridgeboard.shared.protocol.ServerMessage
 import com.fridgeboard.shared.protocol.SyncTimings
@@ -32,7 +34,11 @@ class HouseRoom private constructor(
     private var board = savedBoard.board
     private var lastSequenceNumber = savedBoard.lastSequenceNumber
     private val lastMutationIdByClient = savedBoard.lastMutationIdByClient.toMutableMap()
-    private class Connection(val outbox: SendChannel<ServerMessage>, val disconnect: () -> Unit)
+    private class Connection(
+        val member: Member,
+        val outbox: SendChannel<ServerMessage>,
+        val disconnect: () -> Unit,
+    )
 
     private data class CardLock(
         val clientId: String,
@@ -49,15 +55,18 @@ class HouseRoom private constructor(
 
     suspend fun join(
         clientId: String,
+        member: Member,
         lastKnownSequenceNumber: Long,
         outbox: SendChannel<ServerMessage>,
         disconnect: () -> Unit,
     ) {
         mutex.withLock {
-            val catchUpMessage = catchUpMessageFor(clientId, lastKnownSequenceNumber)
+            // Loaded before anything changes, so a failed load leaves the room as it was.
+            val missedOperations = missedOperationsAfter(lastKnownSequenceNumber)
             disconnectClient(clientId)
-            connectionByClient[clientId] = Connection(outbox, disconnect)
-            sendTo(clientId, catchUpMessage)
+            connectionByClient[clientId] = Connection(member, outbox, disconnect)
+            sendTo(clientId, catchUpMessageFor(clientId, missedOperations))
+            sendToEveryoneExcept(clientId, ServerMessage.Presence(onlineMembers()))
         }
     }
 
@@ -176,20 +185,39 @@ class HouseRoom private constructor(
         }
     }
 
-    private suspend fun catchUpMessageFor(clientId: String, lastKnownSequenceNumber: Long): ServerMessage {
-        val lastMutationId = lastMutationIdByClient[clientId] ?: 0
+    // Null when the phone should get the whole board instead of the missed changes.
+    private suspend fun missedOperationsAfter(lastKnownSequenceNumber: Long): List<SequencedOperation>? {
         val missedCount = lastSequenceNumber - lastKnownSequenceNumber
         val isNewPhone = lastKnownSequenceNumber == 0L
         val isAheadOfServer = missedCount < 0
-        if (isNewPhone || isAheadOfServer || missedCount > MAX_CATCH_UP_OPERATIONS) {
-            return ServerMessage.Snapshot(lastSequenceNumber, board, lastMutationId)
-        }
+        if (isNewPhone || isAheadOfServer || missedCount > MAX_CATCH_UP_OPERATIONS) return null
 
         val missedOperations = boardRepository.loadOperationsAfter(houseId, lastKnownSequenceNumber)
-        val missedSequencedOperations = missedOperations.map { loggedOperation ->
+        return missedOperations.map { loggedOperation ->
             SequencedOperation(loggedOperation.sequenceNumber, loggedOperation.operation)
         }
-        return ServerMessage.CatchUp(missedSequencedOperations, lastMutationId)
+    }
+
+    private fun catchUpMessageFor(clientId: String, missedOperations: List<SequencedOperation>?): ServerMessage {
+        val lastMutationId = lastMutationIdByClient[clientId] ?: 0
+        val presence = onlineMembers()
+        val locks = heldLocks()
+        if (missedOperations == null) {
+            return ServerMessage.Snapshot(lastSequenceNumber, board, lastMutationId, presence, locks)
+        }
+        return ServerMessage.CatchUp(missedOperations, lastMutationId, presence, locks)
+    }
+
+    private fun onlineMembers(): List<OnlineMember> {
+        val members = connectionByClient.values.map { connection ->
+            OnlineMember(connection.member.id, connection.member.displayName)
+        }
+        return members.distinct()
+    }
+
+    private fun heldLocks(): List<HeldLock> {
+        val validLocks = lockByCardId.filterValues { lock -> !lock.isExpired() }
+        return validLocks.map { (cardId, lock) -> HeldLock(cardId, lock.holderMemberId) }
     }
 
     private fun lockRejectionReason(clientId: String, mutation: ClientMessage.Mutation): RejectionReason? {
@@ -248,6 +276,7 @@ class HouseRoom private constructor(
         connection.outbox.close()
         connection.disconnect()
         removeLocksWhere { lock -> lock.clientId == clientId }
+        sendToEveryone(ServerMessage.Presence(onlineMembers()))
     }
 
     companion object {

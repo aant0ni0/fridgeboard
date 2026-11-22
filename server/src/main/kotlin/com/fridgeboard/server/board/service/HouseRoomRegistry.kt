@@ -1,6 +1,7 @@
 package com.fridgeboard.server.board.service
 
 import com.fridgeboard.server.board.data.BoardRepository
+import com.fridgeboard.server.house.data.Member
 import com.fridgeboard.shared.protocol.ServerMessage
 import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.channels.SendChannel
@@ -12,15 +13,16 @@ class HouseRoomRegistry(private val boardRepository: BoardRepository) {
     private val houseRoomByHouseId = ConcurrentHashMap<String, HouseRoom>()
 
     suspend fun join(
-        houseId: String,
         clientId: String,
+        member: Member,
         lastKnownSequenceNumber: Long,
         outbox: SendChannel<ServerMessage>,
         disconnect: () -> Unit,
     ): HouseRoom {
+        val houseId = member.houseId
         lockFor(houseId).withLock {
             val houseRoom = houseRoomByHouseId.getOrPut(houseId) { HouseRoom.load(houseId, boardRepository) }
-            houseRoom.join(clientId, lastKnownSequenceNumber, outbox, disconnect)
+            houseRoom.join(clientId, member, lastKnownSequenceNumber, outbox, disconnect)
             return houseRoom
         }
     }

@@ -6,7 +6,7 @@ This document records every significant technical decision made for Fridgeboard:
 
 - **T1–T11** – foundational decisions from the technical discovery (October 2026).
 - **S1–S7** – synchronization and conflict rules.
-- **D1–D44** – detailed design decisions made before implementation (October–November 2026).
+- **D1–D45** – detailed design decisions made before implementation (October–November 2026).
 - A decision is never silently changed. If it is revised, the old entry stays and points to the new one (**Amended by** / **Detailed in**).
 
 ## Index
@@ -75,6 +75,7 @@ This document records every significant technical decision made for Fridgeboard:
 | [D42](#d42) | Latency = time from sending a change to the server's confirmation | Accepted |
 | [D43](#d43) | The server removes expired locks once a second | Accepted |
 | [D44](#d44) | The server does not limit how often `drag` is sent | Accepted |
+| [D45](#d45) | Who is using a card comes from its lock; no `focus` message | Accepted |
 
 ---
 
@@ -175,6 +176,8 @@ This document records every significant technical decision made for Fridgeboard:
 ### S4
 
 **The server knows who has a card open and refuses to delete a card that someone is editing or drawing on**, telling the user who is using it. Deletion is soft (a flag), which makes a future "Undo" easy.
+
+*Amended by [D45](#d45): the server knows who uses a card from its lock, not from a separate `focus` message.*
 
 ### S5
 
@@ -690,3 +693,15 @@ Server repositories sit behind interfaces (e.g. `OperationRepository`) with a Po
 - **Why:** the members of one house are trusted people, and the outbox of each connection is limited: a phone that cannot keep up is disconnected instead of filling the memory.
 - **Rejected:** a per-connection limit on the server that drops `drag` sent sooner than 50 ms after the previous one. It protects against a broken or modified app, but adds timing state per connection for a risk that this project does not have.
 - **Revisit when:** the server is opened to people who do not know each other, or `drag` traffic shows up as a problem.
+
+### D45
+
+**Who is using a card comes from its lock. There is no `focus` message.** Amends [S4](#s4).
+
+- Opening a card for editing and moving it already take a lock ([S2](#s2)), and `lock.changed` tells everyone who holds it. The app draws a border with that person's name and ignores touches on the card.
+- `presence` lists only who is online. `snapshot` and `sync` carry both the people online and the locks held, so a phone that connects sees at once which cards are taken.
+- Presence and locks live only in memory, on the server and in the app. After a lost connection the app forgets them until the next `snapshot` / `sync`.
+- A card held by the same member on another phone gets no border, because the border is drawn only for other members. Tapping it shows that member's own name. Accepted, because each person normally uses one phone.
+- **Why:** the lock already says who uses a card, with expiry and release on disconnect. A second message for the same thing would need its own cleanup and could disagree with the lock.
+- **Rejected:** `focus { cardId }` sent when a card is opened, as first planned. It shows a card as open even before the lock is granted, but it duplicates the lock.
+- **Revisit when:** a card can be open without a lock, for example to only look at a drawing.

@@ -1,6 +1,7 @@
 package com.fridgeboard.board.ui
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectTransformGestures
@@ -58,6 +59,7 @@ import com.fridgeboard.sync.SyncStatus
 
 private val FridgeBackground = Color(0xFF9E9E9E)
 private val BoardBackground = Color(0xFFF5F5F5)
+private val CardUserColor = Color(0xFF1565C0)
 
 @Composable
 fun BoardScreen(inviteCode: String, viewModel: BoardViewModel = hiltViewModel()) {
@@ -81,6 +83,7 @@ fun BoardScreen(inviteCode: String, viewModel: BoardViewModel = hiltViewModel())
         Box(modifier = Modifier.padding(innerPadding)) {
             Board(
                 cards = uiState.cards,
+                cardUserNames = uiState.cardUserNames,
                 onAddCard = viewModel::addCard,
                 onStartMovingCard = viewModel::startMovingCard,
                 onDragCard = viewModel::dragCard,
@@ -95,6 +98,15 @@ fun BoardScreen(inviteCode: String, viewModel: BoardViewModel = hiltViewModel())
                     modifier = Modifier
                         .align(Alignment.TopStart)
                         .padding(16.dp),
+                )
+            }
+            if (uiState.onlineNames.isNotEmpty()) {
+                Text(
+                    text = stringResource(R.string.online_members, uiState.onlineNames.joinToString()),
+                    style = MaterialTheme.typography.labelLarge,
+                    modifier = Modifier
+                        .align(Alignment.BottomStart)
+                        .padding(24.dp),
                 )
             }
             FilledTonalButton(
@@ -127,6 +139,7 @@ fun BoardScreen(inviteCode: String, viewModel: BoardViewModel = hiltViewModel())
 @Composable
 private fun Board(
     cards: List<Card>,
+    cardUserNames: Map<String, String>,
     onAddCard: (visibleCenter: Offset) -> Unit,
     onStartMovingCard: (cardId: String) -> Unit,
     onDragCard: (cardId: String, x: Float, y: Float) -> Unit,
@@ -164,6 +177,7 @@ private fun Board(
         ) {
             BoardSurface(
                 cards = cards,
+                cardUserNames = cardUserNames,
                 currentViewport = { viewport },
                 onStartMovingCard = onStartMovingCard,
                 onDragCard = onDragCard,
@@ -190,6 +204,7 @@ private fun Board(
 @Composable
 private fun BoardSurface(
     cards: List<Card>,
+    cardUserNames: Map<String, String>,
     currentViewport: () -> BoardViewport,
     onStartMovingCard: (cardId: String) -> Unit,
     onDragCard: (cardId: String, x: Float, y: Float) -> Unit,
@@ -216,6 +231,7 @@ private fun BoardSurface(
             key(card.id) {
                 CardNote(
                     card = card,
+                    userName = cardUserNames[card.id],
                     onStartMove = { onStartMovingCard(card.id) },
                     onDrag = { x, y -> onDragCard(card.id, x, y) },
                     onMove = { x, y -> onMoveCard(card.id, x, y) },
@@ -227,9 +243,11 @@ private fun BoardSurface(
     }
 }
 
+// userName is set when someone else is using the card: it gets a border with their name and ignores touches.
 @Composable
 private fun CardNote(
     card: Card,
+    userName: String?,
     onStartMove: () -> Unit,
     onDrag: (x: Float, y: Float) -> Unit,
     onMove: (x: Float, y: Float) -> Unit,
@@ -260,8 +278,10 @@ private fun CardNote(
             .size(BoardRules.CARD_SIZE.dp)
             .shadow(elevation = if (isDragged) 12.dp else 4.dp)
             .background(card.color.toComposeColor())
+            .then(if (userName != null) Modifier.border(3.dp, CardUserColor) else Modifier)
             // Restarts when the card changes, so a drag always starts from its current position.
-            .pointerInput(card) {
+            .pointerInput(card, userName) {
+                if (userName != null) return@pointerInput
                 try {
                     detectDragGesturesAfterLongPress(
                         onDragStart = {
@@ -285,12 +305,24 @@ private fun CardNote(
                     if (isDragged) cancelDrag()
                 }
             }
-            .pointerInput(card.id) {
+            .pointerInput(card.id, userName) {
+                if (userName != null) return@pointerInput
                 detectTapGestures(onTap = { onOpen() })
             }
             .padding(16.dp),
     ) {
         Text(text = card.text, style = MaterialTheme.typography.headlineSmall, color = Color.Black)
+        if (userName != null) {
+            Text(
+                text = userName,
+                style = MaterialTheme.typography.labelLarge,
+                color = Color.White,
+                modifier = Modifier
+                    .align(Alignment.BottomEnd)
+                    .background(CardUserColor)
+                    .padding(horizontal = 6.dp, vertical = 2.dp),
+            )
+        }
     }
 }
 

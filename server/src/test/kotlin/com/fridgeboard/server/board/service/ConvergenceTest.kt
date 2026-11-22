@@ -87,7 +87,8 @@ private class HouseSimulation(private val houseRoom: HouseRoom, private val rand
 
     suspend fun serverBoard(): BoardState {
         val outbox = Channel<ServerMessage>(Channel.UNLIMITED)
-        houseRoom.join(clientId = "fresh-phone", lastKnownSequenceNumber = 0, outbox = outbox, disconnect = {})
+        val freshMember = Member(id = "fresh-member", houseId = "house", displayName = "Fresh")
+        houseRoom.join("fresh-phone", freshMember, lastKnownSequenceNumber = 0, outbox = outbox, disconnect = {})
         val snapshot = assertIs<ServerMessage.Snapshot>(outbox.receive())
         return snapshot.board
     }
@@ -126,6 +127,7 @@ private class HouseSimulation(private val houseRoom: HouseRoom, private val rand
         when (message) {
             is ClientMessage.Hello -> houseRoom.join(
                 clientId = phone.clientId,
+                member = phone.member,
                 lastKnownSequenceNumber = message.lastSequenceNumber,
                 outbox = phone.messagesFromServer,
                 disconnect = {},
