@@ -4,6 +4,8 @@ import com.fridgeboard.house.data.HouseRepository
 import com.fridgeboard.shared.board.BoardOperation
 import com.fridgeboard.shared.board.BoardState
 import com.fridgeboard.shared.board.RejectionReason
+import com.fridgeboard.shared.protocol.LockPurpose
+import com.fridgeboard.shared.protocol.ServerMessage
 import com.fridgeboard.shared.protocol.SyncTimings
 import com.fridgeboard.sync.SyncEngine
 import com.fridgeboard.sync.SyncStatus
@@ -34,7 +36,19 @@ class BoardRepository @Inject constructor(
     val connectionState: StateFlow<ConnectionState> = webSocketTransport.connectionState
     val syncStatus: StateFlow<SyncStatus> = syncEngine.status
 
+    val lockDenials: Flow<ServerMessage.LockDenied> = syncEngine.lockDenials
+
     suspend fun submit(operation: BoardOperation): RejectionReason? = syncEngine.submit(operation)
+
+    suspend fun acquireLock(cardId: String, purpose: LockPurpose) = syncEngine.acquireLock(cardId, purpose)
+
+    suspend fun renewLocks() = syncEngine.renewLocks()
+
+    suspend fun releaseLock(cardId: String) = syncEngine.releaseLock(cardId)
+
+    suspend fun hasRequestedLock(cardId: String): Boolean = syncEngine.hasRequestedLock(cardId)
+
+    suspend fun hasRequestedAnyLock(): Boolean = syncEngine.hasRequestedAnyLock()
 
     suspend fun connectAndWaitUntilClosed() {
         val membership = houseRepository.membership.filterNotNull().first()

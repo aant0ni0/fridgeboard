@@ -1,7 +1,9 @@
 package com.fridgeboard.board.ui
 
 import androidx.compose.ui.geometry.Offset
+import androidx.lifecycle.viewModelScope
 import com.fridgeboard.R
+import com.fridgeboard.board.data.BoardRepository
 import com.fridgeboard.board.data.ConnectionState
 import com.fridgeboard.board.data.boardRepositoryWithoutServer
 import com.fridgeboard.shared.board.BoardRules
@@ -11,11 +13,13 @@ import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertNotEquals
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
@@ -85,12 +89,65 @@ class BoardViewModelTest {
         viewModel.addCard(visibleCenter)
         val bottomCard = viewModel.uiState.value.cards.first()
 
+        viewModel.startMovingCard(bottomCard.id)
         viewModel.moveCard(bottomCard.id, x = 10f, y = 20f)
 
         val topCard = viewModel.uiState.value.cards.last()
         assertEquals(bottomCard.id, topCard.id)
         assertEquals(10f, topCard.x)
         assertEquals(20f, topCard.y)
+    }
+
+    @Test
+    fun `card dropped without its lock stays where it was`() = runTest {
+        val viewModel = startedViewModel()
+        viewModel.addCard(visibleCenter)
+        val card = viewModel.uiState.value.cards.first()
+
+        viewModel.moveCard(card.id, x = 10f, y = 20f)
+
+        assertEquals(card, viewModel.uiState.value.cards.first())
+    }
+
+    @Test
+    fun `dropped card gives its lock back`() = runTest {
+        val boardRepository = boardRepositoryWithoutServer(folder)
+        val viewModel = startedViewModel(boardRepository)
+        viewModel.addCard(visibleCenter)
+        val card = viewModel.uiState.value.cards.first()
+        viewModel.startMovingCard(card.id)
+        assertTrue(boardRepository.hasRequestedLock(card.id))
+
+        viewModel.moveCard(card.id, x = 10f, y = 20f)
+
+        assertFalse(boardRepository.hasRequestedLock(card.id))
+    }
+
+    @Test
+    fun `cancelled move gives the lock back`() = runTest {
+        val boardRepository = boardRepositoryWithoutServer(folder)
+        val viewModel = startedViewModel(boardRepository)
+        viewModel.addCard(visibleCenter)
+        val card = viewModel.uiState.value.cards.first()
+        viewModel.startMovingCard(card.id)
+
+        viewModel.cancelMovingCard(card.id)
+
+        assertFalse(boardRepository.hasRequestedLock(card.id))
+    }
+
+    @Test
+    fun `opened card holds its lock until it is closed`() = runTest {
+        val boardRepository = boardRepositoryWithoutServer(folder)
+        val viewModel = startedViewModel(boardRepository)
+        viewModel.addCard(visibleCenter)
+        val card = viewModel.uiState.value.cards.first()
+
+        viewModel.openCard(card.id)
+        assertTrue(boardRepository.hasRequestedLock(card.id))
+
+        viewModel.closeCardAndSaveText(newText = "")
+        assertFalse(boardRepository.hasRequestedLock(card.id))
     }
 
     @Test
@@ -103,9 +160,9 @@ class BoardViewModelTest {
         viewModel.addCard(visibleCenter)
 
         assertEquals(BoardRules.MAX_CARDS, viewModel.uiState.value.cards.size)
-        assertEquals(R.string.fridge_full, viewModel.uiState.value.messageId)
+        assertEquals(R.string.fridge_full, viewModel.uiState.value.message?.textId)
         viewModel.messageShown()
-        assertNull(viewModel.uiState.value.messageId)
+        assertNull(viewModel.uiState.value.message?.textId)
     }
 
     @Test
@@ -180,10 +237,17 @@ class BoardViewModelTest {
     }
 
     // uiState is only updated while someone collects it, like the screen does.
-    private fun TestScope.startedViewModel(): BoardViewModel {
-        val viewModel = BoardViewModel(boardRepositoryWithoutServer(folder))
+    private fun TestScope.startedViewModel(
+        boardRepository: BoardRepository = boardRepositoryWithoutServer(folder),
+    ): BoardViewModel {
+        val viewModel = BoardViewModel(boardRepository)
         backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
-            viewModel.uiState.collect()
+            try {
+                viewModel.uiState.collect()
+            } finally {
+                // Like a closed screen: stops the lock renewal, which would otherwise keep the test clock running.
+                viewModel.viewModelScope.cancel()
+            }
         }
         return viewModel
     }
