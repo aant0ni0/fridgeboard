@@ -83,6 +83,7 @@ fun BoardScreen(inviteCode: String, viewModel: BoardViewModel = hiltViewModel())
                 cards = uiState.cards,
                 onAddCard = viewModel::addCard,
                 onStartMovingCard = viewModel::startMovingCard,
+                onDragCard = viewModel::dragCard,
                 onMoveCard = viewModel::moveCard,
                 onCancelMovingCard = viewModel::cancelMovingCard,
                 onOpenCard = viewModel::openCard,
@@ -128,6 +129,7 @@ private fun Board(
     cards: List<Card>,
     onAddCard: (visibleCenter: Offset) -> Unit,
     onStartMovingCard: (cardId: String) -> Unit,
+    onDragCard: (cardId: String, x: Float, y: Float) -> Unit,
     onMoveCard: (cardId: String, x: Float, y: Float) -> Unit,
     onCancelMovingCard: (cardId: String) -> Unit,
     onOpenCard: (cardId: String) -> Unit,
@@ -164,6 +166,7 @@ private fun Board(
                 cards = cards,
                 currentViewport = { viewport },
                 onStartMovingCard = onStartMovingCard,
+                onDragCard = onDragCard,
                 onMoveCard = onMoveCard,
                 onCancelMovingCard = onCancelMovingCard,
                 onOpenCard = onOpenCard,
@@ -189,6 +192,7 @@ private fun BoardSurface(
     cards: List<Card>,
     currentViewport: () -> BoardViewport,
     onStartMovingCard: (cardId: String) -> Unit,
+    onDragCard: (cardId: String, x: Float, y: Float) -> Unit,
     onMoveCard: (cardId: String, x: Float, y: Float) -> Unit,
     onCancelMovingCard: (cardId: String) -> Unit,
     onOpenCard: (cardId: String) -> Unit,
@@ -213,6 +217,7 @@ private fun BoardSurface(
                 CardNote(
                     card = card,
                     onStartMove = { onStartMovingCard(card.id) },
+                    onDrag = { x, y -> onDragCard(card.id, x, y) },
                     onMove = { x, y -> onMoveCard(card.id, x, y) },
                     onCancelMove = { onCancelMovingCard(card.id) },
                     onOpen = { onOpenCard(card.id) },
@@ -226,6 +231,7 @@ private fun BoardSurface(
 private fun CardNote(
     card: Card,
     onStartMove: () -> Unit,
+    onDrag: (x: Float, y: Float) -> Unit,
     onMove: (x: Float, y: Float) -> Unit,
     onCancelMove: () -> Unit,
     onOpen: () -> Unit,
@@ -266,6 +272,7 @@ private fun CardNote(
                         onDrag = { change, dragAmount ->
                             change.consume()
                             dragDistance += dragAmount.toBoardUnits(this)
+                            onDrag(card.x + dragDistance.x, card.y + dragDistance.y)
                         },
                         onDragEnd = {
                             onMove(card.x + dragDistance.x, card.y + dragDistance.y)

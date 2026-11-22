@@ -74,6 +74,7 @@ private suspend fun DefaultWebSocketServerSession.receiveMessages(
             is ClientMessage.AcquireLock -> houseRoom.acquireLock(clientId, member, message)
             is ClientMessage.RenewLock -> houseRoom.renewLock(clientId, message.cardId)
             is ClientMessage.ReleaseLock -> houseRoom.releaseLock(clientId, message.cardId)
+            is ClientMessage.DragCard -> houseRoom.forwardDrag(clientId, message)
             is ClientMessage.Hello, null -> return closeWithInvalidMessage()
         }
     }
@@ -109,6 +110,7 @@ private fun readSessionMessage(frame: Frame): ClientMessage? {
         is ClientMessage.AcquireLock -> message.cardId
         is ClientMessage.RenewLock -> message.cardId
         is ClientMessage.ReleaseLock -> message.cardId
+        is ClientMessage.DragCard -> message.cardId
     }
     if (!isUuid(cardId)) return null
     return message

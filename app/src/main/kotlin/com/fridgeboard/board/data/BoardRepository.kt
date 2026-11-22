@@ -46,6 +46,8 @@ class BoardRepository @Inject constructor(
 
     suspend fun releaseLock(cardId: String) = syncEngine.releaseLock(cardId)
 
+    suspend fun dragCard(cardId: String, x: Float, y: Float) = syncEngine.dragCard(cardId, x, y)
+
     suspend fun hasRequestedLock(cardId: String): Boolean = syncEngine.hasRequestedLock(cardId)
 
     suspend fun hasRequestedAnyLock(): Boolean = syncEngine.hasRequestedAnyLock()

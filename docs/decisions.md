@@ -6,7 +6,7 @@ This document records every significant technical decision made for Fridgeboard:
 
 - **T1–T11** – foundational decisions from the technical discovery (October 2026).
 - **S1–S7** – synchronization and conflict rules.
-- **D1–D43** – detailed design decisions made before implementation (October–November 2026).
+- **D1–D44** – detailed design decisions made before implementation (October–November 2026).
 - A decision is never silently changed. If it is revised, the old entry stays and points to the new one (**Amended by** / **Detailed in**).
 
 ## Index
@@ -74,6 +74,7 @@ This document records every significant technical decision made for Fridgeboard:
 | [D41](#d41) | Reconnect wait shortens only after a stable connection | Accepted |
 | [D42](#d42) | Latency = time from sending a change to the server's confirmation | Accepted |
 | [D43](#d43) | The server removes expired locks once a second | Accepted |
+| [D44](#d44) | The server does not limit how often `drag` is sent | Accepted |
 
 ---
 
@@ -679,3 +680,13 @@ Server repositories sit behind interfaces (e.g. `OperationRepository`) with a Po
 - A lock belongs to one connection and is released when that phone disconnects.
 - **Why:** the lease pattern used by etcd (the client renews, the server removes leases past their time). With a few cards per house, checking all locks once a second costs nothing.
 - **Rejected:** a separate timer for every lock, restarted on every renewal. It is exact to the millisecond, but every renewal, release and disconnect must cancel its timer: more code for a gain of under 1 s.
+
+### D44
+
+**The server forwards every `drag` from the phone holding the card's move lock, without limiting how often it arrives.** The app itself sends at most one `drag` every 50 ms ([T9](#t9)).
+
+- `drag` is accepted only from a house member whose phone holds a valid `MOVE` lock on that card, so a stranger cannot send it, and only one phone per card at a time.
+- `drag` is never saved, so too many of them cost only network traffic, not the database.
+- **Why:** the members of one house are trusted people, and the outbox of each connection is limited: a phone that cannot keep up is disconnected instead of filling the memory.
+- **Rejected:** a per-connection limit on the server that drops `drag` sent sooner than 50 ms after the previous one. It protects against a broken or modified app, but adds timing state per connection for a risk that this project does not have.
+- **Revisit when:** the server is opened to people who do not know each other, or `drag` traffic shows up as a problem.

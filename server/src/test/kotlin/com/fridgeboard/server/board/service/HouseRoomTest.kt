@@ -352,6 +352,51 @@ class HouseRoomTest {
         assertEquals(listOf<ServerMessage>(ServerMessage.LockChanged("milk", null)), benOutbox.receivedMessages())
     }
 
+    @Test
+    fun `dragged card position reaches the other phones but not the one dragging it`() = runTest {
+        val room = roomWithMilkCard()
+        val annaOutbox = joinedOutbox(room, clientId = "anna")
+        val benOutbox = joinedOutbox(room, clientId = "ben")
+        room.acquireLock("anna", ANNA, acquireLock("milk", LockPurpose.MOVE))
+        annaOutbox.receivedMessages()
+        benOutbox.receivedMessages()
+
+        room.forwardDrag("anna", ClientMessage.DragCard("milk", x = 40f, y = 50f))
+
+        val dragged = ServerMessage.CardDragged(ANNA.id, "milk", x = 40f, y = 50f)
+        assertEquals(listOf<ServerMessage>(dragged), benOutbox.receivedMessages())
+        assertEquals(emptyList(), annaOutbox.receivedMessages())
+    }
+
+    @Test
+    fun `drag without the lock for moving is not forwarded`() = runTest {
+        val room = roomWithMilkCard()
+        joinedOutbox(room, clientId = "anna")
+        val benOutbox = joinedOutbox(room, clientId = "ben")
+        room.acquireLock("anna", ANNA, acquireLock("milk", LockPurpose.EDIT_TEXT))
+        benOutbox.receivedMessages()
+
+        room.forwardDrag("anna", ClientMessage.DragCard("milk", x = 40f, y = 50f))
+        room.forwardDrag("ben", ClientMessage.DragCard("milk", x = 40f, y = 50f))
+
+        assertEquals(emptyList(), benOutbox.receivedMessages())
+    }
+
+    @Test
+    fun `drag with an expired lock is not forwarded`() = runTest {
+        val timeSource = TestTimeSource()
+        val room = roomWithMilkCard(timeSource)
+        joinedOutbox(room, clientId = "anna")
+        val benOutbox = joinedOutbox(room, clientId = "ben")
+        room.acquireLock("anna", ANNA, acquireLock("milk", LockPurpose.MOVE))
+        benOutbox.receivedMessages()
+
+        timeSource += 15.seconds
+        room.forwardDrag("anna", ClientMessage.DragCard("milk", x = 40f, y = 50f))
+
+        assertEquals(emptyList(), benOutbox.receivedMessages())
+    }
+
     // Joins as a phone that is up to date, and drops the catch-up message so tests see only new changes.
     private suspend fun joinedOutbox(room: HouseRoom, clientId: String): ReceiveChannel<ServerMessage> {
         val outbox = Channel<ServerMessage>(Channel.UNLIMITED)

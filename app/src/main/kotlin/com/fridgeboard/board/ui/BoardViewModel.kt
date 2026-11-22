@@ -97,6 +97,10 @@ class BoardViewModel @Inject constructor(private val boardRepository: BoardRepos
         takeLock(cardId, LockPurpose.MOVE)
     }
 
+    fun dragCard(cardId: String, x: Float, y: Float) {
+        viewModelScope.launch { boardRepository.dragCard(cardId, x, y) }
+    }
+
     fun moveCard(cardId: String, x: Float, y: Float) {
         viewModelScope.launch {
             if (boardRepository.hasRequestedLock(cardId)) {

@@ -139,7 +139,8 @@ private class HouseSimulation(private val houseRoom: HouseRoom, private val rand
             is ClientMessage.AcquireLock,
             is ClientMessage.RenewLock,
             is ClientMessage.ReleaseLock,
-            -> error("Phones in this test do not use locks")
+            is ClientMessage.DragCard,
+            -> error("Phones in this test do not use locks or drag cards")
         }
         return true
     }
