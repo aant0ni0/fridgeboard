@@ -5,11 +5,13 @@ import com.fridgeboard.server.module
 import com.fridgeboard.shared.board.BoardOperation
 import com.fridgeboard.shared.board.CardColor
 import com.fridgeboard.shared.board.CardType
+import com.fridgeboard.shared.board.RejectionReason
 import com.fridgeboard.shared.protocol.ClientMessage
 import com.fridgeboard.shared.protocol.CreateHouseRequest
 import com.fridgeboard.shared.protocol.CreateHouseResponse
 import com.fridgeboard.shared.protocol.JoinHouseRequest
 import com.fridgeboard.shared.protocol.JoinHouseResponse
+import com.fridgeboard.shared.protocol.LockPurpose
 import com.fridgeboard.shared.protocol.ProtocolErrorCode
 import com.fridgeboard.shared.protocol.ServerMessage
 import io.ktor.client.HttpClient
@@ -62,6 +64,35 @@ class BoardSocketRoutesTest {
 
             val accepted = assertIs<ServerMessage.OperationAccepted>(receiveMessage())
             assertEquals(cardId, accepted.operation.cardId)
+        }
+    }
+
+    @Test
+    fun `card edited on one phone cannot be moved from another phone`() = testApplication {
+        val client = startServer()
+        val house = createHouse(client)
+        val benToken = joinHouse(client, house.inviteCode)
+        val cardId = Uuid.random().toString()
+
+        client.webSocket("/ws", request = { bearerAuth(house.token) }) {
+            sayHello()
+            receiveMessage()
+            sendMessage(addCard(cardId))
+            receiveMessage()
+            sendMessage(ClientMessage.AcquireLock(cardId, LockPurpose.EDIT_TEXT))
+            assertIs<ServerMessage.LockGranted>(receiveMessage())
+
+            client.webSocket("/ws", request = { bearerAuth(benToken) }) {
+                sayHello()
+                receiveMessage()
+
+                sendMessage(ClientMessage.AcquireLock(cardId, LockPurpose.MOVE))
+                sendMessage(ClientMessage.Mutation(1, BoardOperation.MoveCard(cardId, x = 10f, y = 10f)))
+
+                assertEquals(ServerMessage.LockDenied(cardId, holderName = "Anna"), receiveMessage())
+                val rejection = assertIs<ServerMessage.MutationRejected>(receiveMessage())
+                assertEquals(RejectionReason.LOCKED, rejection.reason)
+            }
         }
     }
 

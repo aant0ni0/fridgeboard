@@ -14,10 +14,15 @@ import com.fridgeboard.shared.board.Card
 import com.fridgeboard.shared.board.CardColor
 import com.fridgeboard.shared.board.CardType
 import com.fridgeboard.shared.board.RejectionReason
+import com.fridgeboard.shared.protocol.LockPurpose
+import com.fridgeboard.shared.protocol.ServerMessage
+import com.fridgeboard.shared.protocol.SyncTimings
 import com.fridgeboard.sync.SyncStatus
 import dagger.hilt.android.lifecycle.HiltViewModel
 import java.util.UUID
 import javax.inject.Inject
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -27,10 +32,12 @@ import kotlinx.coroutines.launch
 
 private const val NEW_CARD_SHIFT = 30f
 
+data class BoardMessage(@StringRes val textId: Int, val holderName: String? = null)
+
 data class BoardUiState(
     val cards: List<Card>,
     val openCard: Card? = null,
-    @StringRes val messageId: Int? = null,
+    val message: BoardMessage? = null,
     val connectionState: ConnectionState = ConnectionState.DISCONNECTED,
     val syncStatus: SyncStatus = SyncStatus(),
 )
@@ -38,23 +45,24 @@ data class BoardUiState(
 @HiltViewModel
 class BoardViewModel @Inject constructor(private val boardRepository: BoardRepository) : ViewModel() {
     private val openCardId = MutableStateFlow<String?>(null)
-    private val messageId = MutableStateFlow<Int?>(null)
+    private val message = MutableStateFlow<BoardMessage?>(null)
+    private var lockRenewal: Job? = null
 
     val uiState: StateFlow<BoardUiState> = combine(
         boardRepository.state,
         openCardId,
-        messageId,
+        message,
         boardRepository.connectionState,
         boardRepository.syncStatus,
-    ) { board, currentOpenCardId, currentMessageId, connectionState, syncStatus ->
-        toUiState(board, currentOpenCardId, currentMessageId, connectionState, syncStatus)
+    ) { board, currentOpenCardId, currentMessage, connectionState, syncStatus ->
+        toUiState(board, currentOpenCardId, currentMessage, connectionState, syncStatus)
     }.stateIn(
         scope = viewModelScope,
         started = SharingStarted.WhileSubscribed(stopTimeoutMillis = 5_000),
         initialValue = toUiState(
             board = boardRepository.state.value,
             openCardId = null,
-            messageId = null,
+            message = null,
             connectionState = boardRepository.connectionState.value,
             syncStatus = boardRepository.syncStatus.value,
         ),
@@ -63,6 +71,9 @@ class BoardViewModel @Inject constructor(private val boardRepository: BoardRepos
     init {
         viewModelScope.launch {
             boardRepository.rejections.collect { rejectionReason -> showRejection(rejectionReason) }
+        }
+        viewModelScope.launch {
+            boardRepository.lockDenials.collect { lockDenial -> showLockDenial(lockDenial) }
         }
     }
 
@@ -82,20 +93,38 @@ class BoardViewModel @Inject constructor(private val boardRepository: BoardRepos
         submit(newCard)
     }
 
+    fun startMovingCard(cardId: String) {
+        takeLock(cardId, LockPurpose.MOVE)
+    }
+
     fun moveCard(cardId: String, x: Float, y: Float) {
-        submit(BoardOperation.MoveCard(cardId, x, y))
+        viewModelScope.launch {
+            if (boardRepository.hasRequestedLock(cardId)) {
+                submitAndShowRejection(BoardOperation.MoveCard(cardId, x, y))
+            }
+            boardRepository.releaseLock(cardId)
+        }
+    }
+
+    fun cancelMovingCard(cardId: String) {
+        viewModelScope.launch { boardRepository.releaseLock(cardId) }
     }
 
     fun openCard(cardId: String) {
         openCardId.value = cardId
+        takeLock(cardId, LockPurpose.EDIT_TEXT)
     }
 
     fun closeCardAndSaveText(newText: String) {
         val cardId = openCardId.value ?: return
         openCardId.value = null
         val currentText = boardRepository.state.value.cards.find { card -> card.id == cardId }?.text
-        if (newText != currentText) {
-            submit(BoardOperation.SetCardText(cardId, newText))
+        viewModelScope.launch {
+            val isTextChanged = newText != currentText
+            if (isTextChanged && boardRepository.hasRequestedLock(cardId)) {
+                submitAndShowRejection(BoardOperation.SetCardText(cardId, newText))
+            }
+            boardRepository.releaseLock(cardId)
         }
     }
 
@@ -107,24 +136,55 @@ class BoardViewModel @Inject constructor(private val boardRepository: BoardRepos
     fun deleteOpenCard() {
         val cardId = openCardId.value ?: return
         openCardId.value = null
-        submit(BoardOperation.DeleteCard(cardId))
+        viewModelScope.launch {
+            submitAndShowRejection(BoardOperation.DeleteCard(cardId))
+            boardRepository.releaseLock(cardId)
+        }
     }
 
     fun messageShown() {
-        messageId.value = null
+        message.value = null
     }
 
     private fun submit(operation: BoardOperation) {
+        viewModelScope.launch { submitAndShowRejection(operation) }
+    }
+
+    private suspend fun submitAndShowRejection(operation: BoardOperation) {
+        val rejectionReason = boardRepository.submit(operation)
+        if (rejectionReason != null) {
+            showRejection(rejectionReason)
+        }
+    }
+
+    private fun takeLock(cardId: String, purpose: LockPurpose) {
         viewModelScope.launch {
-            val rejectionReason = boardRepository.submit(operation)
-            if (rejectionReason != null) {
-                showRejection(rejectionReason)
+            boardRepository.acquireLock(cardId, purpose)
+            keepRenewingLocks()
+        }
+    }
+
+    // Runs while any lock is requested, and stops with this screen, so a lock left by a closed screen expires.
+    private fun keepRenewingLocks() {
+        if (lockRenewal?.isActive == true) return
+
+        lockRenewal = viewModelScope.launch {
+            while (boardRepository.hasRequestedAnyLock()) {
+                delay(SyncTimings.LOCK_RENEW_INTERVAL)
+                boardRepository.renewLocks()
             }
         }
     }
 
+    private fun showLockDenial(lockDenial: ServerMessage.LockDenied) {
+        if (openCardId.value == lockDenial.cardId) {
+            openCardId.value = null
+        }
+        message.value = BoardMessage(R.string.card_used_by, lockDenial.holderName)
+    }
+
     private fun showRejection(rejectionReason: RejectionReason) {
-        messageId.value = messageFor(rejectionReason)
+        message.value = BoardMessage(messageFor(rejectionReason))
     }
 
     // A new card is shifted so it does not hide another one at exactly the same spot (D7).
@@ -172,7 +232,7 @@ class BoardViewModel @Inject constructor(private val boardRepository: BoardRepos
     private fun toUiState(
         board: BoardState,
         openCardId: String?,
-        messageId: Int?,
+        message: BoardMessage?,
         connectionState: ConnectionState,
         syncStatus: SyncStatus,
     ): BoardUiState {
@@ -181,7 +241,7 @@ class BoardViewModel @Inject constructor(private val boardRepository: BoardRepos
         return BoardUiState(
             cards = cardsFromBottomToTop,
             openCard = openCard,
-            messageId = messageId,
+            message = message,
             connectionState = connectionState,
             syncStatus = syncStatus,
         )

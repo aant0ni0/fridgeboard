@@ -65,11 +65,11 @@ fun BoardScreen(inviteCode: String, viewModel: BoardViewModel = hiltViewModel())
     val snackbarHostState = remember { SnackbarHostState() }
     var isInviteShown by rememberSaveable { mutableStateOf(false) }
 
-    val messageId = uiState.messageId
-    if (messageId != null) {
-        val message = stringResource(messageId)
-        LaunchedEffect(messageId) {
-            snackbarHostState.showSnackbar(message)
+    val message = uiState.message
+    if (message != null) {
+        val text = message.toText()
+        LaunchedEffect(message) {
+            snackbarHostState.showSnackbar(text)
             viewModel.messageShown()
         }
     }
@@ -82,7 +82,9 @@ fun BoardScreen(inviteCode: String, viewModel: BoardViewModel = hiltViewModel())
             Board(
                 cards = uiState.cards,
                 onAddCard = viewModel::addCard,
+                onStartMovingCard = viewModel::startMovingCard,
                 onMoveCard = viewModel::moveCard,
+                onCancelMovingCard = viewModel::cancelMovingCard,
                 onOpenCard = viewModel::openCard,
             )
             if (BuildConfig.DEBUG) {
@@ -125,7 +127,9 @@ fun BoardScreen(inviteCode: String, viewModel: BoardViewModel = hiltViewModel())
 private fun Board(
     cards: List<Card>,
     onAddCard: (visibleCenter: Offset) -> Unit,
+    onStartMovingCard: (cardId: String) -> Unit,
     onMoveCard: (cardId: String, x: Float, y: Float) -> Unit,
+    onCancelMovingCard: (cardId: String) -> Unit,
     onOpenCard: (cardId: String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -156,7 +160,14 @@ private fun Board(
                     detectTapGestures(onDoubleTap = { viewport = viewport.fitWholeBoard() })
                 },
         ) {
-            BoardSurface(cards, currentViewport = { viewport }, onMoveCard = onMoveCard, onOpenCard = onOpenCard)
+            BoardSurface(
+                cards = cards,
+                currentViewport = { viewport },
+                onStartMovingCard = onStartMovingCard,
+                onMoveCard = onMoveCard,
+                onCancelMovingCard = onCancelMovingCard,
+                onOpenCard = onOpenCard,
+            )
         }
 
         val addCardDescription = stringResource(R.string.add_card)
@@ -177,7 +188,9 @@ private fun Board(
 private fun BoardSurface(
     cards: List<Card>,
     currentViewport: () -> BoardViewport,
+    onStartMovingCard: (cardId: String) -> Unit,
     onMoveCard: (cardId: String, x: Float, y: Float) -> Unit,
+    onCancelMovingCard: (cardId: String) -> Unit,
     onOpenCard: (cardId: String) -> Unit,
 ) {
     Box(
@@ -199,7 +212,9 @@ private fun BoardSurface(
             key(card.id) {
                 CardNote(
                     card = card,
+                    onStartMove = { onStartMovingCard(card.id) },
                     onMove = { x, y -> onMoveCard(card.id, x, y) },
+                    onCancelMove = { onCancelMovingCard(card.id) },
                     onOpen = { onOpenCard(card.id) },
                 )
             }
@@ -208,7 +223,13 @@ private fun BoardSurface(
 }
 
 @Composable
-private fun CardNote(card: Card, onMove: (x: Float, y: Float) -> Unit, onOpen: () -> Unit) {
+private fun CardNote(
+    card: Card,
+    onStartMove: () -> Unit,
+    onMove: (x: Float, y: Float) -> Unit,
+    onCancelMove: () -> Unit,
+    onOpen: () -> Unit,
+) {
     val haptics = LocalHapticFeedback.current
     var isDragged by remember { mutableStateOf(false) }
     var dragDistance by remember { mutableStateOf(Offset.Zero) }
@@ -216,6 +237,11 @@ private fun CardNote(card: Card, onMove: (x: Float, y: Float) -> Unit, onOpen: (
     fun finishDrag() {
         dragDistance = Offset.Zero
         isDragged = false
+    }
+
+    fun cancelDrag() {
+        onCancelMove()
+        finishDrag()
     }
 
     val shownX = BoardRules.clampX(card.x + dragDistance.x)
@@ -230,21 +256,27 @@ private fun CardNote(card: Card, onMove: (x: Float, y: Float) -> Unit, onOpen: (
             .background(card.color.toComposeColor())
             // Restarts when the card changes, so a drag always starts from its current position.
             .pointerInput(card) {
-                detectDragGesturesAfterLongPress(
-                    onDragStart = {
-                        haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-                        isDragged = true
-                    },
-                    onDrag = { change, dragAmount ->
-                        change.consume()
-                        dragDistance += dragAmount.toBoardUnits(this)
-                    },
-                    onDragEnd = {
-                        onMove(card.x + dragDistance.x, card.y + dragDistance.y)
-                        finishDrag()
-                    },
-                    onDragCancel = { finishDrag() },
-                )
+                try {
+                    detectDragGesturesAfterLongPress(
+                        onDragStart = {
+                            haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                            isDragged = true
+                            onStartMove()
+                        },
+                        onDrag = { change, dragAmount ->
+                            change.consume()
+                            dragDistance += dragAmount.toBoardUnits(this)
+                        },
+                        onDragEnd = {
+                            onMove(card.x + dragDistance.x, card.y + dragDistance.y)
+                            finishDrag()
+                        },
+                        onDragCancel = { cancelDrag() },
+                    )
+                } finally {
+                    // A changed card restarts this gesture without onDragCancel, and its lock must not stay held.
+                    if (isDragged) cancelDrag()
+                }
             }
             .pointerInput(card.id) {
                 detectTapGestures(onTap = { onOpen() })
@@ -253,6 +285,12 @@ private fun CardNote(card: Card, onMove: (x: Float, y: Float) -> Unit, onOpen: (
     ) {
         Text(text = card.text, style = MaterialTheme.typography.headlineSmall, color = Color.Black)
     }
+}
+
+@Composable
+private fun BoardMessage.toText(): String {
+    if (holderName == null) return stringResource(textId)
+    return stringResource(textId, holderName)
 }
 
 // One board unit is 1 dp.

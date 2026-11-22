@@ -5,6 +5,7 @@ import com.fridgeboard.shared.board.BoardRules
 import com.fridgeboard.shared.board.BoardState
 import com.fridgeboard.shared.board.RejectionReason
 import com.fridgeboard.shared.protocol.ClientMessage
+import com.fridgeboard.shared.protocol.LockPurpose
 import com.fridgeboard.shared.protocol.ServerMessage
 import kotlin.time.Duration
 import kotlin.time.TimeMark
@@ -28,6 +29,7 @@ class SyncEngine(
     private var lastSequenceNumber = 0L
     private var lastCreatedMutationId = 0L
     private val pendingMutations = mutableListOf<ClientMessage.Mutation>()
+    private val requestedLockPurposeByCardId = mutableMapOf<String, LockPurpose>()
     private val sendTimesByMutationId = mutableMapOf<Long, TimeMark>()
     private var lastLatency: Duration? = null
     private var isConnected = false
@@ -43,6 +45,9 @@ class SyncEngine(
 
     private val rejectionChannel = Channel<RejectionReason>(Channel.UNLIMITED)
     val rejections: Flow<RejectionReason> = rejectionChannel.receiveAsFlow()
+
+    private val lockDenialChannel = Channel<ServerMessage.LockDenied>(Channel.UNLIMITED)
+    val lockDenials: Flow<ServerMessage.LockDenied> = lockDenialChannel.receiveAsFlow()
 
     suspend fun restore(snapshot: ConfirmedSnapshot) {
         mutex.withLock {
@@ -68,10 +73,53 @@ class SyncEngine(
         }
     }
 
+    suspend fun acquireLock(cardId: String, purpose: LockPurpose) {
+        mutex.withLock {
+            requestedLockPurposeByCardId[cardId] = purpose
+            if (isConnected) {
+                transport.send(ClientMessage.AcquireLock(cardId, purpose))
+            }
+        }
+    }
+
+    suspend fun renewLocks() {
+        mutex.withLock {
+            if (!isConnected) return
+            for (cardId in requestedLockPurposeByCardId.keys) {
+                transport.send(ClientMessage.RenewLock(cardId))
+            }
+        }
+    }
+
+    suspend fun releaseLock(cardId: String) {
+        mutex.withLock {
+            requestedLockPurposeByCardId.remove(cardId) ?: return
+            if (isConnected) {
+                transport.send(ClientMessage.ReleaseLock(cardId))
+            }
+        }
+    }
+
+    suspend fun hasRequestedLock(cardId: String): Boolean {
+        mutex.withLock {
+            return cardId in requestedLockPurposeByCardId
+        }
+    }
+
+    suspend fun hasRequestedAnyLock(): Boolean {
+        mutex.withLock {
+            return requestedLockPurposeByCardId.isNotEmpty()
+        }
+    }
+
     suspend fun onConnected() {
         mutex.withLock {
             isConnected = true
             transport.send(ClientMessage.Hello(clientId, lastSequenceNumber))
+            // The server released this phone's locks when it disconnected, so they are taken again before the changes.
+            for ((cardId, purpose) in requestedLockPurposeByCardId) {
+                transport.send(ClientMessage.AcquireLock(cardId, purpose))
+            }
             for (pendingMutation in pendingMutations) {
                 sendMutation(pendingMutation)
             }
@@ -98,7 +146,9 @@ class SyncEngine(
                 // The server closes the connection after an error; the transport reconnects.
                 is ServerMessage.Error -> Unit
 
-                is ServerMessage.LockGranted, is ServerMessage.LockDenied, is ServerMessage.LockChanged -> Unit
+                is ServerMessage.LockDenied -> dropDeniedLock(message)
+
+                is ServerMessage.LockGranted, is ServerMessage.LockChanged -> Unit
             }
             showCurrentState()
         }
@@ -125,6 +175,11 @@ class SyncEngine(
     private fun dropRejectedMutation(message: ServerMessage.MutationRejected) {
         dropPendingUpTo(message.mutationId)
         rejectionChannel.trySend(message.reason)
+    }
+
+    private fun dropDeniedLock(message: ServerMessage.LockDenied) {
+        requestedLockPurposeByCardId.remove(message.cardId)
+        lockDenialChannel.trySend(message)
     }
 
     private fun catchUp(message: ServerMessage.CatchUp) {

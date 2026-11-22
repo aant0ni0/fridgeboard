@@ -7,10 +7,12 @@ import com.fridgeboard.shared.board.CardColor
 import com.fridgeboard.shared.board.CardType
 import com.fridgeboard.shared.board.RejectionReason
 import com.fridgeboard.shared.protocol.ClientMessage
+import com.fridgeboard.shared.protocol.LockPurpose
 import com.fridgeboard.shared.protocol.SequencedOperation
 import com.fridgeboard.shared.protocol.ServerMessage
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
@@ -261,6 +263,75 @@ class SyncEngineTest {
         engine.receive(accepted(sequenceNumber = 1, OTHER_CLIENT_ID, mutationId = 1, addCard("eggs")))
 
         assertNull(engine.status.value.latency)
+    }
+
+    @Test
+    fun `lock is asked for before the change that needs it`() = runTest {
+        engine.onConnected()
+        engine.submit(addCard("milk"))
+        transport.sentMessages.clear()
+
+        engine.acquireLock("milk", LockPurpose.MOVE)
+        engine.submit(BoardOperation.MoveCard("milk", x = 10f, y = 20f))
+        engine.releaseLock("milk")
+
+        val expected = listOf(
+            ClientMessage.AcquireLock("milk", LockPurpose.MOVE),
+            ClientMessage.Mutation(2, BoardOperation.MoveCard("milk", x = 10f, y = 20f)),
+            ClientMessage.ReleaseLock("milk"),
+        )
+        assertEquals(expected, transport.sentMessages)
+    }
+
+    @Test
+    fun `held lock is asked for again after a reconnect, between hello and the pending changes`() = runTest {
+        engine.submit(addCard("milk"))
+        engine.acquireLock("milk", LockPurpose.EDIT_TEXT)
+        engine.submit(BoardOperation.SetCardText("milk", "2 l"))
+
+        engine.onConnected()
+
+        val expected = listOf(
+            ClientMessage.Hello(CLIENT_ID, 0),
+            ClientMessage.AcquireLock("milk", LockPurpose.EDIT_TEXT),
+            ClientMessage.Mutation(1, addCard("milk")),
+            ClientMessage.Mutation(2, BoardOperation.SetCardText("milk", "2 l")),
+        )
+        assertEquals(expected, transport.sentMessages)
+    }
+
+    @Test
+    fun `held locks are renewed only while connected`() = runTest {
+        engine.acquireLock("milk", LockPurpose.EDIT_TEXT)
+        engine.renewLocks()
+        assertEquals(emptyList(), transport.sentMessages)
+
+        engine.onConnected()
+        transport.sentMessages.clear()
+        engine.renewLocks()
+
+        assertEquals(listOf<ClientMessage>(ClientMessage.RenewLock("milk")), transport.sentMessages)
+    }
+
+    @Test
+    fun `released lock is not asked for again after a reconnect`() = runTest {
+        engine.acquireLock("milk", LockPurpose.MOVE)
+        engine.releaseLock("milk")
+
+        engine.onConnected()
+
+        assertEquals(listOf<ClientMessage>(ClientMessage.Hello(CLIENT_ID, 0)), transport.sentMessages)
+    }
+
+    @Test
+    fun `denied lock is dropped and reported with the holder's name`() = runTest {
+        engine.onConnected()
+        engine.acquireLock("milk", LockPurpose.MOVE)
+
+        engine.receive(ServerMessage.LockDenied("milk", holderName = "Ben"))
+
+        assertFalse(engine.hasRequestedLock("milk"))
+        assertEquals(ServerMessage.LockDenied("milk", holderName = "Ben"), engine.lockDenials.first())
     }
 
     private fun visibleCardIds(): List<String> = engine.visibleBoard.value.cards.map { card -> card.id }
