@@ -84,6 +84,7 @@ fun BoardScreen(inviteCode: String, viewModel: BoardViewModel = hiltViewModel())
             Board(
                 cards = uiState.cards,
                 cardUserNames = uiState.cardUserNames,
+                isReadOnly = uiState.isReadOnly,
                 onAddCard = viewModel::addCard,
                 onStartMovingCard = viewModel::startMovingCard,
                 onDragCard = viewModel::dragCard,
@@ -107,6 +108,19 @@ fun BoardScreen(inviteCode: String, viewModel: BoardViewModel = hiltViewModel())
                     modifier = Modifier
                         .align(Alignment.BottomStart)
                         .padding(24.dp),
+                )
+            }
+            if (uiState.isReadOnly) {
+                Text(
+                    text = stringResource(R.string.view_only_without_connection),
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.onErrorContainer,
+                    // At the bottom, where the list of people online and the add button are empty without a connection.
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .padding(bottom = 32.dp)
+                        .background(MaterialTheme.colorScheme.errorContainer)
+                        .padding(horizontal = 16.dp, vertical = 8.dp),
                 )
             }
             FilledTonalButton(
@@ -141,6 +155,7 @@ fun BoardScreen(inviteCode: String, viewModel: BoardViewModel = hiltViewModel())
 private fun Board(
     cards: List<Card>,
     cardUserNames: Map<String, String>,
+    isReadOnly: Boolean,
     onAddCard: (visibleCenter: Offset) -> Unit,
     onStartMovingCard: (cardId: String) -> Unit,
     onDragCard: (cardId: String, x: Float, y: Float) -> Unit,
@@ -179,6 +194,7 @@ private fun Board(
             BoardSurface(
                 cards = cards,
                 cardUserNames = cardUserNames,
+                isReadOnly = isReadOnly,
                 currentViewport = { viewport },
                 onStartMovingCard = onStartMovingCard,
                 onDragCard = onDragCard,
@@ -188,15 +204,17 @@ private fun Board(
             )
         }
 
-        val addCardDescription = stringResource(R.string.add_card)
-        FloatingActionButton(
-            onClick = { onAddCard(viewport.visibleBoardCenter().toBoardUnits(density)) },
-            modifier = Modifier
-                .align(Alignment.BottomEnd)
-                .padding(16.dp)
-                .semantics { contentDescription = addCardDescription },
-        ) {
-            Text(text = "+", style = MaterialTheme.typography.headlineMedium)
+        if (!isReadOnly) {
+            val addCardDescription = stringResource(R.string.add_card)
+            FloatingActionButton(
+                onClick = { onAddCard(viewport.visibleBoardCenter().toBoardUnits(density)) },
+                modifier = Modifier
+                    .align(Alignment.BottomEnd)
+                    .padding(16.dp)
+                    .semantics { contentDescription = addCardDescription },
+            ) {
+                Text(text = "+", style = MaterialTheme.typography.headlineMedium)
+            }
         }
     }
 }
@@ -206,6 +224,7 @@ private fun Board(
 private fun BoardSurface(
     cards: List<Card>,
     cardUserNames: Map<String, String>,
+    isReadOnly: Boolean,
     currentViewport: () -> BoardViewport,
     onStartMovingCard: (cardId: String) -> Unit,
     onDragCard: (cardId: String, x: Float, y: Float) -> Unit,
@@ -230,9 +249,11 @@ private fun BoardSurface(
     ) {
         cards.forEach { card ->
             key(card.id) {
+                val userName = cardUserNames[card.id]
                 CardNote(
                     card = card,
-                    userName = cardUserNames[card.id],
+                    userName = userName,
+                    isTouchable = !isReadOnly && userName == null,
                     onStartMove = { onStartMovingCard(card.id) },
                     onDrag = { x, y -> onDragCard(card.id, x, y) },
                     onMove = { x, y -> onMoveCard(card.id, x, y) },
@@ -244,11 +265,12 @@ private fun BoardSurface(
     }
 }
 
-// userName is set when someone else is using the card: it gets a border with their name and ignores touches.
+// userName is set when someone else is using the card: it gets a border with their name.
 @Composable
 private fun CardNote(
     card: Card,
     userName: String?,
+    isTouchable: Boolean,
     onStartMove: () -> Unit,
     onDrag: (x: Float, y: Float) -> Unit,
     onMove: (x: Float, y: Float) -> Unit,
@@ -284,8 +306,8 @@ private fun CardNote(
             .background(card.color.toComposeColor())
             .then(if (userName != null) Modifier.border(3.dp, CardUserColor) else Modifier)
             // Restarts when the card changes, so a drag always starts from its current position.
-            .pointerInput(card, userName) {
-                if (userName != null) return@pointerInput
+            .pointerInput(card, isTouchable) {
+                if (!isTouchable) return@pointerInput
                 try {
                     detectDragGesturesAfterLongPress(
                         onDragStart = {
@@ -309,8 +331,8 @@ private fun CardNote(
                     cancelDrag()
                 }
             }
-            .pointerInput(card.id, userName) {
-                if (userName != null) return@pointerInput
+            .pointerInput(card.id, isTouchable) {
+                if (!isTouchable) return@pointerInput
                 detectTapGestures(onTap = { onOpen() })
             }
             .padding(16.dp),

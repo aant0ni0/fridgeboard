@@ -131,12 +131,6 @@ class SyncEngine(
         }
     }
 
-    suspend fun isConnected(): Boolean {
-        mutex.withLock {
-            return isConnected
-        }
-    }
-
     suspend fun hasRequestedAnyLock(): Boolean {
         mutex.withLock {
             return requestedLockPurposeByCardId.isNotEmpty()
@@ -154,6 +148,7 @@ class SyncEngine(
             for (pendingMutation in pendingMutations) {
                 sendMutation(pendingMutation)
             }
+            showCurrentState()
         }
     }
 
@@ -310,6 +305,7 @@ class SyncEngine(
             lastSequenceNumber,
             pendingMutationCount = pendingMutations.size,
             latency = lastLatency,
+            isConnected = isConnected,
         )
         mutableConfirmedSnapshot.value = ConfirmedSnapshot(confirmedBoard, lastSequenceNumber)
     }
