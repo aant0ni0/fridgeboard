@@ -387,6 +387,16 @@ Presence = an open WebSocket connection; there is no separate heartbeat. The ope
 - **Why:** Renewing at ⅓ of the lifetime tolerates two lost messages. A lock expires (15 s) faster than a dead connection is detected (up to 30 s), so others can edit sooner. The delayed close avoids reconnects when the user glances at notifications ([T8](#t8)). Backoff with jitter does not overload the server after a restart.
 - **Revisit:** after testing on real devices in stage 3 – the values are a single file to change.
 - **Detailed in [D41](#d41):** when the reconnect wait goes back to 0.5 s.
+- **Checked on devices** (23 Nov 2026, a Moto G72 and an Android emulator on the same Wi-Fi as the server). No value needed changing:
+
+| Check | Result |
+|---|---|
+| Card dragged on one phone (50 ms batches) | Moves on the other phone along the way, with the holder's name |
+| Text typed in an open card (saved 0.5 s after the last keystroke, [D46](#d46)) | Shows up on the other phone at every pause in typing |
+| Server stops answering, connection stays open | Phone notices after 32 s (ping 15 s + no pong for 15 s) and shows the view-only banner |
+| Server restarted | Phone is back online 11 s after the start: about 2 s of server start plus the reconnect wait (at most 10 s) |
+| Phone holding a lock loses the network | Others can use the card again after 17 s (15 s lock lifetime plus the 1 s expiry check) |
+| Cold start until the saved board is shown | About 4 s on the phone, about 16 s on the emulator; both include 1–2 s of the measuring tool |
 
 ### D17
 
