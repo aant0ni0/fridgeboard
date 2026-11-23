@@ -115,7 +115,7 @@ Logic first (2.1 – 2.3), then plumbing (2.4 – 2.7b), then resilience (2.8 �
 - [x] **3.4b Live text editing** – the text of an open card is saved 0.5 s after the last keystroke, so the others see it as it is written ([D46](decisions.md#d46))
 - [x] **3.5 Card in use** – refuse deleting it, with the name of the person using it ([S4](decisions.md#s4))
 - [x] **3.6 Offline read-only mode** with a "No connection – view only" banner; blocks both moving and text editing ([S6](decisions.md#s6))
-- [ ] **3.7 Timing tuning** on real devices ([D16](decisions.md#d16))
+- [x] **3.7 Timing tuning** on real devices ([D16](decisions.md#d16))
 
 **Outcome:** several people work on the board without overwriting each other.
 
