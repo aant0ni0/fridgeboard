@@ -71,8 +71,6 @@ class BoardRepository @Inject constructor(
 
     suspend fun hasRequestedAnyLock(): Boolean = syncEngine.hasRequestedAnyLock()
 
-    suspend fun isConnected(): Boolean = syncEngine.isConnected()
-
     suspend fun connectAndWaitUntilClosed() {
         val membership = houseRepository.membership.filterNotNull().first()
         restoreSavedBoardOnce(membership.houseId)

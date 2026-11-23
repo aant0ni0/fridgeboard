@@ -220,6 +220,52 @@ class BoardViewModelTest {
     }
 
     @Test
+    fun `without a connection the board is view only`() = runTest {
+        val viewModel = startedViewModel()
+        viewModel.addCard(visibleCenter)
+        val card = viewModel.uiState.value.cards.first()
+        syncEngine.onDisconnected()
+
+        viewModel.addCard(visibleCenter)
+        viewModel.startMovingCard(card.id)
+
+        assertTrue(viewModel.uiState.value.isReadOnly)
+        assertEquals(1, viewModel.uiState.value.cards.size)
+        assertFalse(syncEngine.hasRequestedLock(card.id))
+    }
+
+    @Test
+    fun `open card is closed when the connection is lost`() = runTest {
+        val viewModel = startedViewModel()
+        viewModel.addCard(visibleCenter)
+        val card = viewModel.uiState.value.cards.first()
+        openCardWithLock(viewModel, card.id)
+        viewModel.changeOpenCardText("Buy")
+
+        syncEngine.onDisconnected()
+        advanceTimeBy(1.seconds)
+
+        assertNull(viewModel.uiState.value.openCard)
+        assertFalse(syncEngine.hasRequestedLock(card.id))
+        assertEquals("", viewModel.uiState.value.cards.first().text)
+    }
+
+    @Test
+    fun `card dropped after the connection was lost stays where it was`() = runTest {
+        val viewModel = startedViewModel()
+        viewModel.addCard(visibleCenter)
+        val card = viewModel.uiState.value.cards.first()
+        viewModel.startMovingCard(card.id)
+        syncEngine.onDisconnected()
+
+        viewModel.moveCard(card.id, x = 10f, y = 20f)
+
+        assertEquals(card, viewModel.uiState.value.cards.first())
+        assertEquals(1, viewModel.uiState.value.syncStatus.pendingMutationCount)
+        assertFalse(syncEngine.hasRequestedLock(card.id))
+    }
+
+    @Test
     fun `card is not opened without a connection`() = runTest {
         val viewModel = startedViewModel()
         viewModel.addCard(visibleCenter)

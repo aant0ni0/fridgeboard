@@ -16,6 +16,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertNull
+import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.TestTimeSource
@@ -433,6 +434,17 @@ class SyncEngineTest {
         )
 
         assertEquals(mapOf("eggs" to "Ben"), collaboration.cardUserNamesSeenBy("anna-member"))
+    }
+
+    @Test
+    fun `status says whether the phone is connected`() = runTest {
+        assertFalse(engine.status.value.isConnected)
+
+        engine.onConnected()
+        assertTrue(engine.status.value.isConnected)
+
+        engine.onDisconnected()
+        assertFalse(engine.status.value.isConnected)
     }
 
     private fun visibleCardIds(): List<String> = engine.visibleBoard.value.cards.map { card -> card.id }

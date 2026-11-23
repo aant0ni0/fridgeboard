@@ -40,6 +40,7 @@ data class BoardUiState(
     val message: BoardMessage? = null,
     val cardUserNames: Map<String, String> = emptyMap(),
     val onlineNames: List<String> = emptyList(),
+    val isReadOnly: Boolean = true,
     val connectionState: ConnectionState = ConnectionState.DISCONNECTED,
     val syncStatus: SyncStatus = SyncStatus(),
 )
@@ -99,13 +100,15 @@ class BoardViewModel @Inject constructor(private val boardRepository: BoardRepos
             boardRepository.lockGrants.collect { cardId -> openCardIfWaiting(cardId) }
         }
         viewModelScope.launch {
-            boardRepository.connectionState.collect { connectionState ->
-                if (connectionState == ConnectionState.DISCONNECTED) stopWaitingForLock()
+            boardRepository.syncStatus.collect { syncStatus ->
+                if (isReadOnly(syncStatus)) giveUpCardsWithoutConnection()
             }
         }
     }
 
     fun addCard(visibleCenter: Offset) {
+        if (isReadOnly(boardRepository.syncStatus.value)) return
+
         val centeredSpot = Offset(
             x = visibleCenter.x - BoardRules.CARD_SIZE / 2,
             y = visibleCenter.y - BoardRules.CARD_SIZE / 2,
@@ -122,6 +125,8 @@ class BoardViewModel @Inject constructor(private val boardRepository: BoardRepos
     }
 
     fun startMovingCard(cardId: String) {
+        if (isReadOnly(boardRepository.syncStatus.value)) return
+
         // Moving asks for the card's lock again, so a grant that follows is for moving, not for opening.
         if (cardIdWaitingForLock == cardId) {
             cardIdWaitingForLock = null
@@ -133,9 +138,11 @@ class BoardViewModel @Inject constructor(private val boardRepository: BoardRepos
         viewModelScope.launch { boardRepository.dragCard(cardId, x, y) }
     }
 
+    // A card dropped just after the connection was lost goes back to its place: nothing may change offline.
     fun moveCard(cardId: String, x: Float, y: Float) {
         viewModelScope.launch {
-            if (boardRepository.hasRequestedLock(cardId)) {
+            val isOnline = !isReadOnly(boardRepository.syncStatus.value)
+            if (isOnline && boardRepository.hasRequestedLock(cardId)) {
                 submitAndShowRejection(BoardOperation.MoveCard(cardId, x, y))
             }
             boardRepository.releaseLock(cardId)
@@ -147,19 +154,15 @@ class BoardViewModel @Inject constructor(private val boardRepository: BoardRepos
     }
 
     // The card opens only when the server grants its lock, so a card that someone else took never flashes open.
-    // Offline the board is view only (S6), because no grant could arrive.
     fun openCard(cardId: String) {
+        if (isReadOnly(boardRepository.syncStatus.value)) return
         if (openCardId.value != null) return
         if (cardIdWaitingForLock == cardId) return
 
-        viewModelScope.launch {
-            if (!boardRepository.isConnected()) return@launch
-
-            // The last tap wins: a card that got no answer, for example because it was just deleted, is given up.
-            stopWaitingForLock()
-            cardIdWaitingForLock = cardId
-            takeLock(cardId, LockPurpose.EDIT_TEXT)
-        }
+        // The last tap wins: a card that got no answer, for example because it was just deleted, is given up.
+        stopWaitingForLock()
+        cardIdWaitingForLock = cardId
+        takeLock(cardId, LockPurpose.EDIT_TEXT)
     }
 
     // Saved a moment after the last keystroke, so the others see the text as it is written (D46).
@@ -237,6 +240,18 @@ class BoardViewModel @Inject constructor(private val boardRepository: BoardRepos
                 boardRepository.renewLocks()
             }
         }
+    }
+
+    // Without a connection the board is view only (S6): no change could be confirmed, and no lock granted.
+    private fun isReadOnly(syncStatus: SyncStatus): Boolean = !syncStatus.isConnected
+
+    // An open card is closed without saving what was typed in the last moment, because nothing may change offline.
+    private fun giveUpCardsWithoutConnection() {
+        stopWaitingForLock()
+        val cardId = openCardId.value ?: return
+        openCardId.value = null
+        textSaving?.cancel()
+        viewModelScope.launch { boardRepository.releaseLock(cardId) }
     }
 
     private fun stopWaitingForLock() {
@@ -330,6 +345,7 @@ class BoardViewModel @Inject constructor(private val boardRepository: BoardRepos
             message = message,
             cardUserNames = presence.cardUserNames,
             onlineNames = presence.onlineNames,
+            isReadOnly = isReadOnly(diagnostics.syncStatus),
             connectionState = diagnostics.connectionState,
             syncStatus = diagnostics.syncStatus,
         )
