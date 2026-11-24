@@ -14,7 +14,6 @@ import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.wrapContentSize
 import androidx.compose.material3.FilledTonalButton
-import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
@@ -42,8 +41,6 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
@@ -205,16 +202,7 @@ private fun Board(
         }
 
         if (!isReadOnly) {
-            val addCardDescription = stringResource(R.string.add_card)
-            FloatingActionButton(
-                onClick = { onAddCard(viewport.visibleBoardCenter().toBoardUnits(density)) },
-                modifier = Modifier
-                    .align(Alignment.BottomEnd)
-                    .padding(16.dp)
-                    .semantics { contentDescription = addCardDescription },
-            ) {
-                Text(text = "+", style = MaterialTheme.typography.headlineMedium)
-            }
+            CardTypeMenu(onAddTextCard = { onAddCard(viewport.visibleBoardCenter().toBoardUnits(density)) })
         }
     }
 }
