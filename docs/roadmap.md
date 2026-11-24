@@ -121,6 +121,8 @@ Logic first (2.1 – 2.3), then plumbing (2.4 – 2.7b), then resilience (2.8 �
 
 ## Stage 4 – Drawing and lists (14 – 23 Dec)
 
+- [x] **4.0 Card type menu** – "+" opens a menu with Text, List and Drawing ([D47](decisions.md#d47))
+- [ ] **4.0b Shared lock** for list and drawing cards: several holders, light border with their names, deleting still refused ([D48](decisions.md#d48))
 - [ ] **4.1 Migration** `V2__strokes_and_list_items.sql` ([D13](decisions.md#d13))
 - [ ] **4.1b Split board queries into one DAO per table** – the repository keeps the transaction ([D33](decisions.md#d33))
 - [ ] **4.2 Drawing card** – strokes on a `Canvas`, live `stroke.progress`, `stroke.add` on finish ([S3](decisions.md#s3))

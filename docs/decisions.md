@@ -6,7 +6,7 @@ This document records every significant technical decision made for Fridgeboard:
 
 - **T1–T11** – foundational decisions from the technical discovery (October 2026).
 - **S1–S7** – synchronization and conflict rules.
-- **D1–D46** – detailed design decisions made before implementation (October–November 2026).
+- **D1–D48** – detailed design decisions made before implementation (October–November 2026).
 - A decision is never silently changed. If it is revised, the old entry stays and points to the new one (**Amended by** / **Detailed in**).
 
 ## Index
@@ -77,6 +77,8 @@ This document records every significant technical decision made for Fridgeboard:
 | [D44](#d44) | The server does not limit how often `drag` is sent | Accepted |
 | [D45](#d45) | Who is using a card comes from its lock; no `focus` message | Accepted |
 | [D46](#d46) | Text is saved while typing, 0.5 s after the last keystroke | Accepted |
+| [D47](#d47) | The "+" button opens a menu to choose the card type | Accepted |
+| [D48](#d48) | List and drawing cards take a shared lock | Accepted |
 
 ---
 
@@ -718,6 +720,8 @@ Server repositories sit behind interfaces (e.g. `OperationRepository`) with a Po
 - **Rejected:** `focus { cardId }` sent when a card is opened, as first planned. It shows a card as open even before the lock is granted, but it duplicates the lock.
 - **Revisit when:** a card can be open without a lock, for example to only look at a drawing.
 
+*Amended by [D48](#d48): list and drawing cards take a shared lock that several phones may hold at once.*
+
 ### D46
 
 **While a card is open, its text is saved with a normal `card.setText` 0.5 s after the last keystroke**, so the others see the text as it is written. Closing the card saves whatever is still unsaved.
@@ -727,3 +731,26 @@ Server repositories sit behind interfaces (e.g. `OperationRepository`) with a Po
 - **Why:** it reuses the change that already exists: the lock, the server's checks and the broadcast. A text that is written but not closed is not lost if the app is killed.
 - **Rejected:** a transient preview message like `drag` ([T9](#t9)), with only the final text saved. It writes less to the database, but needs a new message on the server, in the engine and on the screen, and loses the text if the app is killed. With at most 500 characters per card, the extra saves cost nothing.
 - **Revisit when:** the operation log grows too fast because of typing.
+
+### D47
+
+**Tapping "+" opens a small menu with the three card types: Text, List and Drawing.** Tapping a type adds that card in the middle of the visible board, as today. The "+" turns into "×"; tapping it or pressing Back closes the menu.
+
+- Follows the Material 3 FAB menu (`FloatingActionButtonMenu`), built from stable parts: a `FloatingActionButton` whose "+" turns into "×", and tonal buttons with an icon and a label that unfold above it. `FloatingActionButtonMenu` is experimental and is not part of the stable Material 3 1.4 that the app uses; the menu is switched to it once it is in a stable release.
+- Icons are Material Symbols vector drawables from Google's `material-design-icons` repository, because the `material-icons` libraries get no new icons after Compose 1.7, do not have the Material Symbols style, and the small one lacks the text and checklist icons.
+- List and Drawing are shown greyed out with "Soon" until their editors exist (steps 4.2 and 4.4), so no card that cannot be edited is ever added.
+- The type of a card is visible from its content (text, checkboxes, strokes), as in Google Keep.
+- **Why:** it is the pattern from the Android developer documentation, and Google Keep moved to it in late 2024 (reported by 9to5Google and Android Authority). With three types the board stays clear and the choice is one tap away.
+- **Rejected:** three separate buttons at the bottom (one tap less, but they cover the board, and Google Keep dropped them); always creating a text card and changing its type later (the contents of the types do not convert into each other).
+- **Revisit when:** there are more card types than fit in the menu.
+
+### D48
+
+**List and drawing cards take a shared lock: several phones may hold it at the same time.** Text cards keep the exclusive lock from [S2](#s2). Amends [D45](#d45).
+
+- A shared lock works like the exclusive one: renewed every 5 s, expires after 15 s, released when the card is closed or the phone disconnects ([D16](#d16)). The server keeps the list of its holders.
+- A list or drawing someone is in gets a light border with the holders' names, without a padlock, and can still be opened by others, who see their changes live. A text card in use keeps the full border and cannot be opened.
+- A card with any valid lock of another phone, shared or exclusive, cannot be deleted ([S4](#s4)).
+- **Why:** list items and strokes never conflict ([S5](#s5), [S3](#s3)), so several people may edit at once, but the app still needs to know who is in the card for the border and for S4. The lock machinery already handles renewal, expiry and disconnects, so no new kind of message is needed. The existing ones change: `lock.changed` and the `locks` in `snapshot` / `sync` carry a list of holders (`holderMemberIds`) instead of one.
+- **Rejected:** bringing back `focus` (a second mechanism for the same thing, with its own cleanup, that could disagree with the locks).
+- **Revisit when:** text cards get real-time co-editing (stretch goal: CRDT), after which a text card could also take a shared lock.

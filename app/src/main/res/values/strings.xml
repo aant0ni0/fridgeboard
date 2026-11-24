@@ -1,5 +1,10 @@
 <resources>
     <string name="add_card">Add a card</string>
+    <string name="close_card_menu">Close the menu</string>
+    <string name="card_type_text">Text</string>
+    <string name="card_type_list">List</string>
+    <string name="card_type_drawing">Drawing</string>
+    <string name="coming_soon">Soon</string>
     <string name="card_text_placeholder">Write something…</string>
     <string name="delete_card">Delete</string>
     <string name="done">Done</string>
