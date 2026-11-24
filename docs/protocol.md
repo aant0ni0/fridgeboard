@@ -168,7 +168,7 @@ The current position of a card being dragged, sent about every 50 ms. Forwarded 
 New points of a stroke being drawn, sent about every 50 ms. Forwarded, never stored. The finished stroke is sent as a `stroke.add` mutation.
 
 ```json
-{ "type": "stroke.progress", "cardId": "3c4d…", "strokeId": "7e8f…", "points": [[12.0, 30.5], [14.5, 31.0]] }
+{ "type": "stroke.progress", "cardId": "3c4d…", "strokeId": "7e8f…", "points": [[12, 30], [14, 31]] }
 ```
 
 ## 5. Server → client messages
@@ -303,7 +303,7 @@ Operations are the only way to change the board. They are sent inside `mutation`
 | `card.setColor` | `cardId`, `color` (`YELLOW` / `PINK` / `BLUE` / `GREEN`) | Any card type; no lock, last write wins ([D29](decisions.md#d29)) |
 | `card.setTitle` | `cardId`, `title` | List cards only |
 | `card.delete` | `cardId` | Refused with `LOCKED` while another phone holds a valid lock on the card, for editing or moving ([S4](decisions.md#s4), [D45](decisions.md#d45)); soft delete |
-| `stroke.add` | `cardId`, `strokeId`, `points`, `color`, `width` | Drawing cards only; points in card coordinates (0–200) |
+| `stroke.add` | `cardId`, `strokeId`, `points`, `color`, `width` | Drawing cards only; points are `[x, y]` pairs of whole numbers in card coordinates (0–200); width 1–20; no lock needed ([S3](decisions.md#s3)); limits in [D50](decisions.md#d50) |
 | `stroke.delete` | `cardId`, `strokeId` | Deleting an already deleted stroke is ignored ([S3](decisions.md#s3)) |
 | `item.add` | `cardId`, `itemId`, `text`, `sortKey` | List cards only |
 | `item.setText` | `cardId`, `itemId`, `text` | Last write wins |
@@ -320,7 +320,7 @@ Example – adding a stroke:
   "type": "stroke.add",
   "cardId": "3c4d…",
   "strokeId": "7e8f…",
-  "points": [[12.0, 30.5], [14.5, 31.0], [18.0, 33.5]],
+  "points": [[12, 30], [14, 31], [18, 33]],
   "color": "BLACK",
   "width": 4.0
 }
@@ -331,8 +331,9 @@ Example – adding a stroke:
 | `reason` | Meaning |
 |---|---|
 | `CARD_LIMIT` | The board already has 40 cards |
+| `CARD_STROKE_LIMIT` | The drawing card already has 150 strokes ([D50](decisions.md#d50)) |
+| `BOARD_STROKE_LIMIT` | The whole board already has 600 strokes ([D50](decisions.md#d50)) |
 | `LOCKED` | The required lock is held by someone else or has expired |
-| `CARD_IN_USE` | Delete refused – someone has the card open |
 | `NOT_FOUND` | The card, stroke or item does not exist or was deleted |
 | `INVALID` | The operation does not fit the card type or has invalid values |
 

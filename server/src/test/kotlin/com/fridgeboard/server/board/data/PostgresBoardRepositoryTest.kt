@@ -9,6 +9,8 @@ import com.fridgeboard.shared.board.BoardState
 import com.fridgeboard.shared.board.Card
 import com.fridgeboard.shared.board.CardColor
 import com.fridgeboard.shared.board.CardType
+import com.fridgeboard.shared.board.StrokeColor
+import com.fridgeboard.shared.board.StrokePoint
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFails
@@ -70,6 +72,19 @@ class PostgresBoardRepositoryTest {
         }
 
         assertEquals(listOf("B", "a"), sortKeys)
+    }
+
+    @Test
+    fun `strokes come back with their drawing card, from the bottom one to the top one`() = runTest {
+        val drawingId = Uuid.random().toString()
+        save(sequenceNumber = 1, annaId, mutationId = 1, addCard(drawingId, CardType.DRAWING))
+        save(sequenceNumber = 2, annaId, mutationId = 2, addStroke(drawingId))
+        save(sequenceNumber = 3, benId, mutationId = 1, addStroke(drawingId))
+
+        val savedBoard = repository.loadBoard(houseId)
+
+        assertEquals(board, savedBoard.board)
+        assertEquals(listOf(2L, 3L), savedBoard.board.cards.single().strokes.map { stroke -> stroke.z })
     }
 
     @Test
@@ -147,9 +162,17 @@ class PostgresBoardRepositoryTest {
         board = updatedBoard
     }
 
-    private fun addCard(cardId: String) = BoardOperation.AddCard(
+    private fun addStroke(cardId: String) = BoardOperation.AddStroke(
         cardId = cardId,
-        cardType = CardType.TEXT,
+        strokeId = Uuid.random().toString(),
+        points = listOf(StrokePoint(x = 10, y = 20), StrokePoint(x = 30, y = 40)),
+        color = StrokeColor.RED,
+        width = 4f,
+    )
+
+    private fun addCard(cardId: String, cardType: CardType = CardType.TEXT) = BoardOperation.AddCard(
+        cardId = cardId,
+        cardType = cardType,
         x = 100f,
         y = 200f,
         color = CardColor.YELLOW,

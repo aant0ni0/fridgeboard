@@ -12,6 +12,7 @@ data class Card(
     val color: CardColor,
     val text: String = "",
     val title: String = "",
+    val strokes: List<Stroke> = emptyList(),
 )
 
 @Serializable

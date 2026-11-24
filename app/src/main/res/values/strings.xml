@@ -13,6 +13,8 @@
     <string name="color_blue">Blue</string>
     <string name="color_green">Green</string>
     <string name="fridge_full">The fridge is full – remove something</string>
+    <string name="drawing_full">This drawing is full – start a new drawing card</string>
+    <string name="board_drawings_full">The fridge has too many drawings – delete some to draw more</string>
     <string name="card_not_found">This card is no longer on the board</string>
     <string name="change_not_allowed">This change is not allowed</string>
     <string name="card_locked">Someone else is using this card</string>

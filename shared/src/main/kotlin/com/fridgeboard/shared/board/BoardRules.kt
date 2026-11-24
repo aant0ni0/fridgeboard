@@ -6,6 +6,11 @@ object BoardRules {
     const val CARD_SIZE = 200f
     const val MAX_CARDS = 40
     const val MAX_TEXT_LENGTH = 500
+    const val MAX_STROKES_PER_CARD = 150
+    const val MAX_STROKES_PER_BOARD = 600
+    const val MAX_POINTS_PER_STROKE = 300
+    const val MIN_STROKE_WIDTH = 1f
+    const val MAX_STROKE_WIDTH = 20f
 
     // PostgreSQL rejects this character in text and JSON columns.
     private const val NULL_CHARACTER = '\u0000'
@@ -28,6 +33,8 @@ object BoardRules {
         is BoardOperation.SetCardColor -> rejectIfMissing(board, operation.cardId)
 
         is BoardOperation.DeleteCard -> rejectIfMissing(board, operation.cardId)
+
+        is BoardOperation.AddStroke -> strokeRejectionReason(board, operation)
     }
 
     // Expects an operation that passed validate().
@@ -60,12 +67,48 @@ object BoardRules {
             is BoardOperation.DeleteCard -> board.copy(
                 cards = board.cards.filterNot { card -> card.id == operation.cardId },
             )
+
+            is BoardOperation.AddStroke -> board.updateCard(operation.cardId) { card ->
+                val newStroke = Stroke(
+                    id = operation.strokeId,
+                    points = operation.points,
+                    color = operation.color,
+                    width = operation.width,
+                    z = sequenceNumber,
+                )
+                card.copy(strokes = card.strokes + newStroke)
+            }
         }
+
+    // The limits keep a drawing card and the whole board small enough to store and load (D50).
+    private fun strokeRejectionReason(board: BoardState, operation: BoardOperation.AddStroke): RejectionReason? {
+        val card = board.findCard(operation.cardId) ?: return RejectionReason.NOT_FOUND
+        if (card.type != CardType.DRAWING) return RejectionReason.INVALID
+        if (operation.points.isEmpty() || operation.points.size > MAX_POINTS_PER_STROKE) return RejectionReason.INVALID
+        if (!operation.points.all { point -> isOnCard(point) }) return RejectionReason.INVALID
+        if (operation.width !in MIN_STROKE_WIDTH..MAX_STROKE_WIDTH) return RejectionReason.INVALID
+        if (board.hasStroke(operation.strokeId)) return RejectionReason.INVALID
+        if (card.strokes.size >= MAX_STROKES_PER_CARD) return RejectionReason.CARD_STROKE_LIMIT
+        if (board.strokeCount() >= MAX_STROKES_PER_BOARD) return RejectionReason.BOARD_STROKE_LIMIT
+        return null
+    }
+
+    private fun isOnCard(point: StrokePoint): Boolean {
+        val cardSize = CARD_SIZE.toInt()
+        return point.x in 0..cardSize && point.y in 0..cardSize
+    }
+
+    private fun BoardState.hasStroke(strokeId: String): Boolean =
+        cards.any { card -> card.strokes.any { stroke -> stroke.id == strokeId } }
+
+    private fun BoardState.strokeCount(): Int = cards.sumOf { card -> card.strokes.size }
 
     private fun rejectIfMissing(board: BoardState, cardId: String): RejectionReason? =
         if (board.hasCard(cardId)) null else RejectionReason.NOT_FOUND
 
     private fun BoardState.hasCard(cardId: String): Boolean = cards.any { card -> card.id == cardId }
+
+    private fun BoardState.findCard(cardId: String): Card? = cards.find { card -> card.id == cardId }
 
     private fun BoardState.updateCard(cardId: String, change: (Card) -> Card): BoardState =
         copy(cards = cards.map { card -> if (card.id == cardId) change(card) else card })
