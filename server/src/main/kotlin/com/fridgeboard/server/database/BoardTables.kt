@@ -24,6 +24,7 @@ object CardTable : Table("card") {
     val z = long("z")
     val color = enumerationByName<CardColor>("color", length = 32)
     val text = text("text")
+    val title = text("title")
     val deleted = bool("deleted")
 
     override val primaryKey = PrimaryKey(boardId, id)

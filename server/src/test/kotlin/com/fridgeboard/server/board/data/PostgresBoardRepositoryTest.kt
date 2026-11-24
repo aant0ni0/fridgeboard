@@ -6,6 +6,7 @@ import com.fridgeboard.server.database.HouseTable
 import com.fridgeboard.shared.board.BoardOperation
 import com.fridgeboard.shared.board.BoardRules
 import com.fridgeboard.shared.board.BoardState
+import com.fridgeboard.shared.board.Card
 import com.fridgeboard.shared.board.CardColor
 import com.fridgeboard.shared.board.CardType
 import kotlin.test.Test
@@ -35,6 +36,40 @@ class PostgresBoardRepositoryTest {
         assertEquals(board, savedBoard.board)
         assertEquals(2, savedBoard.lastSequenceNumber)
         assertEquals(mapOf(annaId to 1L, benId to 7L), savedBoard.lastMutationIdByClient)
+    }
+
+    @Test
+    fun `title of a list card comes back after loading`() = runTest {
+        val listCard = Card(milkId, CardType.LIST, x = 100f, y = 200f, z = 1, CardColor.YELLOW, title = "Shopping")
+        val addList = BoardOperation.AddCard(milkId, CardType.LIST, x = 100f, y = 200f, color = CardColor.YELLOW)
+
+        repository.save(houseId, LoggedOperation(1, annaId, 1, addList), BoardState(listOf(listCard)))
+
+        assertEquals(listOf(listCard), repository.loadBoard(houseId).board.cards)
+    }
+
+    // Fractional keys must be compared byte by byte, where uppercase letters come before lowercase ones.
+    @Test
+    fun `list items are ordered by their keys byte by byte`() = runTest {
+        save(sequenceNumber = 1, annaId, mutationId = 1, addCard(milkId))
+
+        val sortKeys = transaction(TestDatabase.migratedDatabase) {
+            for (sortKey in listOf("a", "B")) {
+                exec(
+                    "INSERT INTO list_item (id, board_id, card_id, sort_key) " +
+                        "SELECT '${Uuid.random()}', board_id, id, '$sortKey' FROM card WHERE id = '$milkId'",
+                )
+            }
+            val loadedKeys = mutableListOf<String>()
+            exec("SELECT sort_key FROM list_item WHERE card_id = '$milkId' ORDER BY sort_key") { resultSet ->
+                while (resultSet.next()) {
+                    loadedKeys.add(resultSet.getString("sort_key"))
+                }
+            }
+            loadedKeys
+        }
+
+        assertEquals(listOf("B", "a"), sortKeys)
     }
 
     @Test
