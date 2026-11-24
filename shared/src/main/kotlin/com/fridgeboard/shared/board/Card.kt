@@ -11,11 +11,14 @@ data class Card(
     val z: Long,
     val color: CardColor,
     val text: String = "",
+    val title: String = "",
 )
 
 @Serializable
 enum class CardType {
     TEXT,
+    LIST,
+    DRAWING,
 }
 
 @Serializable

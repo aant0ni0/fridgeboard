@@ -122,12 +122,11 @@ Logic first (2.1 – 2.3), then plumbing (2.4 – 2.7b), then resilience (2.8 �
 ## Stage 4 – Drawing and lists (14 – 23 Dec)
 
 - [x] **4.0 Card type menu** – "+" opens a menu with Text, List and Drawing ([D47](decisions.md#d47))
-- [ ] **4.0b Shared lock** for list and drawing cards: several holders, light border with their names, deleting still refused ([D48](decisions.md#d48))
-- [ ] **4.1 Migration** `V2__strokes_and_list_items.sql` ([D13](decisions.md#d13))
+- [x] **4.1 Migration** `V3__strokes_and_list_items.sql` and the `LIST` and `DRAWING` card types ([D13](decisions.md#d13), [D49](decisions.md#d49))
 - [ ] **4.1b Split board queries into one DAO per table** – the repository keeps the transaction ([D33](decisions.md#d33))
-- [ ] **4.2 Drawing card** – strokes on a `Canvas`, live `stroke.progress`, `stroke.add` on finish ([S3](decisions.md#s3))
+- [ ] **4.2 Drawing card** – strokes on a `Canvas`, live `stroke.progress`, `stroke.add` on finish ([S3](decisions.md#s3)); the shared lock comes with it, as the first card that uses it: several holders, a light border with their names, deleting still refused ([D48](decisions.md#d48)); points closer than a few units are skipped while drawing; limits on strokes, with a test that measures the size and serialization time of a full board ([D50](decisions.md#d50))
 - [ ] **4.3 Eraser** – removes whole strokes
-- [ ] **4.4 List card** – title; add, edit, check, delete items ([S5](decisions.md#s5))
+- [ ] **4.4 List card** – title; add, edit, check, delete items ([S5](decisions.md#s5)); limits on items and on the title ([D50](decisions.md#d50))
 - [ ] **4.5 List reordering** with fractional indexing, ties broken by ID ([D20](decisions.md#d20))
 - [ ] **4.6 Convergence test** extended with strokes and list items
 

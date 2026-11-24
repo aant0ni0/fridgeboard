@@ -113,6 +113,7 @@ class PostgresBoardRepository(private val database: Database) : BoardRepository 
             row[CardTable.z] = card.z
             row[CardTable.color] = card.color
             row[CardTable.text] = card.text
+            row[CardTable.title] = card.title
             row[CardTable.deleted] = false
         }
     }
@@ -139,6 +140,7 @@ class PostgresBoardRepository(private val database: Database) : BoardRepository 
         z = this[CardTable.z],
         color = this[CardTable.color],
         text = this[CardTable.text],
+        title = this[CardTable.title],
     )
 
     private fun ResultRow.toLoggedOperation(): LoggedOperation = LoggedOperation(

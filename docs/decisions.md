@@ -6,7 +6,7 @@ This document records every significant technical decision made for Fridgeboard:
 
 - **T1–T11** – foundational decisions from the technical discovery (October 2026).
 - **S1–S7** – synchronization and conflict rules.
-- **D1–D48** – detailed design decisions made before implementation (October–November 2026).
+- **D1–D50** – detailed design decisions made before implementation (October–November 2026).
 - A decision is never silently changed. If it is revised, the old entry stays and points to the new one (**Amended by** / **Detailed in**).
 
 ## Index
@@ -79,6 +79,8 @@ This document records every significant technical decision made for Fridgeboard:
 | [D46](#d46) | Text is saved while typing, 0.5 s after the last keystroke | Accepted |
 | [D47](#d47) | The "+" button opens a menu to choose the card type | Accepted |
 | [D48](#d48) | List and drawing cards take a shared lock | Accepted |
+| [D49](#d49) | Exact columns of the stroke and list item tables | Accepted |
+| [D50](#d50) | Limits on strokes and list items | Accepted |
 
 ---
 
@@ -351,6 +353,8 @@ list_item (id, card_id, text, checked, sort_key, deleted)
 
 - **Why:** One protocol operation maps to one operation on one row (`INSERT` / `UPDATE`) instead of read–modify–write of a whole JSON document. PostgreSQL rewrites the entire JSONB value on every change, and large values move to TOAST storage, which causes bloat under frequent updates. JSONB stays only for stroke points, which are written once and never changed.
 - **Note:** correctness would be guaranteed by [D11](#d11) either way; the gain is performance and simpler code.
+
+*Amended by [D49](#d49): the exact columns, keys and sort order of `stroke` and `list_item`.*
 
 ### D14
 
@@ -754,3 +758,50 @@ Server repositories sit behind interfaces (e.g. `OperationRepository`) with a Po
 - **Why:** list items and strokes never conflict ([S5](#s5), [S3](#s3)), so several people may edit at once, but the app still needs to know who is in the card for the border and for S4. The lock machinery already handles renewal, expiry and disconnects, so no new kind of message is needed. The existing ones change: `lock.changed` and the `locks` in `snapshot` / `sync` carry a list of holders (`holderMemberIds`) instead of one.
 - **Rejected:** bringing back `focus` (a second mechanism for the same thing, with its own cleanup, that could disagree with the locks).
 - **Revisit when:** text cards get real-time co-editing (stretch goal: CRDT), after which a text card could also take a shared lock.
+
+### D49
+
+**The exact shape of the stroke and list item tables** (amends [D13](#d13)). Added by migration `V3__strokes_and_list_items.sql`, because `V2` already creates `member`.
+
+| Table | Column | Type | Notes |
+|---|---|---|---|
+| `card` | `title` | `TEXT NOT NULL DEFAULT ''` | new: the title of a list card |
+| `stroke` | `board_id`, `id` | `UUID NOT NULL` | primary key |
+| | `card_id` | `UUID NOT NULL` | `(board_id, card_id)` → `card (board_id, id)` |
+| | `points` | `JSONB NOT NULL` | the points `x, y` of the stroke, written once |
+| | `color` | `TEXT NOT NULL` | |
+| | `width` | `REAL NOT NULL` | |
+| | `z` | `BIGINT NOT NULL` | drawing order: the sequence number of the change that added it |
+| | `deleted` | `BOOLEAN NOT NULL DEFAULT FALSE` | the eraser removes whole strokes ([S3](#s3)) |
+| `list_item` | `board_id`, `id` | `UUID NOT NULL` | primary key |
+| | `card_id` | `UUID NOT NULL` | `(board_id, card_id)` → `card (board_id, id)` |
+| | `text` | `TEXT NOT NULL DEFAULT ''` | |
+| | `checked` | `BOOLEAN NOT NULL DEFAULT FALSE` | |
+| | `sort_key` | `TEXT COLLATE "C" NOT NULL` | order on the list ([D20](#d20)) |
+| | `deleted` | `BOOLEAN NOT NULL DEFAULT FALSE` | |
+
+- `sort_key` uses the `"C"` collation, so PostgreSQL compares keys byte by byte, the same way as Kotlin. The default collation follows language rules and would order fractional keys differently.
+- The card key is `(board_id, id)`, so a stroke or an item points to its card with both columns.
+- A stroke has `z` like a card: later strokes are drawn on top.
+- The phone needs no new tables: Room keeps each card as one JSON row ([D21](#d21)), and the strokes and items go inside it.
+- **Not added:** `created_at` / `updated_at` (the order comes from sequence numbers, and the history is in `operation`); the author of a stroke or item (it is in `operation` and not shown); a `CHECK` on `type` (types are checked by `BoardRules`, like colors).
+
+### D50
+
+**Strokes, list items and list titles have limits**, constants in `BoardRules` next to `MAX_CARDS` ([D27](#d27)):
+
+| Limit | Value |
+|---|---|
+| Strokes per drawing card | 150 |
+| Strokes on the whole board | 600 |
+| Points per stroke | 300 |
+| Items per list card | 50 |
+| Characters per list item | 200 |
+| Characters in a list title | 100 |
+
+- Stroke points are whole numbers of board units (1 unit = 1 dp), which is precise enough for drawing and keeps the JSON short: about 18 bytes per point.
+- While drawing, the app skips a point closer than a few board units to the previous one. The stroke looks the same with several times fewer points, so the limits are practically never reached.
+- A change over a limit is refused with `INVALID`. The app limits what can be entered in the same way and shows a gentle message, for example "This drawing is full – start a new drawing card", like "The fridge is full" for cards. Each constant is added together with the change it limits (strokes in 4.2, list items and titles in 4.4).
+- **Why:** Room keeps a card as one row, and Android cannot read a row much bigger than about 2 MB; a full drawing card is about 0.8 MB (150 × 300 points × 18 bytes). The `snapshot` carries the whole board in one message, so the limit for the whole board keeps its worst case at about 3.2 MB (600 × 300 × 18 bytes) instead of 32 MB (40 full drawing cards). A real fridge drawing has tens of strokes and stays well under 1 MB. Commercial boards also have limits set high enough not to be noticed: Jamboard 20 frames per board, Miro 100,000 objects.
+- The server already accepts list and drawing cards from a modified app, before their editors exist (4.2, 4.4). Accepted: such a card cannot be edited but can be deleted, and the app does not offer these types yet ([D47](#d47)).
+- **Revisit when:** the test with a full board (step 4.2) or testing on real devices shows that the size or the loading time is too big; the values are in one place.
