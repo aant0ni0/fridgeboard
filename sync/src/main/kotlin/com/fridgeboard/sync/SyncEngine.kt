@@ -10,6 +10,7 @@ import com.fridgeboard.shared.protocol.LockPurpose
 import com.fridgeboard.shared.protocol.OnlineMember
 import com.fridgeboard.shared.protocol.ServerMessage
 import com.fridgeboard.shared.protocol.SyncTimings
+import com.fridgeboard.shared.protocol.requiredLockPurpose
 import kotlin.time.Duration
 import kotlin.time.TimeMark
 import kotlin.time.TimeSource
@@ -146,7 +147,7 @@ class SyncEngine(
                 transport.send(ClientMessage.AcquireLock(cardId, purpose))
             }
             for (pendingMutation in pendingMutations) {
-                sendMutation(pendingMutation)
+                resendMutation(pendingMutation)
             }
             showCurrentState()
         }
@@ -205,6 +206,20 @@ class SyncEngine(
             measureLatency(message.mutationId)
             dropPendingUpTo(message.mutationId)
         }
+    }
+
+    // A change made just before the connection was lost may have given its lock back already,
+    // so it takes the lock again only for itself. If someone else took the card meanwhile, it is refused.
+    private fun resendMutation(mutation: ClientMessage.Mutation) {
+        val cardId = mutation.operation.cardId
+        val requiredPurpose = mutation.operation.requiredLockPurpose()
+        if (requiredPurpose == null || cardId in requestedLockPurposeByCardId) {
+            sendMutation(mutation)
+            return
+        }
+        transport.send(ClientMessage.AcquireLock(cardId, requiredPurpose))
+        sendMutation(mutation)
+        transport.send(ClientMessage.ReleaseLock(cardId))
     }
 
     private fun sendMutation(mutation: ClientMessage.Mutation) {

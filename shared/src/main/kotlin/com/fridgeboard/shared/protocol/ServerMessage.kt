@@ -47,7 +47,8 @@ sealed interface ServerMessage {
 
     @Serializable
     @SerialName("lock.denied")
-    data class LockDenied(val cardId: String, val holderName: String) : ServerMessage
+    // holderName is null when the lock was lost and nobody else holds the card.
+    data class LockDenied(val cardId: String, val holderName: String? = null) : ServerMessage
 
     @Serializable
     @SerialName("lock.changed")

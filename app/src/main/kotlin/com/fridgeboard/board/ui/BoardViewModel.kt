@@ -275,7 +275,12 @@ class BoardViewModel @Inject constructor(private val boardRepository: BoardRepos
         if (openCardId.value == lockDenial.cardId) {
             openCardId.value = null
         }
-        message.value = BoardMessage(R.string.card_used_by, lockDenial.holderName)
+        val holderName = lockDenial.holderName
+        if (holderName == null) {
+            message.value = BoardMessage(R.string.card_locked)
+            return
+        }
+        message.value = BoardMessage(R.string.card_used_by, holderName)
     }
 
     // A card someone else is using is refused with their name, when this phone knows who it is.

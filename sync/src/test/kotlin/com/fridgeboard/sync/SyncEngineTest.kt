@@ -304,6 +304,25 @@ class SyncEngineTest {
     }
 
     @Test
+    fun `change whose lock was already given back takes it again when resent after a reconnect`() = runTest {
+        engine.submit(addCard("milk"))
+        engine.acquireLock("milk", LockPurpose.MOVE)
+        engine.submit(BoardOperation.MoveCard("milk", x = 10f, y = 20f))
+        engine.releaseLock("milk")
+
+        engine.onConnected()
+
+        val expected = listOf(
+            ClientMessage.Hello(CLIENT_ID, 0),
+            ClientMessage.Mutation(1, addCard("milk")),
+            ClientMessage.AcquireLock("milk", LockPurpose.MOVE),
+            ClientMessage.Mutation(2, BoardOperation.MoveCard("milk", x = 10f, y = 20f)),
+            ClientMessage.ReleaseLock("milk"),
+        )
+        assertEquals(expected, transport.sentMessages)
+    }
+
+    @Test
     fun `held locks are renewed only while connected`() = runTest {
         engine.acquireLock("milk", LockPurpose.EDIT_TEXT)
         engine.renewLocks()
