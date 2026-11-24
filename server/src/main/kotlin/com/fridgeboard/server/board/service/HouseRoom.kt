@@ -14,6 +14,7 @@ import com.fridgeboard.shared.protocol.OnlineMember
 import com.fridgeboard.shared.protocol.SequencedOperation
 import com.fridgeboard.shared.protocol.ServerMessage
 import com.fridgeboard.shared.protocol.SyncTimings
+import com.fridgeboard.shared.protocol.requiredLockPurpose
 import kotlin.time.TimeMark
 import kotlin.time.TimeSource
 import kotlinx.coroutines.NonCancellable
@@ -139,8 +140,14 @@ class HouseRoom private constructor(
 
     suspend fun renewLock(clientId: String, cardId: String) {
         mutex.withLock {
-            val lock = lockByCardId[cardId] ?: return
-            if (lock.clientId != clientId || lock.isExpired()) return
+            val lock = lockByCardId[cardId]
+            val holdsLock = lock != null && lock.clientId == clientId && !lock.isExpired()
+            if (!holdsLock) {
+                // The phone still edits a card whose lock it lost, for example after a long pause, so it is told to stop.
+                val holderName = lockHeldBySomeoneElse(clientId, cardId)?.holderName
+                sendTo(clientId, ServerMessage.LockDenied(cardId, holderName))
+                return
+            }
 
             lockByCardId[cardId] = lock.copy(expiresAt = newExpiryTime())
         }
@@ -223,12 +230,10 @@ class HouseRoom private constructor(
     // Deleting needs no lock of its own, but a card someone else is using cannot be deleted (S4).
     private fun lockRejectionReason(clientId: String, mutation: ClientMessage.Mutation): RejectionReason? {
         val cardId = mutation.operation.cardId
-        return when (mutation.operation) {
-            is BoardOperation.MoveCard -> rejectUnlessHeld(clientId, cardId, LockPurpose.MOVE)
-            is BoardOperation.SetCardText -> rejectUnlessHeld(clientId, cardId, LockPurpose.EDIT_TEXT)
-            is BoardOperation.DeleteCard -> rejectIfHeldBySomeoneElse(clientId, cardId)
-            is BoardOperation.AddCard, is BoardOperation.SetCardColor -> null
-        }
+        if (mutation.operation is BoardOperation.DeleteCard) return rejectIfHeldBySomeoneElse(clientId, cardId)
+
+        val requiredPurpose = mutation.operation.requiredLockPurpose() ?: return null
+        return rejectUnlessHeld(clientId, cardId, requiredPurpose)
     }
 
     private fun rejectUnlessHeld(clientId: String, cardId: String, purpose: LockPurpose): RejectionReason? {

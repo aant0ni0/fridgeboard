@@ -9,8 +9,8 @@ import com.fridgeboard.shared.board.Card
 import com.fridgeboard.shared.board.CardColor
 import com.fridgeboard.shared.board.CardType
 import com.fridgeboard.shared.protocol.ClientMessage
-import com.fridgeboard.shared.protocol.LockPurpose
 import com.fridgeboard.shared.protocol.ServerMessage
+import com.fridgeboard.shared.protocol.requiredLockPurpose
 import com.fridgeboard.sync.SyncEngine
 import com.fridgeboard.sync.Transport
 import kotlin.random.Random
@@ -138,22 +138,21 @@ private class HouseSimulation(private val houseRoom: HouseRoom, private val rand
                 houseRoom.receive(phone.clientId, message)
             }
 
-            is ClientMessage.AcquireLock,
+            // Sent by the engine around a change it resends after a reconnect.
+            is ClientMessage.AcquireLock -> houseRoom.acquireLock(phone.clientId, phone.member, message)
+
+            is ClientMessage.ReleaseLock -> houseRoom.releaseLock(phone.clientId, message.cardId)
+
             is ClientMessage.RenewLock,
-            is ClientMessage.ReleaseLock,
             is ClientMessage.DragCard,
-            -> error("Phones in this test do not use locks or drag cards")
+            -> error("Phones in this test do not renew locks or drag cards")
         }
         return true
     }
 
     // A phone takes the lock right before moving or editing a card. Another phone holding it gets the change rejected.
     private suspend fun acquireNeededLock(phone: Phone, operation: BoardOperation) {
-        val purpose = when (operation) {
-            is BoardOperation.MoveCard -> LockPurpose.MOVE
-            is BoardOperation.SetCardText -> LockPurpose.EDIT_TEXT
-            else -> return
-        }
+        val purpose = operation.requiredLockPurpose() ?: return
         houseRoom.acquireLock(phone.clientId, phone.member, ClientMessage.AcquireLock(operation.cardId, purpose))
     }
 

@@ -307,6 +307,19 @@ class BoardViewModelTest {
     }
 
     @Test
+    fun `open card whose lock was lost is closed`() = runTest {
+        val viewModel = startedViewModel()
+        viewModel.addCard(visibleCenter)
+        val card = viewModel.uiState.value.cards.first()
+        openCardWithLock(viewModel, card.id)
+
+        syncEngine.receive(ServerMessage.LockDenied(card.id))
+
+        assertNull(viewModel.uiState.value.openCard)
+        assertEquals(BoardMessage(R.string.card_locked), viewModel.uiState.value.message)
+    }
+
+    @Test
     fun `card used by someone else shows their name`() = runTest {
         val viewModel = startedViewModel()
         viewModel.addCard(visibleCenter)

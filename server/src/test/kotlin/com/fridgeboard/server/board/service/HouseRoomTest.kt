@@ -329,6 +329,33 @@ class HouseRoomTest {
     }
 
     @Test
+    fun `renewing a lock that expired tells the phone to stop`() = runTest {
+        val timeSource = TestTimeSource()
+        val room = roomWithMilkCard(timeSource)
+        val annaOutbox = joinedOutbox(room, clientId = "anna")
+        room.acquireLock("anna", ANNA, acquireLock("milk", LockPurpose.EDIT_TEXT))
+        annaOutbox.receivedMessages()
+
+        timeSource += 15.seconds
+        room.renewLock("anna", "milk")
+
+        assertEquals(listOf<ServerMessage>(ServerMessage.LockDenied("milk")), annaOutbox.receivedMessages())
+    }
+
+    @Test
+    fun `renewing a lock someone else took says who has it`() = runTest {
+        val room = roomWithMilkCard()
+        val annaOutbox = joinedOutbox(room, clientId = "anna")
+        joinedOutbox(room, clientId = "ben")
+        room.acquireLock("ben", BEN, acquireLock("milk", LockPurpose.EDIT_TEXT))
+        annaOutbox.receivedMessages()
+
+        room.renewLock("anna", "milk")
+
+        assertEquals(listOf<ServerMessage>(ServerMessage.LockDenied("milk", "Ben")), annaOutbox.receivedMessages())
+    }
+
+    @Test
     fun `released lock lets another phone take the card`() = runTest {
         val room = roomWithMilkCard()
         joinedOutbox(room, clientId = "anna")

@@ -245,6 +245,10 @@ See [Rejection reasons](#7-rejection-reasons). The app shows its own translated 
 { "type": "lock.denied", "cardId": "9a8b…", "holderName": "Ben" }
 ```
 
+`lock.denied` is also the answer to `lock.renew` for a lock this phone no longer holds, for example one that expired: the app stops editing the card. `holderName` is left out when nobody else holds the card.
+
+After a reconnect, a pending change that needs a lock the app has already given back is sent between its own `lock.acquire` and `lock.release`.
+
 ### `lock.changed`
 
 Broadcast whenever a lock is taken, released or expires, so every app can show who is editing.
