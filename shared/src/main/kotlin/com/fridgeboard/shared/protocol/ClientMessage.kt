@@ -45,6 +45,11 @@ enum class LockPurpose {
 // another phone holds the card.
 fun BoardOperation.requiredLockPurpose(): LockPurpose? = when (this) {
     is BoardOperation.MoveCard -> LockPurpose.MOVE
+
     is BoardOperation.SetCardText -> LockPurpose.EDIT_TEXT
+
     is BoardOperation.AddCard, is BoardOperation.SetCardColor, is BoardOperation.DeleteCard -> null
+
+    // Strokes never conflict (S3), so drawing needs no lock of its own.
+    is BoardOperation.AddStroke -> null
 }

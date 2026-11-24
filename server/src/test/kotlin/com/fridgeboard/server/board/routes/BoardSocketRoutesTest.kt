@@ -6,6 +6,8 @@ import com.fridgeboard.shared.board.BoardOperation
 import com.fridgeboard.shared.board.CardColor
 import com.fridgeboard.shared.board.CardType
 import com.fridgeboard.shared.board.RejectionReason
+import com.fridgeboard.shared.board.StrokeColor
+import com.fridgeboard.shared.board.StrokePoint
 import com.fridgeboard.shared.protocol.ClientMessage
 import com.fridgeboard.shared.protocol.CreateHouseRequest
 import com.fridgeboard.shared.protocol.CreateHouseResponse
@@ -197,6 +199,30 @@ class BoardSocketRoutesTest {
             receiveMessage()
 
             sendMessage(addCard(cardId = "milk"))
+
+            val error = assertIs<ServerMessage.Error>(receiveMessage())
+            assertEquals(ProtocolErrorCode.INVALID_MESSAGE, error.code)
+            assertTrue(incoming.receiveCatching().isClosed)
+        }
+    }
+
+    @Test
+    fun `stroke id that is not a UUID gets an error and the connection closes`() = testApplication {
+        val client = startServer()
+        val house = createHouse(client)
+
+        client.webSocket("/ws", request = { bearerAuth(house.token) }) {
+            sayHello()
+            receiveMessage()
+
+            val stroke = BoardOperation.AddStroke(
+                cardId = Uuid.random().toString(),
+                strokeId = "abc",
+                points = listOf(StrokePoint(x = 10, y = 20)),
+                color = StrokeColor.BLACK,
+                width = 4f,
+            )
+            sendMessage(ClientMessage.Mutation(1, stroke))
 
             val error = assertIs<ServerMessage.Error>(receiveMessage())
             assertEquals(ProtocolErrorCode.INVALID_MESSAGE, error.code)

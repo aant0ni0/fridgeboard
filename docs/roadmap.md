@@ -123,8 +123,10 @@ Logic first (2.1 – 2.3), then plumbing (2.4 – 2.7b), then resilience (2.8 �
 
 - [x] **4.0 Card type menu** – "+" opens a menu with Text, List and Drawing ([D47](decisions.md#d47))
 - [x] **4.1 Migration** `V3__strokes_and_list_items.sql` and the `LIST` and `DRAWING` card types ([D13](decisions.md#d13), [D49](decisions.md#d49))
-- [ ] **4.1b Split board queries into one DAO per table** – the repository keeps the transaction ([D33](decisions.md#d33))
-- [ ] **4.2 Drawing card** – strokes on a `Canvas`, live `stroke.progress`, `stroke.add` on finish ([S3](decisions.md#s3)); the shared lock comes with it, as the first card that uses it: several holders, a light border with their names, deleting still refused ([D48](decisions.md#d48)); points closer than a few units are skipped while drawing; limits on strokes, with a test that measures the size and serialization time of a full board ([D50](decisions.md#d50))
+- [x] **4.2a Strokes on the server** – `Stroke` model, `stroke.add` with the limits on strokes, one row per stroke; the board queries split into one DAO per table, the repository keeps the transaction ([S3](decisions.md#s3), [D33](decisions.md#d33), [D50](decisions.md#d50)); a test measures the size and serialization time of a full board
+- [ ] **4.2b Drawing editor** – the open drawing card shows its strokes on a `Canvas` and records new ones; points closer than a few units are skipped; "Drawing" enabled in the "+" menu ([D47](decisions.md#d47))
+- [ ] **4.2c Live drawing** – the stroke being drawn reaches the others every 50 ms as `stroke.progress`, never stored ([T9](decisions.md#t9))
+- [ ] **4.2d Shared lock** – several people draw on one card at once; a light border with their names; deleting still refused ([D48](decisions.md#d48))
 - [ ] **4.3 Eraser** – removes whole strokes
 - [ ] **4.4 List card** – title; add, edit, check, delete items ([S5](decisions.md#s5)); limits on items and on the title ([D50](decisions.md#d50))
 - [ ] **4.5 List reordering** with fractional indexing, ties broken by ID ([D20](decisions.md#d20))

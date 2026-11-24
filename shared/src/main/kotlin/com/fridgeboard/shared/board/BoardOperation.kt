@@ -36,4 +36,14 @@ sealed interface BoardOperation {
     @Serializable
     @SerialName("card.delete")
     data class DeleteCard(override val cardId: String) : BoardOperation
+
+    @Serializable
+    @SerialName("stroke.add")
+    data class AddStroke(
+        override val cardId: String,
+        val strokeId: String,
+        val points: List<StrokePoint>,
+        val color: StrokeColor,
+        val width: Float,
+    ) : BoardOperation
 }

@@ -4,6 +4,7 @@ import com.fridgeboard.server.board.service.HouseRoom
 import com.fridgeboard.server.board.service.HouseRoomRegistry
 import com.fridgeboard.server.house.data.Member
 import com.fridgeboard.server.house.routes.DEVICE_TOKEN_AUTHENTICATION
+import com.fridgeboard.shared.board.BoardOperation
 import com.fridgeboard.shared.protocol.ClientMessage
 import com.fridgeboard.shared.protocol.ProtocolErrorCode
 import com.fridgeboard.shared.protocol.ServerMessage
@@ -113,7 +114,16 @@ private fun readSessionMessage(frame: Frame): ClientMessage? {
         is ClientMessage.DragCard -> message.cardId
     }
     if (!isUuid(cardId)) return null
+    if (!hasValidStrokeId(message)) return null
     return message
+}
+
+// A stroke id becomes a database key, like a card id.
+private fun hasValidStrokeId(message: ClientMessage): Boolean {
+    if (message !is ClientMessage.Mutation) return true
+    val operation = message.operation
+    if (operation !is BoardOperation.AddStroke) return true
+    return isUuid(operation.strokeId)
 }
 
 private fun decodeClientMessage(frame: Frame): ClientMessage? {
