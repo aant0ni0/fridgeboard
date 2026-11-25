@@ -84,6 +84,38 @@ class StrokeRulesTest {
     }
 
     @Test
+    fun `erased stroke disappears and the others stay`() {
+        val withFirst = BoardRules.applyOperation(boardWithDrawing(), addStroke("first"), sequenceNumber = 2)
+        val withBoth = BoardRules.applyOperation(withFirst, addStroke("second"), sequenceNumber = 3)
+        val eraseFirst = BoardOperation.DeleteStroke(cardId = "drawing", strokeId = "first")
+
+        assertNull(BoardRules.validate(withBoth, eraseFirst))
+        val afterErase = BoardRules.applyOperation(withBoth, eraseFirst, sequenceNumber = 4)
+
+        assertEquals(listOf("second"), afterErase.cards.single().strokes.map { stroke -> stroke.id })
+    }
+
+    @Test
+    fun `erasing a stroke that is already gone is accepted and changes nothing`() {
+        val board = boardWithDrawing()
+        val eraseMissing = BoardOperation.DeleteStroke(cardId = "drawing", strokeId = "gone")
+
+        assertNull(BoardRules.validate(board, eraseMissing))
+        assertEquals(board, BoardRules.applyOperation(board, eraseMissing, sequenceNumber = 2))
+    }
+
+    @Test
+    fun `erasing on a text card or a missing card is refused`() {
+        val board = BoardRules.applyOperation(BoardState(), addCard("note", CardType.TEXT), sequenceNumber = 1)
+
+        val onTextCard = BoardOperation.DeleteStroke(cardId = "note", strokeId = "first")
+        val onMissingCard = BoardOperation.DeleteStroke(cardId = "missing", strokeId = "first")
+
+        assertEquals(RejectionReason.INVALID, BoardRules.validate(board, onTextCard))
+        assertEquals(RejectionReason.NOT_FOUND, BoardRules.validate(board, onMissingCard))
+    }
+
+    @Test
     fun `stroke point is written as a pair of numbers`() {
         val json = Json.encodeToString(StrokePoint(x = 12, y = 30))
 

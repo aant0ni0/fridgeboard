@@ -127,7 +127,7 @@ Logic first (2.1 – 2.3), then plumbing (2.4 – 2.7b), then resilience (2.8 �
 - [x] **4.2b Drawing editor** – the open drawing card shows its strokes on a `Canvas` and records new ones; points closer than a few units are skipped; "Drawing" enabled in the "+" menu ([D47](decisions.md#d47))
 - [x] **4.2c Live drawing** – the stroke being drawn reaches the others every 50 ms as `stroke.progress`, never stored ([T9](decisions.md#t9))
 - [x] **4.2d Shared lock** – several people draw on one card at once; a light border with their names; deleting still refused ([D48](decisions.md#d48))
-- [ ] **4.3 Eraser** – removes whole strokes
+- [x] **4.3 Eraser** – removes whole strokes
 - [ ] **4.4 List card** – title; add, edit, check, delete items ([S5](decisions.md#s5)); limits on items and on the title ([D50](decisions.md#d50))
 - [ ] **4.5 List reordering** with fractional indexing, ties broken by ID ([D20](decisions.md#d20))
 - [ ] **4.6 Convergence test** extended with strokes and list items
@@ -163,3 +163,4 @@ Added in this order if there is time left. None of them is part of the MVP commi
 10. List / grid view of the board as an alternative layout
 11. Changing the invite code and removing a member from a house ([D34](decisions.md#d34))
 12. Production logging: JSON logs, a request ID in every line (Ktor `CallId`) and metrics with alerts – worth it only with a log collector, so after the cloud deployment (5)
+13. Eraser that removes parts of a stroke – the stroke is replaced by the pieces that are left; two people erasing parts of the same stroke at once need a rule so the erased parts do not come back ([S3](decisions.md#s3))

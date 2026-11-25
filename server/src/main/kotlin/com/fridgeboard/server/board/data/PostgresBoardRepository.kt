@@ -53,6 +53,8 @@ class PostgresBoardRepository(private val database: Database) : BoardRepository 
         when (operation) {
             is BoardOperation.AddStroke -> saveNewStroke(boardId, operation, updatedBoard)
 
+            is BoardOperation.DeleteStroke -> StrokeDao.markStrokeDeleted(boardId, operation.cardId, operation.strokeId)
+
             is BoardOperation.AddCard,
             is BoardOperation.MoveCard,
             is BoardOperation.SetCardText,

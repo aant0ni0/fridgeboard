@@ -298,7 +298,11 @@ class SyncEngine(
                 forgetStrokesBeingDrawnOn(operation.cardId)
             }
 
-            is BoardOperation.AddCard, is BoardOperation.SetCardText, is BoardOperation.SetCardColor -> Unit
+            is BoardOperation.AddCard,
+            is BoardOperation.SetCardText,
+            is BoardOperation.SetCardColor,
+            is BoardOperation.DeleteStroke,
+            -> Unit
         }
     }
 

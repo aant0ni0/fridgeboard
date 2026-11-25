@@ -88,6 +88,22 @@ class PostgresBoardRepositoryTest {
     }
 
     @Test
+    fun `erased stroke is not loaded`() = runTest {
+        val drawingId = Uuid.random().toString()
+        val erasedStroke = addStroke(drawingId)
+        val keptStroke = addStroke(drawingId)
+        save(sequenceNumber = 1, annaId, mutationId = 1, addCard(drawingId, CardType.DRAWING))
+        save(sequenceNumber = 2, annaId, mutationId = 2, erasedStroke)
+        save(sequenceNumber = 3, annaId, mutationId = 3, keptStroke)
+        save(sequenceNumber = 4, benId, mutationId = 1, BoardOperation.DeleteStroke(drawingId, erasedStroke.strokeId))
+
+        val savedBoard = repository.loadBoard(houseId)
+
+        assertEquals(board, savedBoard.board)
+        assertEquals(listOf(keptStroke.strokeId), savedBoard.board.cards.single().strokes.map { stroke -> stroke.id })
+    }
+
+    @Test
     fun `deleted card is not loaded`() = runTest {
         save(sequenceNumber = 1, annaId, mutationId = 1, addCard(milkId))
         save(sequenceNumber = 2, annaId, mutationId = 2, BoardOperation.DeleteCard(milkId))
