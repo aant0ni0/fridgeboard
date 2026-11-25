@@ -3,6 +3,8 @@ package com.fridgeboard.shared.protocol
 import com.fridgeboard.shared.board.BoardOperation
 import com.fridgeboard.shared.board.BoardState
 import com.fridgeboard.shared.board.RejectionReason
+import com.fridgeboard.shared.board.StrokeColor
+import com.fridgeboard.shared.board.StrokePoint
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 
@@ -65,6 +67,17 @@ sealed interface ServerMessage {
         val cardId: String,
         val x: Float,
         val y: Float,
+    ) : ServerMessage
+
+    @Serializable
+    @SerialName("stroke.progress")
+    data class StrokeBeingDrawn(
+        val memberId: String,
+        val cardId: String,
+        val strokeId: String,
+        val points: List<StrokePoint>,
+        val color: StrokeColor,
+        val width: Float,
     ) : ServerMessage
 
     @Serializable

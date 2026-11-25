@@ -76,6 +76,7 @@ private suspend fun DefaultWebSocketServerSession.receiveMessages(
             is ClientMessage.RenewLock -> houseRoom.renewLock(clientId, message.cardId)
             is ClientMessage.ReleaseLock -> houseRoom.releaseLock(clientId, message.cardId)
             is ClientMessage.DragCard -> houseRoom.forwardDrag(clientId, message)
+            is ClientMessage.StrokeProgress -> houseRoom.forwardStrokeProgress(clientId, member, message)
             is ClientMessage.Hello, null -> return closeWithInvalidMessage()
         }
     }
@@ -112,14 +113,16 @@ private fun readSessionMessage(frame: Frame): ClientMessage? {
         is ClientMessage.RenewLock -> message.cardId
         is ClientMessage.ReleaseLock -> message.cardId
         is ClientMessage.DragCard -> message.cardId
+        is ClientMessage.StrokeProgress -> message.cardId
     }
     if (!isUuid(cardId)) return null
     if (!hasValidStrokeId(message)) return null
     return message
 }
 
-// A stroke id becomes a database key, like a card id.
+// A stroke id becomes a database key and is sent to the other phones, like a card id.
 private fun hasValidStrokeId(message: ClientMessage): Boolean {
+    if (message is ClientMessage.StrokeProgress) return isUuid(message.strokeId)
     if (message !is ClientMessage.Mutation) return true
     val operation = message.operation
     if (operation !is BoardOperation.AddStroke) return true

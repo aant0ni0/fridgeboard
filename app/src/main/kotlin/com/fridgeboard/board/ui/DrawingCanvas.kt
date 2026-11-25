@@ -27,16 +27,19 @@ import com.fridgeboard.shared.board.StrokeColor
 import com.fridgeboard.shared.board.StrokePoint
 
 // The drawing area of an open drawing card. The saved strokes are in their own graphics layer, so they are drawn
-// again only when they change; while the finger moves, only the stroke under it is redrawn.
+// again only when they change; the strokes still being drawn, one's own and the others', are redrawn as they grow.
 @Composable
 fun DrawingCanvas(
     strokes: List<Stroke>,
+    strokesBeingDrawn: List<Stroke>,
     penColor: StrokeColor,
-    onStrokeFinished: (points: List<StrokePoint>) -> Unit,
+    onStrokeChanged: (strokeId: String, points: List<StrokePoint>) -> Unit,
+    onStrokeFinished: (strokeId: String, points: List<StrokePoint>) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     var strokeInProgress by remember { mutableStateOf<StrokeBuilder?>(null) }
     val currentPenColor by rememberUpdatedState(penColor)
+    val currentOnStrokeChanged by rememberUpdatedState(onStrokeChanged)
     val currentOnStrokeFinished by rememberUpdatedState(onStrokeFinished)
     val description = stringResource(R.string.drawing_area)
 
@@ -47,7 +50,8 @@ fun DrawingCanvas(
             .pointerInput(Unit) {
                 recordStrokes(
                     onStrokeStarted = { builder -> strokeInProgress = builder },
-                    onStrokeFinished = { points -> currentOnStrokeFinished(points) },
+                    onStrokeChanged = { builder -> currentOnStrokeChanged(builder.id, builder.points.toList()) },
+                    onStrokeFinished = { builder -> currentOnStrokeFinished(builder.id, builder.points.toList()) },
                     onFingerLifted = { strokeInProgress = null },
                 )
             },
@@ -60,6 +64,7 @@ fun DrawingCanvas(
             drawStrokes(strokes)
         }
         Canvas(modifier = Modifier.fillMaxSize()) {
+            drawStrokes(strokesBeingDrawn)
             val builder = strokeInProgress ?: return@Canvas
             drawStroke(builder.points, currentPenColor, STROKE_WIDTH)
         }
@@ -70,7 +75,8 @@ fun DrawingCanvas(
 // leaves a dot. A stroke that reaches the point limit is finished and drawing goes on as a new stroke.
 private suspend fun PointerInputScope.recordStrokes(
     onStrokeStarted: (StrokeBuilder) -> Unit,
-    onStrokeFinished: (List<StrokePoint>) -> Unit,
+    onStrokeChanged: (StrokeBuilder) -> Unit,
+    onStrokeFinished: (StrokeBuilder) -> Unit,
     onFingerLifted: () -> Unit,
 ) {
     awaitEachGesture {
@@ -94,14 +100,15 @@ private suspend fun PointerInputScope.recordStrokes(
             touch.consume()
             // A full stroke is split only when the finger goes on, so lifting it never leaves an extra dot.
             if (builder.isFull) {
-                onStrokeFinished(builder.points.toList())
+                onStrokeFinished(builder)
                 builder = StrokeBuilder(firstPoint = builder.points.last())
                 onStrokeStarted(builder)
             }
             builder.addTouch(touch.position)
+            onStrokeChanged(builder)
         }
 
-        onStrokeFinished(builder.points.toList())
+        onStrokeFinished(builder)
         onFingerLifted()
     }
 }

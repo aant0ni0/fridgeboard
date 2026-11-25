@@ -14,6 +14,7 @@ import com.fridgeboard.shared.board.Card
 import com.fridgeboard.shared.board.CardColor
 import com.fridgeboard.shared.board.CardType
 import com.fridgeboard.shared.board.RejectionReason
+import com.fridgeboard.shared.board.Stroke
 import com.fridgeboard.shared.board.StrokeColor
 import com.fridgeboard.shared.board.StrokePoint
 import com.fridgeboard.shared.protocol.LockPurpose
@@ -41,13 +42,19 @@ data class BoardUiState(
     val openCard: Card? = null,
     val message: BoardMessage? = null,
     val cardUserNames: Map<String, String> = emptyMap(),
+    val strokesBeingDrawn: Map<String, List<Stroke>> = emptyMap(),
     val onlineNames: List<String> = emptyList(),
     val isReadOnly: Boolean = true,
     val connectionState: ConnectionState = ConnectionState.DISCONNECTED,
     val syncStatus: SyncStatus = SyncStatus(),
 )
 
-private data class BoardPresence(val cardUserNames: Map<String, String>, val onlineNames: List<String>)
+// What the others are doing right now: who uses which card, who is online and what they are drawing.
+private data class BoardPresence(
+    val cardUserNames: Map<String, String>,
+    val onlineNames: List<String>,
+    val strokesBeingDrawn: Map<String, List<Stroke>>,
+)
 
 private data class Diagnostics(val connectionState: ConnectionState, val syncStatus: SyncStatus)
 
@@ -62,6 +69,7 @@ class BoardViewModel @Inject constructor(private val boardRepository: BoardRepos
     private val presence = combine(
         boardRepository.cardUserNames,
         boardRepository.onlineNames,
+        boardRepository.strokesBeingDrawn,
         ::BoardPresence,
     )
 
@@ -86,7 +94,11 @@ class BoardViewModel @Inject constructor(private val boardRepository: BoardRepos
             board = boardRepository.state.value,
             openCardId = null,
             message = null,
-            presence = BoardPresence(cardUserNames = emptyMap(), onlineNames = emptyList()),
+            presence = BoardPresence(
+                cardUserNames = emptyMap(),
+                onlineNames = emptyList(),
+                strokesBeingDrawn = emptyMap(),
+            ),
             diagnostics = Diagnostics(boardRepository.connectionState.value, boardRepository.syncStatus.value),
         ),
     )
@@ -187,11 +199,19 @@ class BoardViewModel @Inject constructor(private val boardRepository: BoardRepos
         }
     }
 
-    fun addStrokeToOpenCard(points: List<StrokePoint>, penColor: StrokeColor) {
+    // Sent to the others while the finger moves; the engine sends it at most every 50 ms (T9).
+    fun shareStrokeInProgress(strokeId: String, points: List<StrokePoint>, penColor: StrokeColor) {
+        val cardId = openCardId.value ?: return
+        viewModelScope.launch {
+            boardRepository.sendStrokeProgress(cardId, strokeId, points, penColor, STROKE_WIDTH)
+        }
+    }
+
+    fun addStrokeToOpenCard(strokeId: String, points: List<StrokePoint>, penColor: StrokeColor) {
         val cardId = openCardId.value ?: return
         val newStroke = BoardOperation.AddStroke(
             cardId = cardId,
-            strokeId = UUID.randomUUID().toString(),
+            strokeId = strokeId,
             points = points,
             color = penColor,
             width = STROKE_WIDTH,
@@ -365,6 +385,7 @@ class BoardViewModel @Inject constructor(private val boardRepository: BoardRepos
             openCard = openCard,
             message = message,
             cardUserNames = presence.cardUserNames,
+            strokesBeingDrawn = presence.strokesBeingDrawn,
             onlineNames = presence.onlineNames,
             isReadOnly = isReadOnly(diagnostics.syncStatus),
             connectionState = diagnostics.connectionState,

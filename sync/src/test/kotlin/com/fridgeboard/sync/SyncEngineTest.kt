@@ -6,6 +6,8 @@ import com.fridgeboard.shared.board.Card
 import com.fridgeboard.shared.board.CardColor
 import com.fridgeboard.shared.board.CardType
 import com.fridgeboard.shared.board.RejectionReason
+import com.fridgeboard.shared.board.StrokeColor
+import com.fridgeboard.shared.board.StrokePoint
 import com.fridgeboard.shared.protocol.ClientMessage
 import com.fridgeboard.shared.protocol.HeldLock
 import com.fridgeboard.shared.protocol.LockPurpose
@@ -465,6 +467,83 @@ class SyncEngineTest {
         engine.onDisconnected()
         assertFalse(engine.status.value.isConnected)
     }
+
+    @Test
+    fun `stroke being drawn is sent at most every 50 milliseconds`() = runTest {
+        val timeSource = TestTimeSource()
+        val engine = SyncEngine(CLIENT_ID, transport, timeSource)
+        engine.onConnected()
+        transport.sentMessages.clear()
+
+        engine.sendStrokeProgress("drawing", "stroke", listOf(StrokePoint(1, 1)), StrokeColor.BLACK, width = 4f)
+        timeSource += 30.milliseconds
+        engine.sendStrokeProgress("drawing", "stroke", listOf(StrokePoint(2, 2)), StrokeColor.BLACK, width = 4f)
+        timeSource += 20.milliseconds
+        engine.sendStrokeProgress("drawing", "stroke", listOf(StrokePoint(3, 3)), StrokeColor.BLACK, width = 4f)
+
+        val sentPoints = transport.sentMessages.filterIsInstance<ClientMessage.StrokeProgress>().map { it.points }
+        assertEquals(listOf(listOf(StrokePoint(1, 1)), listOf(StrokePoint(3, 3))), sentPoints)
+    }
+
+    @Test
+    fun `stroke someone is drawing is shown until it is saved`() = runTest {
+        engine.onConnected()
+        engine.receive(strokeBeingDrawn(memberId = "ben-member"))
+        assertEquals(listOf("stroke"), strokesBeingDrawnOnDrawing())
+
+        val savedStroke = BoardOperation.AddStroke("drawing", "stroke", listOf(StrokePoint(1, 1)), StrokeColor.RED, 4f)
+        engine.receive(accepted(sequenceNumber = 1, OTHER_CLIENT_ID, mutationId = 1, addDrawing()))
+        engine.receive(accepted(sequenceNumber = 2, OTHER_CLIENT_ID, mutationId = 2, savedStroke))
+
+        assertEquals(emptyList(), strokesBeingDrawnOnDrawing())
+    }
+
+    @Test
+    fun `stroke of someone who left or of a lost connection is forgotten`() = runTest {
+        engine.onConnected()
+        engine.receive(strokeBeingDrawn(memberId = "ben-member"))
+        engine.receive(ServerMessage.Presence(listOf(OnlineMember("anna-member", "Anna"))))
+        assertEquals(emptyList(), strokesBeingDrawnOnDrawing())
+
+        engine.receive(strokeBeingDrawn(memberId = "anna-member"))
+        engine.onDisconnected()
+        assertEquals(emptyList(), strokesBeingDrawnOnDrawing())
+    }
+
+    @Test
+    fun `stroke stopped half way is forgotten when its card is closed`() = runTest {
+        engine.onConnected()
+        engine.receive(strokeBeingDrawn(memberId = "ben-member"))
+
+        engine.receive(ServerMessage.LockChanged("drawing", holderMemberId = null))
+
+        assertEquals(emptyList(), strokesBeingDrawnOnDrawing())
+    }
+
+    @Test
+    fun `each person has one stroke being drawn at a time`() = runTest {
+        engine.onConnected()
+        engine.receive(strokeBeingDrawn(memberId = "ben-member"))
+
+        engine.receive(strokeBeingDrawn(memberId = "ben-member").copy(strokeId = "next-stroke"))
+
+        assertEquals(listOf("next-stroke"), strokesBeingDrawnOnDrawing())
+    }
+
+    private fun strokesBeingDrawnOnDrawing(): List<String> =
+        engine.strokesBeingDrawn.value["drawing"].orEmpty().map { stroke -> stroke.id }
+
+    private fun strokeBeingDrawn(memberId: String) = ServerMessage.StrokeBeingDrawn(
+        memberId = memberId,
+        cardId = "drawing",
+        strokeId = "stroke",
+        points = listOf(StrokePoint(1, 1)),
+        color = StrokeColor.RED,
+        width = 4f,
+    )
+
+    private fun addDrawing() =
+        BoardOperation.AddCard("drawing", CardType.DRAWING, x = 0f, y = 0f, color = CardColor.YELLOW)
 
     private fun visibleCardIds(): List<String> = engine.visibleBoard.value.cards.map { card -> card.id }
 

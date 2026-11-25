@@ -172,6 +172,31 @@ class HouseRoom private constructor(
         }
     }
 
+    // A stroke being drawn is only shown to the others, never stored. Like a saved stroke it needs no lock.
+    suspend fun forwardStrokeProgress(clientId: String, member: Member, progress: ClientMessage.StrokeProgress) {
+        mutex.withLock {
+            // A stroke the server would refuse when it is finished is not shown to the others either.
+            val strokeSoFar = BoardOperation.AddStroke(
+                cardId = progress.cardId,
+                strokeId = progress.strokeId,
+                points = progress.points,
+                color = progress.color,
+                width = progress.width,
+            )
+            if (BoardRules.validate(board, strokeSoFar) != null) return
+
+            val strokeBeingDrawn = ServerMessage.StrokeBeingDrawn(
+                memberId = member.id,
+                cardId = progress.cardId,
+                strokeId = progress.strokeId,
+                points = progress.points,
+                color = progress.color,
+                width = progress.width,
+            )
+            sendToEveryoneExcept(clientId, strokeBeingDrawn)
+        }
+    }
+
     suspend fun removeExpiredLocks() {
         mutex.withLock {
             removeLocksWhere { lock -> lock.isExpired() }

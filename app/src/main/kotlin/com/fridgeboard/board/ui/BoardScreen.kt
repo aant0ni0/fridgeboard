@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.wrapContentSize
 import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
@@ -41,6 +42,7 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
@@ -54,11 +56,13 @@ import com.fridgeboard.house.ui.InviteDialog
 import com.fridgeboard.shared.board.BoardRules
 import com.fridgeboard.shared.board.Card
 import com.fridgeboard.shared.board.CardType
+import com.fridgeboard.shared.board.Stroke
 import com.fridgeboard.sync.SyncStatus
 
 private val FridgeBackground = Color(0xFF9E9E9E)
 private val BoardBackground = Color(0xFFF5F5F5)
 private val CardUserColor = Color(0xFF1565C0)
+private const val EMPTY_CARD_ICON_ALPHA = 0.25f
 
 @Composable
 fun BoardScreen(inviteCode: String, viewModel: BoardViewModel = hiltViewModel()) {
@@ -83,6 +87,7 @@ fun BoardScreen(inviteCode: String, viewModel: BoardViewModel = hiltViewModel())
             Board(
                 cards = uiState.cards,
                 cardUserNames = uiState.cardUserNames,
+                strokesBeingDrawn = uiState.strokesBeingDrawn,
                 isReadOnly = uiState.isReadOnly,
                 onAddCard = viewModel::addCard,
                 onStartMovingCard = viewModel::startMovingCard,
@@ -141,7 +146,9 @@ fun BoardScreen(inviteCode: String, viewModel: BoardViewModel = hiltViewModel())
     if (openCard != null) {
         CardEditDialog(
             card = openCard,
+            strokesBeingDrawn = uiState.strokesBeingDrawn[openCard.id].orEmpty(),
             onTextChange = viewModel::changeOpenCardText,
+            onStrokeChanged = viewModel::shareStrokeInProgress,
             onStrokeFinished = viewModel::addStrokeToOpenCard,
             onClose = viewModel::closeCardAndSaveText,
             onColorChange = viewModel::changeOpenCardColor,
@@ -155,6 +162,7 @@ fun BoardScreen(inviteCode: String, viewModel: BoardViewModel = hiltViewModel())
 private fun Board(
     cards: List<Card>,
     cardUserNames: Map<String, String>,
+    strokesBeingDrawn: Map<String, List<Stroke>>,
     isReadOnly: Boolean,
     onAddCard: (visibleCenter: Offset, cardType: CardType) -> Unit,
     onStartMovingCard: (cardId: String) -> Unit,
@@ -194,6 +202,7 @@ private fun Board(
             BoardSurface(
                 cards = cards,
                 cardUserNames = cardUserNames,
+                strokesBeingDrawn = strokesBeingDrawn,
                 isReadOnly = isReadOnly,
                 currentViewport = { viewport },
                 onStartMovingCard = onStartMovingCard,
@@ -217,6 +226,7 @@ private fun Board(
 private fun BoardSurface(
     cards: List<Card>,
     cardUserNames: Map<String, String>,
+    strokesBeingDrawn: Map<String, List<Stroke>>,
     isReadOnly: Boolean,
     currentViewport: () -> BoardViewport,
     onStartMovingCard: (cardId: String) -> Unit,
@@ -246,6 +256,7 @@ private fun BoardSurface(
                 CardNote(
                     card = card,
                     userName = userName,
+                    strokesBeingDrawn = strokesBeingDrawn[card.id].orEmpty(),
                     isTouchable = !isReadOnly && userName == null,
                     onStartMove = { onStartMovingCard(card.id) },
                     onDrag = { x, y -> onDragCard(card.id, x, y) },
@@ -263,6 +274,7 @@ private fun BoardSurface(
 private fun CardNote(
     card: Card,
     userName: String?,
+    strokesBeingDrawn: List<Stroke>,
     isTouchable: Boolean,
     onStartMove: () -> Unit,
     onDrag: (x: Float, y: Float) -> Unit,
@@ -332,6 +344,7 @@ private fun CardNote(
         if (card.type == CardType.DRAWING) {
             Canvas(modifier = Modifier.fillMaxSize()) {
                 drawStrokes(card.strokes)
+                drawStrokes(strokesBeingDrawn)
             }
         } else {
             Text(
@@ -339,6 +352,17 @@ private fun CardNote(
                 style = MaterialTheme.typography.headlineSmall,
                 color = Color.Black,
                 modifier = Modifier.padding(16.dp),
+            )
+        }
+        // Empty cards of different types look the same, so a faint icon tells which one this is.
+        if (card.isEmpty() && strokesBeingDrawn.isEmpty()) {
+            Icon(
+                painter = painterResource(card.type.iconId()),
+                contentDescription = null,
+                tint = Color.Black.copy(alpha = EMPTY_CARD_ICON_ALPHA),
+                modifier = Modifier
+                    .align(Alignment.Center)
+                    .size(40.dp),
             )
         }
         if (userName != null) {
@@ -388,4 +412,10 @@ private fun DiagnosticsPanel(connectionState: ConnectionState, syncStatus: SyncS
             .background(Color.Black.copy(alpha = 0.5f))
             .padding(horizontal = 8.dp, vertical = 4.dp),
     )
+}
+
+private fun Card.isEmpty(): Boolean = when (type) {
+    CardType.TEXT -> text.isEmpty()
+    CardType.DRAWING -> strokes.isEmpty()
+    CardType.LIST -> title.isEmpty()
 }

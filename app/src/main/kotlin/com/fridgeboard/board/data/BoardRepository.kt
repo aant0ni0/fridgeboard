@@ -4,6 +4,9 @@ import com.fridgeboard.house.data.HouseRepository
 import com.fridgeboard.shared.board.BoardOperation
 import com.fridgeboard.shared.board.BoardState
 import com.fridgeboard.shared.board.RejectionReason
+import com.fridgeboard.shared.board.Stroke
+import com.fridgeboard.shared.board.StrokeColor
+import com.fridgeboard.shared.board.StrokePoint
 import com.fridgeboard.shared.protocol.LockPurpose
 import com.fridgeboard.shared.protocol.ServerMessage
 import com.fridgeboard.shared.protocol.SyncTimings
@@ -44,6 +47,7 @@ class BoardRepository @Inject constructor(
     val syncStatus: StateFlow<SyncStatus> = syncEngine.status
 
     val lockDenials: Flow<ServerMessage.LockDenied> = syncEngine.lockDenials
+    val strokesBeingDrawn: StateFlow<Map<String, List<Stroke>>> = syncEngine.strokesBeingDrawn
     val lockGrants: Flow<String> = syncEngine.lockGrants
 
     val onlineNames: Flow<List<String>> = syncEngine.collaboration.map { collaboration ->
@@ -66,6 +70,14 @@ class BoardRepository @Inject constructor(
     suspend fun releaseLock(cardId: String) = syncEngine.releaseLock(cardId)
 
     suspend fun dragCard(cardId: String, x: Float, y: Float) = syncEngine.dragCard(cardId, x, y)
+
+    suspend fun sendStrokeProgress(
+        cardId: String,
+        strokeId: String,
+        points: List<StrokePoint>,
+        color: StrokeColor,
+        width: Float,
+    ) = syncEngine.sendStrokeProgress(cardId, strokeId, points, color, width)
 
     suspend fun hasRequestedLock(cardId: String): Boolean = syncEngine.hasRequestedLock(cardId)
 

@@ -54,8 +54,10 @@ import kotlinx.coroutines.flow.drop
 @Composable
 fun CardEditDialog(
     card: Card,
+    strokesBeingDrawn: List<Stroke>,
     onTextChange: (newText: String) -> Unit,
-    onStrokeFinished: (points: List<StrokePoint>, penColor: StrokeColor) -> Unit,
+    onStrokeChanged: (strokeId: String, points: List<StrokePoint>, penColor: StrokeColor) -> Unit,
+    onStrokeFinished: (strokeId: String, points: List<StrokePoint>, penColor: StrokeColor) -> Unit,
     onClose: (newText: String) -> Unit,
     onColorChange: (CardColor) -> Unit,
     onDelete: () -> Unit,
@@ -87,7 +89,12 @@ fun CardEditDialog(
                 .padding(16.dp),
         ) {
             if (isDrawing) {
-                DrawingContent(strokes = card.strokes, onStrokeFinished = onStrokeFinished)
+                DrawingContent(
+                    strokes = card.strokes,
+                    strokesBeingDrawn = strokesBeingDrawn,
+                    onStrokeChanged = onStrokeChanged,
+                    onStrokeFinished = onStrokeFinished,
+                )
             } else {
                 TextContent(textState)
             }
@@ -135,14 +142,18 @@ private fun ColumnScope.TextContent(textState: TextFieldState) {
 @Composable
 private fun ColumnScope.DrawingContent(
     strokes: List<Stroke>,
-    onStrokeFinished: (points: List<StrokePoint>, penColor: StrokeColor) -> Unit,
+    strokesBeingDrawn: List<Stroke>,
+    onStrokeChanged: (strokeId: String, points: List<StrokePoint>, penColor: StrokeColor) -> Unit,
+    onStrokeFinished: (strokeId: String, points: List<StrokePoint>, penColor: StrokeColor) -> Unit,
 ) {
     var penColor by rememberSaveable { mutableStateOf(StrokeColor.BLACK) }
 
     DrawingCanvas(
         strokes = strokes,
+        strokesBeingDrawn = strokesBeingDrawn,
         penColor = penColor,
-        onStrokeFinished = { points -> onStrokeFinished(points, penColor) },
+        onStrokeChanged = { strokeId, points -> onStrokeChanged(strokeId, points, penColor) },
+        onStrokeFinished = { strokeId, points -> onStrokeFinished(strokeId, points, penColor) },
         modifier = Modifier
             .weight(1f, fill = false)
             .align(Alignment.CenterHorizontally)
