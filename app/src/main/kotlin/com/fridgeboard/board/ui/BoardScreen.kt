@@ -1,5 +1,6 @@
 package com.fridgeboard.board.ui
 
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
@@ -52,6 +53,7 @@ import com.fridgeboard.board.data.ConnectionState
 import com.fridgeboard.house.ui.InviteDialog
 import com.fridgeboard.shared.board.BoardRules
 import com.fridgeboard.shared.board.Card
+import com.fridgeboard.shared.board.CardType
 import com.fridgeboard.sync.SyncStatus
 
 private val FridgeBackground = Color(0xFF9E9E9E)
@@ -140,6 +142,7 @@ fun BoardScreen(inviteCode: String, viewModel: BoardViewModel = hiltViewModel())
         CardEditDialog(
             card = openCard,
             onTextChange = viewModel::changeOpenCardText,
+            onStrokeFinished = viewModel::addStrokeToOpenCard,
             onClose = viewModel::closeCardAndSaveText,
             onColorChange = viewModel::changeOpenCardColor,
             onDelete = viewModel::deleteOpenCard,
@@ -153,7 +156,7 @@ private fun Board(
     cards: List<Card>,
     cardUserNames: Map<String, String>,
     isReadOnly: Boolean,
-    onAddCard: (visibleCenter: Offset) -> Unit,
+    onAddCard: (visibleCenter: Offset, cardType: CardType) -> Unit,
     onStartMovingCard: (cardId: String) -> Unit,
     onDragCard: (cardId: String, x: Float, y: Float) -> Unit,
     onMoveCard: (cardId: String, x: Float, y: Float) -> Unit,
@@ -202,7 +205,9 @@ private fun Board(
         }
 
         if (!isReadOnly) {
-            CardTypeMenu(onAddTextCard = { onAddCard(viewport.visibleBoardCenter().toBoardUnits(density)) })
+            CardTypeMenu(
+                onAddCard = { cardType -> onAddCard(viewport.visibleBoardCenter().toBoardUnits(density), cardType) },
+            )
         }
     }
 }
@@ -322,10 +327,20 @@ private fun CardNote(
             .pointerInput(card.id, isTouchable) {
                 if (!isTouchable) return@pointerInput
                 detectTapGestures(onTap = { onOpen() })
-            }
-            .padding(16.dp),
+            },
     ) {
-        Text(text = card.text, style = MaterialTheme.typography.headlineSmall, color = Color.Black)
+        if (card.type == CardType.DRAWING) {
+            Canvas(modifier = Modifier.fillMaxSize()) {
+                drawStrokes(card.strokes)
+            }
+        } else {
+            Text(
+                text = card.text,
+                style = MaterialTheme.typography.headlineSmall,
+                color = Color.Black,
+                modifier = Modifier.padding(16.dp),
+            )
+        }
         if (userName != null) {
             Text(
                 text = userName,
@@ -333,6 +348,7 @@ private fun CardNote(
                 color = Color.White,
                 modifier = Modifier
                     .align(Alignment.BottomEnd)
+                    .padding(16.dp)
                     .background(CardUserColor)
                     .padding(horizontal = 6.dp, vertical = 2.dp),
             )

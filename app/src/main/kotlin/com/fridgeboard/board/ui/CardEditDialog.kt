@@ -5,6 +5,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -14,6 +15,7 @@ import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.input.InputTransformation
+import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.foundation.text.input.maxLength
 import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.material3.MaterialTheme
@@ -23,7 +25,12 @@ import androidx.compose.material3.TextField
 import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
@@ -33,16 +40,22 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import com.fridgeboard.R
 import com.fridgeboard.shared.board.BoardRules
 import com.fridgeboard.shared.board.Card
 import com.fridgeboard.shared.board.CardColor
+import com.fridgeboard.shared.board.CardType
+import com.fridgeboard.shared.board.Stroke
+import com.fridgeboard.shared.board.StrokeColor
+import com.fridgeboard.shared.board.StrokePoint
 import kotlinx.coroutines.flow.drop
 
 @Composable
 fun CardEditDialog(
     card: Card,
     onTextChange: (newText: String) -> Unit,
+    onStrokeFinished: (points: List<StrokePoint>, penColor: StrokeColor) -> Unit,
     onClose: (newText: String) -> Unit,
     onColorChange: (CardColor) -> Unit,
     onDelete: () -> Unit,
@@ -59,28 +72,32 @@ fun CardEditDialog(
         onClose(textState.text.toString())
     }
 
-    Dialog(onDismissRequest = { close() }) {
+    val isDrawing = card.type == CardType.DRAWING
+    // A tap beside a drawing must not close it by accident; Back and "Done" still do.
+    val dialogProperties = DialogProperties(dismissOnClickOutside = !isDrawing)
+    // A text card keeps the square shape of a note; a drawing needs room for its pens under the drawing area.
+    val sizeModifier = if (isDrawing) Modifier else Modifier.aspectRatio(1f)
+
+    Dialog(onDismissRequest = { close() }, properties = dialogProperties) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .aspectRatio(1f)
+                .then(sizeModifier)
                 .background(card.color.toComposeColor())
                 .padding(16.dp),
         ) {
-            TextField(
-                state = textState,
-                inputTransformation = InputTransformation.maxLength(BoardRules.MAX_TEXT_LENGTH),
-                placeholder = { Text(stringResource(R.string.card_text_placeholder)) },
-                textStyle = MaterialTheme.typography.headlineSmall,
-                colors = TextFieldDefaults.colors(
-                    focusedContainerColor = Color.Transparent,
-                    unfocusedContainerColor = Color.Transparent,
-                ),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .weight(1f),
+            if (isDrawing) {
+                DrawingContent(strokes = card.strokes, onStrokeFinished = onStrokeFinished)
+            } else {
+                TextContent(textState)
+            }
+            ColorPicker(
+                options = CardColor.entries,
+                selectedOption = card.color,
+                colorOf = { color -> color.toComposeColor() },
+                nameOf = { color -> color.nameId() },
+                onSelect = onColorChange,
             )
-            ColorPicker(selectedColor = card.color, onColorChange = onColorChange)
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -97,7 +114,65 @@ fun CardEditDialog(
 }
 
 @Composable
-private fun ColorPicker(selectedColor: CardColor, onColorChange: (CardColor) -> Unit) {
+private fun ColumnScope.TextContent(textState: TextFieldState) {
+    TextField(
+        state = textState,
+        inputTransformation = InputTransformation.maxLength(BoardRules.MAX_TEXT_LENGTH),
+        placeholder = { Text(stringResource(R.string.card_text_placeholder)) },
+        textStyle = MaterialTheme.typography.headlineSmall,
+        colors = TextFieldDefaults.colors(
+            focusedContainerColor = Color.Transparent,
+            unfocusedContainerColor = Color.Transparent,
+        ),
+        modifier = Modifier
+            .fillMaxWidth()
+            .weight(1f),
+    )
+}
+
+// The drawing area takes the room left after the pens, colors and buttons, so on a wide or short screen
+// it shrinks instead of pushing "Done" off the screen. A drawing has two rows of colors, so each gets a name.
+@Composable
+private fun ColumnScope.DrawingContent(
+    strokes: List<Stroke>,
+    onStrokeFinished: (points: List<StrokePoint>, penColor: StrokeColor) -> Unit,
+) {
+    var penColor by rememberSaveable { mutableStateOf(StrokeColor.BLACK) }
+
+    DrawingCanvas(
+        strokes = strokes,
+        penColor = penColor,
+        onStrokeFinished = { points -> onStrokeFinished(points, penColor) },
+        modifier = Modifier
+            .weight(1f, fill = false)
+            .align(Alignment.CenterHorizontally)
+            .border(1.dp, Color.Black.copy(alpha = 0.2f)),
+    )
+    PickerLabel(stringResource(R.string.pen))
+    ColorPicker(
+        options = StrokeColor.entries,
+        selectedOption = penColor,
+        colorOf = { color -> color.toComposeColor() },
+        nameOf = { color -> color.nameId() },
+        onSelect = { color -> penColor = color },
+    )
+    PickerLabel(stringResource(R.string.card_color))
+}
+
+@Composable
+private fun PickerLabel(text: String) {
+    Text(text = text, style = MaterialTheme.typography.labelLarge, modifier = Modifier.padding(top = 8.dp))
+}
+
+// One row of round color buttons, used for the card color and for the pen color.
+@Composable
+private fun <Option> ColorPicker(
+    options: List<Option>,
+    selectedOption: Option,
+    colorOf: (Option) -> Color,
+    nameOf: (Option) -> Int,
+    onSelect: (Option) -> Unit,
+) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -105,21 +180,21 @@ private fun ColorPicker(selectedColor: CardColor, onColorChange: (CardColor) -> 
             .padding(vertical = 8.dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        for (color in CardColor.entries) {
-            val colorName = stringResource(color.nameId())
-            val isSelected = color == selectedColor
+        for (option in options) {
+            val optionName = stringResource(nameOf(option))
+            val isSelected = option == selectedOption
             Box(
                 modifier = Modifier
                     .size(48.dp)
                     .clip(CircleShape)
-                    .background(color.toComposeColor())
+                    .background(colorOf(option))
                     .border(if (isSelected) 3.dp else 1.dp, Color.Black, CircleShape)
                     .selectable(
                         selected = isSelected,
-                        onClick = { onColorChange(color) },
+                        onClick = { onSelect(option) },
                         role = Role.RadioButton,
                     )
-                    .semantics { contentDescription = colorName },
+                    .semantics { contentDescription = optionName },
             )
         }
     }

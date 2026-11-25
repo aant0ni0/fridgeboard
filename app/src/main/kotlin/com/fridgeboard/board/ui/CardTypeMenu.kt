@@ -41,6 +41,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.fridgeboard.R
+import com.fridgeboard.shared.board.CardType
 
 private const val ITEM_ANIMATION_MILLISECONDS = 150
 private const val ITEM_ANIMATION_STEP_MILLISECONDS = 40
@@ -53,7 +54,7 @@ private const val SCRIM_ALPHA = 0.32f
 // is still experimental in the Material 3 version this app uses. Takes the whole board, so a tap beside the open
 // menu can close it.
 @Composable
-fun CardTypeMenu(onAddTextCard: () -> Unit, modifier: Modifier = Modifier) {
+fun CardTypeMenu(onAddCard: (CardType) -> Unit, modifier: Modifier = Modifier) {
     var isExpanded by rememberSaveable { mutableStateOf(false) }
 
     BackHandler(enabled = isExpanded) { isExpanded = false }
@@ -63,9 +64,9 @@ fun CardTypeMenu(onAddTextCard: () -> Unit, modifier: Modifier = Modifier) {
         CardTypeButtons(
             isExpanded = isExpanded,
             onToggle = { isExpanded = !isExpanded },
-            onAddTextCard = {
+            onAddCard = { cardType ->
                 isExpanded = false
-                onAddTextCard()
+                onAddCard(cardType)
             },
             modifier = Modifier
                 .align(Alignment.BottomEnd)
@@ -92,7 +93,7 @@ private fun Scrim(isVisible: Boolean, onTap: () -> Unit) {
 private fun CardTypeButtons(
     isExpanded: Boolean,
     onToggle: () -> Unit,
-    onAddTextCard: () -> Unit,
+    onAddCard: (CardType) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     Column(
@@ -105,8 +106,8 @@ private fun CardTypeButtons(
             distanceFromButton = 3,
             labelId = R.string.card_type_drawing,
             iconId = R.drawable.ic_draw,
-            isAvailable = false,
-            onClick = {},
+            isAvailable = true,
+            onClick = { onAddCard(CardType.DRAWING) },
         )
         CardTypeItem(
             isExpanded = isExpanded,
@@ -122,7 +123,7 @@ private fun CardTypeButtons(
             labelId = R.string.card_type_text,
             iconId = R.drawable.ic_notes,
             isAvailable = true,
-            onClick = onAddTextCard,
+            onClick = { onAddCard(CardType.TEXT) },
         )
         MenuButton(isExpanded = isExpanded, onClick = onToggle)
     }
