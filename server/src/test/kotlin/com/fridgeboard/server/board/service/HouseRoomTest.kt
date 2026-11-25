@@ -248,7 +248,7 @@ class HouseRoomTest {
         room.acquireLock("anna", ANNA, acquireLock("milk", LockPurpose.EDIT_TEXT))
 
         val granted = ServerMessage.LockGranted("milk", expiresInMilliseconds = 15_000)
-        val changed = ServerMessage.LockChanged("milk", holderMemberId = ANNA.id)
+        val changed = ServerMessage.LockChanged("milk", listOf(ANNA.id))
         assertEquals(listOf(granted, changed), annaOutbox.receivedMessages())
         assertEquals(listOf<ServerMessage>(changed), benOutbox.receivedMessages())
     }
@@ -309,7 +309,10 @@ class HouseRoomTest {
 
         timeSource += 1.seconds
         room.removeExpiredLocks()
-        assertEquals(listOf<ServerMessage>(ServerMessage.LockChanged("milk", null)), benOutbox.receivedMessages())
+        assertEquals(
+            listOf<ServerMessage>(ServerMessage.LockChanged("milk", emptyList())),
+            benOutbox.receivedMessages(),
+        )
     }
 
     @Test
@@ -322,7 +325,7 @@ class HouseRoomTest {
         benOutbox.receivedMessages()
 
         timeSource += 10.seconds
-        room.renewLock("anna", "milk")
+        room.renewLock("anna", ANNA, ClientMessage.RenewLock("milk", LockPurpose.EDIT_TEXT))
         timeSource += 10.seconds
         room.removeExpiredLocks()
         room.acquireLock("ben", BEN, acquireLock("milk", LockPurpose.EDIT_TEXT))
@@ -331,17 +334,54 @@ class HouseRoomTest {
     }
 
     @Test
-    fun `renewing a lock that expired tells the phone to stop`() = runTest {
+    fun `renewing a text lock that expired tells the phone to stop`() = runTest {
         val timeSource = TestTimeSource()
         val room = roomWithMilkCard(timeSource)
         val annaOutbox = joinedOutbox(room, clientId = "anna")
         room.acquireLock("anna", ANNA, acquireLock("milk", LockPurpose.EDIT_TEXT))
+        timeSource += 15.seconds
+        room.removeExpiredLocks()
         annaOutbox.receivedMessages()
 
-        timeSource += 15.seconds
-        room.renewLock("anna", "milk")
+        room.renewLock("anna", ANNA, ClientMessage.RenewLock("milk", LockPurpose.EDIT_TEXT))
 
         assertEquals(listOf<ServerMessage>(ServerMessage.LockDenied("milk")), annaOutbox.receivedMessages())
+    }
+
+    @Test
+    fun `renewing a drawing lock of a deleted card tells the phone to stop`() = runTest {
+        val timeSource = TestTimeSource()
+        val room = roomWithDrawingCard(timeSource)
+        val annaOutbox = joinedOutbox(room, clientId = "anna")
+        joinedOutbox(room, clientId = "ben")
+        room.acquireLock("anna", ANNA, acquireLock("drawing", LockPurpose.DRAW))
+        timeSource += 15.seconds
+        room.removeExpiredLocks()
+        room.receive("ben", ClientMessage.Mutation(1, BoardOperation.DeleteCard("drawing")))
+        annaOutbox.receivedMessages()
+
+        room.renewLock("anna", ANNA, ClientMessage.RenewLock("drawing", LockPurpose.DRAW))
+
+        assertEquals(listOf<ServerMessage>(ServerMessage.LockDenied("drawing")), annaOutbox.receivedMessages())
+    }
+
+    @Test
+    fun `drawing lock that expired is given back while others still draw`() = runTest {
+        val timeSource = TestTimeSource()
+        val room = roomWithDrawingCard(timeSource)
+        val annaOutbox = joinedOutbox(room, clientId = "anna")
+        joinedOutbox(room, clientId = "ben")
+        room.acquireLock("anna", ANNA, acquireLock("drawing", LockPurpose.DRAW))
+        timeSource += 10.seconds
+        room.acquireLock("ben", BEN, acquireLock("drawing", LockPurpose.DRAW))
+        timeSource += 5.seconds
+        annaOutbox.receivedMessages()
+
+        room.renewLock("anna", ANNA, ClientMessage.RenewLock("drawing", LockPurpose.DRAW))
+
+        val messages = annaOutbox.receivedMessages()
+        assertIs<ServerMessage.LockGranted>(messages[0])
+        assertEquals(ServerMessage.LockChanged("drawing", listOf(BEN.id, ANNA.id)), messages[1])
     }
 
     @Test
@@ -352,7 +392,7 @@ class HouseRoomTest {
         room.acquireLock("ben", BEN, acquireLock("milk", LockPurpose.EDIT_TEXT))
         annaOutbox.receivedMessages()
 
-        room.renewLock("anna", "milk")
+        room.renewLock("anna", ANNA, ClientMessage.RenewLock("milk", LockPurpose.EDIT_TEXT))
 
         assertEquals(listOf<ServerMessage>(ServerMessage.LockDenied("milk", "Ben")), annaOutbox.receivedMessages())
     }
@@ -368,7 +408,7 @@ class HouseRoomTest {
         room.acquireLock("ben", BEN, acquireLock("milk", LockPurpose.EDIT_TEXT))
 
         val messages = benOutbox.receivedMessages()
-        assertEquals(ServerMessage.LockChanged("milk", null), messages[1])
+        assertEquals(ServerMessage.LockChanged("milk", emptyList()), messages[1])
         assertIs<ServerMessage.LockGranted>(messages[2])
     }
 
@@ -383,7 +423,10 @@ class HouseRoomTest {
 
         room.leave("anna", annaOutbox)
 
-        assertEquals(listOf<ServerMessage>(ServerMessage.LockChanged("milk", null)), benOutbox.receivedMessages())
+        assertEquals(
+            listOf<ServerMessage>(ServerMessage.LockChanged("milk", emptyList())),
+            benOutbox.receivedMessages(),
+        )
     }
 
     @Test
@@ -443,6 +486,67 @@ class HouseRoomTest {
         room.forwardDrag("ben", ClientMessage.DragCard("milk", x = 40f, y = 50f))
 
         assertEquals(emptyList(), benOutbox.receivedMessages())
+    }
+
+    @Test
+    fun `several phones draw on one card and everyone sees all of them`() = runTest {
+        val room = roomWithDrawingCard()
+        joinedOutbox(room, clientId = "anna")
+        val benOutbox = joinedOutbox(room, clientId = "ben")
+        room.acquireLock("anna", ANNA, acquireLock("drawing", LockPurpose.DRAW))
+        benOutbox.receivedMessages()
+
+        room.acquireLock("ben", BEN, acquireLock("drawing", LockPurpose.DRAW))
+
+        val messages = benOutbox.receivedMessages()
+        assertIs<ServerMessage.LockGranted>(messages[0])
+        assertEquals(ServerMessage.LockChanged("drawing", listOf(ANNA.id, BEN.id)), messages[1])
+    }
+
+    @Test
+    fun `card someone draws on cannot be moved or deleted by another phone`() = runTest {
+        val room = roomWithDrawingCard()
+        joinedOutbox(room, clientId = "anna")
+        val benOutbox = joinedOutbox(room, clientId = "ben")
+        room.acquireLock("anna", ANNA, acquireLock("drawing", LockPurpose.DRAW))
+        benOutbox.receivedMessages()
+
+        room.acquireLock("ben", BEN, acquireLock("drawing", LockPurpose.MOVE))
+        room.receive("ben", ClientMessage.Mutation(1, BoardOperation.DeleteCard("drawing")))
+
+        val messages = benOutbox.receivedMessages()
+        assertEquals(ServerMessage.LockDenied("drawing", "Anna"), messages[0])
+        assertEquals(RejectionReason.LOCKED, assertIs<ServerMessage.MutationRejected>(messages[1]).reason)
+    }
+
+    @Test
+    fun `card someone moves cannot be drawn on by another phone`() = runTest {
+        val room = roomWithDrawingCard()
+        joinedOutbox(room, clientId = "anna")
+        val benOutbox = joinedOutbox(room, clientId = "ben")
+        room.acquireLock("anna", ANNA, acquireLock("drawing", LockPurpose.MOVE))
+        benOutbox.receivedMessages()
+
+        room.acquireLock("ben", BEN, acquireLock("drawing", LockPurpose.DRAW))
+
+        assertEquals(listOf<ServerMessage>(ServerMessage.LockDenied("drawing", "Anna")), benOutbox.receivedMessages())
+    }
+
+    @Test
+    fun `phone that stops drawing leaves the others on the card`() = runTest {
+        val room = roomWithDrawingCard()
+        joinedOutbox(room, clientId = "anna")
+        val benOutbox = joinedOutbox(room, clientId = "ben")
+        room.acquireLock("anna", ANNA, acquireLock("drawing", LockPurpose.DRAW))
+        room.acquireLock("ben", BEN, acquireLock("drawing", LockPurpose.DRAW))
+        benOutbox.receivedMessages()
+
+        room.releaseLock("anna", "drawing")
+
+        assertEquals(
+            listOf<ServerMessage>(ServerMessage.LockChanged("drawing", listOf(BEN.id))),
+            benOutbox.receivedMessages(),
+        )
     }
 
     @Test
@@ -522,7 +626,7 @@ class HouseRoomTest {
 
         val snapshot = assertIs<ServerMessage.Snapshot>(benOutbox.receivedMessages().single())
         assertEquals(listOf(OnlineMember(ANNA.id, "Anna"), OnlineMember(BEN.id, "Ben")), snapshot.presence)
-        assertEquals(listOf(HeldLock("milk", ANNA.id)), snapshot.locks)
+        assertEquals(listOf(HeldLock("milk", listOf(ANNA.id))), snapshot.locks)
     }
 
     // Joins as a phone that is up to date, and drops the catch-up message so tests see only new changes.
@@ -552,9 +656,19 @@ class HouseRoomTest {
         assertEquals(emptyList(), annaOutbox.receivedMessages())
     }
 
+    @Test
+    fun `drawing lock on a card that is not a drawing is ignored`() = runTest {
+        val room = roomWithMilkCard()
+        val annaOutbox = joinedOutbox(room, clientId = "anna")
+
+        room.acquireLock("anna", ANNA, acquireLock("milk", LockPurpose.DRAW))
+
+        assertEquals(emptyList(), annaOutbox.receivedMessages())
+    }
+
     // A room whose board already has the drawing card "drawing".
-    private suspend fun roomWithDrawingCard(): HouseRoom {
-        val room = HouseRoom.load(HOUSE_ID, boardRepository)
+    private suspend fun roomWithDrawingCard(timeSource: TimeSource = TimeSource.Monotonic): HouseRoom {
+        val room = HouseRoom.load(HOUSE_ID, boardRepository, timeSource)
         val setupOutbox = joinedOutbox(room, clientId = "setup")
         val addDrawing = BoardOperation.AddCard("drawing", CardType.DRAWING, x = 0f, y = 0f, color = CardColor.YELLOW)
         room.receive("setup", ClientMessage.Mutation(1, addDrawing))

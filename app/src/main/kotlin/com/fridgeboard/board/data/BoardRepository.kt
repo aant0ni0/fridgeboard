@@ -54,7 +54,7 @@ class BoardRepository @Inject constructor(
         collaboration.onlineMembers.map { member -> member.displayName }
     }
 
-    val cardUserNames: Flow<Map<String, String>> = combine(
+    val cardUserNames: Flow<Map<String, List<String>>> = combine(
         syncEngine.collaboration,
         connectedMemberId,
     ) { collaboration, memberId ->

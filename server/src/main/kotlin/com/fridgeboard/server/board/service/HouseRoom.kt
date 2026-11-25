@@ -6,6 +6,7 @@ import com.fridgeboard.server.board.data.SavedBoard
 import com.fridgeboard.server.house.data.Member
 import com.fridgeboard.shared.board.BoardOperation
 import com.fridgeboard.shared.board.BoardRules
+import com.fridgeboard.shared.board.CardType
 import com.fridgeboard.shared.board.RejectionReason
 import com.fridgeboard.shared.protocol.ClientMessage
 import com.fridgeboard.shared.protocol.HeldLock
@@ -42,6 +43,7 @@ class HouseRoom private constructor(
     )
 
     private data class CardLock(
+        val cardId: String,
         val clientId: String,
         val holderMemberId: String,
         val holderName: String,
@@ -52,7 +54,9 @@ class HouseRoom private constructor(
     }
 
     private val connectionByClient = mutableMapOf<String, Connection>()
-    private val lockByCardId = mutableMapOf<String, CardLock>()
+
+    // A text card or a moved card has at most one lock; a drawing card may have one per phone drawing on it (D48).
+    private val locks = mutableListOf<CardLock>()
 
     suspend fun join(
         clientId: String,
@@ -115,59 +119,45 @@ class HouseRoom private constructor(
 
     suspend fun acquireLock(clientId: String, member: Member, request: ClientMessage.AcquireLock) {
         mutex.withLock {
-            if (clientId !in connectionByClient) return
-
-            val isCardOnBoard = board.cards.any { card -> card.id == request.cardId }
-            if (!isCardOnBoard) return
-
-            val lockOfSomeoneElse = lockHeldBySomeoneElse(clientId, request.cardId)
-            if (lockOfSomeoneElse != null) {
-                sendTo(clientId, ServerMessage.LockDenied(request.cardId, lockOfSomeoneElse.holderName))
-                return
-            }
-
-            lockByCardId[request.cardId] = CardLock(
-                clientId = clientId,
-                holderMemberId = member.id,
-                holderName = member.displayName,
-                purpose = request.purpose,
-                expiresAt = newExpiryTime(),
-            )
-            sendTo(clientId, ServerMessage.LockGranted(request.cardId, SyncTimings.LOCK_LIFETIME.inWholeMilliseconds))
-            sendToEveryone(ServerMessage.LockChanged(request.cardId, member.id))
+            grantLock(clientId, member, request.cardId, request.purpose)
         }
     }
 
-    suspend fun renewLock(clientId: String, cardId: String) {
+    suspend fun renewLock(clientId: String, member: Member, request: ClientMessage.RenewLock) {
         mutex.withLock {
-            val lock = lockByCardId[cardId]
-            val holdsLock = lock != null && lock.clientId == clientId && !lock.isExpired()
-            if (!holdsLock) {
-                // The phone still edits a card whose lock it lost, for example after a long pause, so it is told to stop.
-                val holderName = lockHeldBySomeoneElse(clientId, cardId)?.holderName
-                sendTo(clientId, ServerMessage.LockDenied(cardId, holderName))
+            val ownLock = validLocksOn(request.cardId).find { lock -> lock.clientId == clientId }
+            if (ownLock == null) {
+                // The lock expired, for example during a pause in the network. Only a drawing is given back,
+                // because strokes never overwrite each other; text may have been changed by someone else (D48).
+                val isCardOnBoard = board.cards.any { card -> card.id == request.cardId }
+                val canGetItBack = request.purpose == LockPurpose.DRAW && isCardOnBoard
+                if (!canGetItBack) {
+                    val holderName = lockHeldBySomeoneElse(clientId, request.cardId)?.holderName
+                    sendTo(clientId, ServerMessage.LockDenied(request.cardId, holderName))
+                    return
+                }
+                grantLock(clientId, member, request.cardId, request.purpose)
                 return
             }
 
-            lockByCardId[cardId] = lock.copy(expiresAt = newExpiryTime())
+            locks.remove(ownLock)
+            locks.add(ownLock.copy(expiresAt = newExpiryTime()))
         }
     }
 
     suspend fun releaseLock(clientId: String, cardId: String) {
         mutex.withLock {
-            val lock = lockByCardId[cardId] ?: return
-            if (lock.clientId != clientId) return
-
-            removeLock(cardId)
+            removeLocksWhere { lock -> lock.clientId == clientId && lock.cardId == cardId }
         }
     }
 
     suspend fun forwardDrag(clientId: String, drag: ClientMessage.DragCard) {
         mutex.withLock {
-            if (!holdsLock(clientId, drag.cardId, LockPurpose.MOVE)) return
+            val moveLock = validLocksOn(drag.cardId).find { lock ->
+                lock.clientId == clientId && lock.purpose == LockPurpose.MOVE
+            } ?: return
 
-            val lock = lockByCardId.getValue(drag.cardId)
-            val cardDragged = ServerMessage.CardDragged(lock.holderMemberId, drag.cardId, drag.x, drag.y)
+            val cardDragged = ServerMessage.CardDragged(moveLock.holderMemberId, drag.cardId, drag.x, drag.y)
             sendToEveryoneExcept(clientId, cardDragged)
         }
     }
@@ -248,8 +238,9 @@ class HouseRoom private constructor(
     }
 
     private fun heldLocks(): List<HeldLock> {
-        val validLocks = lockByCardId.filterValues { lock -> !lock.isExpired() }
-        return validLocks.map { (cardId, lock) -> HeldLock(cardId, lock.holderMemberId) }
+        val validLocks = locks.filterNot { lock -> lock.isExpired() }
+        val lockedCardIds = validLocks.map { lock -> lock.cardId }.distinct()
+        return lockedCardIds.map { cardId -> HeldLock(cardId, holderMemberIdsOn(cardId)) }
     }
 
     // Deleting needs no lock of its own, but a card someone else is using cannot be deleted (S4).
@@ -271,28 +262,66 @@ class HouseRoom private constructor(
         return RejectionReason.LOCKED
     }
 
-    private fun lockHeldBySomeoneElse(clientId: String, cardId: String): CardLock? {
-        val lock = lockByCardId[cardId] ?: return null
-        if (lock.clientId == clientId || lock.isExpired()) return null
-        return lock
+    private fun grantLock(clientId: String, member: Member, cardId: String, purpose: LockPurpose) {
+        if (clientId !in connectionByClient) return
+
+        val card = board.cards.find { boardCard -> boardCard.id == cardId } ?: return
+        // Only drawings may be shared, so a text card can never be held by several phones (D48).
+        if (purpose == LockPurpose.DRAW && card.type != CardType.DRAWING) return
+
+        val blockingLock = lockBlocking(clientId, cardId, purpose)
+        if (blockingLock != null) {
+            sendTo(clientId, ServerMessage.LockDenied(cardId, blockingLock.holderName))
+            return
+        }
+
+        locks.removeAll { lock -> lock.clientId == clientId && lock.cardId == cardId }
+        val newLock = CardLock(
+            cardId = cardId,
+            clientId = clientId,
+            holderMemberId = member.id,
+            holderName = member.displayName,
+            purpose = purpose,
+            expiresAt = newExpiryTime(),
+        )
+        locks.add(newLock)
+        sendTo(clientId, ServerMessage.LockGranted(cardId, SyncTimings.LOCK_LIFETIME.inWholeMilliseconds))
+        announceHolders(cardId)
     }
 
-    private fun holdsLock(clientId: String, cardId: String, purpose: LockPurpose): Boolean {
-        val lock = lockByCardId[cardId] ?: return false
-        return lock.clientId == clientId && lock.purpose == purpose && !lock.isExpired()
+    // Drawing locks share a card with each other; any other lock needs the card to itself.
+    private fun lockBlocking(clientId: String, cardId: String, purpose: LockPurpose): CardLock? {
+        val locksOfOthers = validLocksOn(cardId).filter { lock -> lock.clientId != clientId }
+        if (purpose == LockPurpose.DRAW) {
+            return locksOfOthers.find { lock -> lock.purpose != LockPurpose.DRAW }
+        }
+        return locksOfOthers.firstOrNull()
     }
+
+    private fun lockHeldBySomeoneElse(clientId: String, cardId: String): CardLock? =
+        validLocksOn(cardId).find { lock -> lock.clientId != clientId }
+
+    private fun holdsLock(clientId: String, cardId: String, purpose: LockPurpose): Boolean =
+        validLocksOn(cardId).any { lock -> lock.clientId == clientId && lock.purpose == purpose }
+
+    private fun validLocksOn(cardId: String): List<CardLock> =
+        locks.filter { lock -> lock.cardId == cardId && !lock.isExpired() }
+
+    private fun holderMemberIdsOn(cardId: String): List<String> =
+        validLocksOn(cardId).map { lock -> lock.holderMemberId }.distinct()
 
     private fun newExpiryTime(): TimeMark = timeSource.markNow() + SyncTimings.LOCK_LIFETIME
 
-    private fun removeLock(cardId: String) {
-        lockByCardId.remove(cardId) ?: return
-        sendToEveryone(ServerMessage.LockChanged(cardId, holderMemberId = null))
+    private fun announceHolders(cardId: String) {
+        sendToEveryone(ServerMessage.LockChanged(cardId, holderMemberIdsOn(cardId)))
     }
 
     private fun removeLocksWhere(condition: (CardLock) -> Boolean) {
-        val cardIds = lockByCardId.filterValues(condition).keys
-        for (cardId in cardIds) {
-            removeLock(cardId)
+        val removedLocks = locks.filter(condition)
+        locks.removeAll(removedLocks)
+        val changedCardIds = removedLocks.map { lock -> lock.cardId }.distinct()
+        for (cardId in changedCardIds) {
+            announceHolders(cardId)
         }
     }
 

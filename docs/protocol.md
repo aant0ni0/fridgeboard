@@ -139,16 +139,16 @@ A change to the board. The `op` field is one of the [operations](#6-operations).
 
 ### `lock.acquire` / `lock.renew` / `lock.release`
 
-Locks protect text editing and moving a card ([S2](decisions.md#s2)). The holder renews every 5 s; a lock expires after 15 s without renewal ([D16](decisions.md#d16)).
+Locks protect text editing, drawing and moving a card ([S2](decisions.md#s2)). The holder renews every 5 s; a lock expires after 15 s without renewal ([D16](decisions.md#d16)).
 
 ```json
 { "type": "lock.acquire", "cardId": "9a8b…", "purpose": "EDIT_TEXT" }
 ```
 
-`purpose` is `EDIT_TEXT` or `MOVE`.
+`purpose` is `EDIT_TEXT`, `DRAW` or `MOVE`. `DRAW` is shared: several phones may hold it on one card at once. `EDIT_TEXT` and `MOVE` are held by one phone, and no lock is granted next to a lock of another purpose ([D48](decisions.md#d48)).
 
 ```json
-{ "type": "lock.renew", "cardId": "9a8b…" }
+{ "type": "lock.renew", "cardId": "9a8b…", "purpose": "DRAW" }
 ```
 
 ```json
@@ -183,7 +183,7 @@ The reply to `hello` when the gap is small: the missed operations in order ([S7]
   "ops": [ { "seq": 121, "memberId": "c3d4…", "op": { "type": "card.move", "cardId": "9a8b…", "x": 300.0, "y": 650.0 } } ],
   "lastMutationId": 6,
   "presence": [ { "memberId": "c3d4…", "displayName": "Ben" } ],
-  "locks": [ { "cardId": "9a8b…", "holderMemberId": "c3d4…" } ]
+  "locks": [ { "cardId": "9a8b…", "holderMemberIds": ["c3d4…"] } ]
 }
 ```
 
@@ -245,7 +245,7 @@ See [Rejection reasons](#7-rejection-reasons). The app shows its own translated 
 { "type": "lock.denied", "cardId": "9a8b…", "holderName": "Ben" }
 ```
 
-`lock.denied` is also the answer to `lock.renew` for a lock this phone no longer holds, for example one that expired: the app stops editing the card. `holderName` is left out when nobody else holds the card.
+`lock.denied` is also the answer to `lock.renew` for a lock this phone no longer holds, for example one that expired: the app stops editing the card. `holderName` is left out when nobody else holds the card. The one exception is an expired `DRAW` lock: it works like `lock.acquire`, so the phone gets it back unless someone is moving the card ([D48](decisions.md#d48)).
 
 After a reconnect, a pending change that needs a lock the app has already given back is sent between its own `lock.acquire` and `lock.release`.
 
@@ -254,10 +254,10 @@ After a reconnect, a pending change that needs a lock the app has already given 
 Broadcast whenever a lock is taken, released or expires, so every app can show who is editing.
 
 ```json
-{ "type": "lock.changed", "cardId": "9a8b…", "holderMemberId": "c3d4…" }
+{ "type": "lock.changed", "cardId": "9a8b…", "holderMemberIds": ["c3d4…"] }
 ```
 
-`holderMemberId` is `null` when the card is free again.
+`holderMemberIds` lists everyone who holds a lock on the card and is empty when the card is free again.
 
 ### `presence`
 
@@ -349,7 +349,7 @@ sequenceDiagram
 
     B->>S: lock.acquire { cardId, EDIT_TEXT }
     S-->>B: lock.granted { expiresInMs: 15000 }
-    S-->>A: lock.changed { holder: Ben }
+    S-->>A: lock.changed { holders: [Ben] }
     loop every 5 s while editing
         B->>S: lock.renew
     end
@@ -357,5 +357,5 @@ sequenceDiagram
     S-->>B: op { seq 300, mutationId 12 }
     S-->>A: op { seq 300 }
     B->>S: lock.release
-    S-->>A: lock.changed { holder: null }
+    S-->>A: lock.changed { holders: [] }
 ```

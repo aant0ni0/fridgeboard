@@ -73,7 +73,7 @@ private suspend fun DefaultWebSocketServerSession.receiveMessages(
         when (message) {
             is ClientMessage.Mutation -> houseRoom.receive(clientId, message)
             is ClientMessage.AcquireLock -> houseRoom.acquireLock(clientId, member, message)
-            is ClientMessage.RenewLock -> houseRoom.renewLock(clientId, message.cardId)
+            is ClientMessage.RenewLock -> houseRoom.renewLock(clientId, member, message)
             is ClientMessage.ReleaseLock -> houseRoom.releaseLock(clientId, message.cardId)
             is ClientMessage.DragCard -> houseRoom.forwardDrag(clientId, message)
             is ClientMessage.StrokeProgress -> houseRoom.forwardStrokeProgress(clientId, member, message)

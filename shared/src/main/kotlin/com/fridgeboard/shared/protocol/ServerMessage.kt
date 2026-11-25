@@ -54,7 +54,8 @@ sealed interface ServerMessage {
 
     @Serializable
     @SerialName("lock.changed")
-    data class LockChanged(val cardId: String, val holderMemberId: String?) : ServerMessage
+    // Everyone holding a valid lock on the card; empty when the card is free (D48).
+    data class LockChanged(val cardId: String, val holderMemberIds: List<String>) : ServerMessage
 
     @Serializable
     @SerialName("presence")
@@ -94,7 +95,7 @@ enum class ProtocolErrorCode {
 data class OnlineMember(val memberId: String, val displayName: String)
 
 @Serializable
-data class HeldLock(val cardId: String, val holderMemberId: String)
+data class HeldLock(val cardId: String, val holderMemberIds: List<String>)
 
 @Serializable
 data class SequencedOperation(
