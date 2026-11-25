@@ -1,6 +1,8 @@
 package com.fridgeboard.shared.protocol
 
 import com.fridgeboard.shared.board.BoardOperation
+import com.fridgeboard.shared.board.StrokeColor
+import com.fridgeboard.shared.board.StrokePoint
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 
@@ -25,6 +27,17 @@ sealed interface ClientMessage {
     @Serializable
     @SerialName("lock.release")
     data class ReleaseLock(val cardId: String) : ClientMessage
+
+    // The whole stroke drawn so far, so a phone that misses one message or joins later still sees all of it.
+    @Serializable
+    @SerialName("stroke.progress")
+    data class StrokeProgress(
+        val cardId: String,
+        val strokeId: String,
+        val points: List<StrokePoint>,
+        val color: StrokeColor,
+        val width: Float,
+    ) : ClientMessage
 
     @Serializable
     @SerialName("drag")

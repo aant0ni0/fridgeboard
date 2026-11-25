@@ -394,7 +394,7 @@ class BoardViewModelTest {
         openCardWithLock(viewModel, drawing.id)
         val points = listOf(StrokePoint(x = 10, y = 20), StrokePoint(x = 30, y = 40))
 
-        viewModel.addStrokeToOpenCard(points, StrokeColor.RED)
+        viewModel.addStrokeToOpenCard("stroke-1", points, StrokeColor.RED)
 
         val stroke = viewModel.uiState.value.cards.first().strokes.single()
         assertEquals(CardType.DRAWING, drawing.type)

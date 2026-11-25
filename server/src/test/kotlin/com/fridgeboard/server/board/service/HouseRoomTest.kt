@@ -7,6 +7,8 @@ import com.fridgeboard.shared.board.BoardRules
 import com.fridgeboard.shared.board.CardColor
 import com.fridgeboard.shared.board.CardType
 import com.fridgeboard.shared.board.RejectionReason
+import com.fridgeboard.shared.board.StrokeColor
+import com.fridgeboard.shared.board.StrokePoint
 import com.fridgeboard.shared.protocol.ClientMessage
 import com.fridgeboard.shared.protocol.HeldLock
 import com.fridgeboard.shared.protocol.LockPurpose
@@ -444,6 +446,43 @@ class HouseRoomTest {
     }
 
     @Test
+    fun `stroke being drawn reaches the other phones but not the one drawing it`() = runTest {
+        val room = roomWithDrawingCard()
+        val annaOutbox = joinedOutbox(room, clientId = "anna")
+        val benOutbox = joinedOutbox(room, clientId = "ben")
+
+        room.forwardStrokeProgress("anna", ANNA, strokeProgress(cardId = "drawing"))
+
+        val strokeBeingDrawn = assertIs<ServerMessage.StrokeBeingDrawn>(benOutbox.receivedMessages().single())
+        assertEquals(ANNA.id, strokeBeingDrawn.memberId)
+        assertEquals("stroke", strokeBeingDrawn.strokeId)
+        assertEquals(emptyList(), annaOutbox.receivedMessages())
+    }
+
+    @Test
+    fun `stroke being drawn that would be refused is not forwarded`() = runTest {
+        val room = roomWithDrawingCard()
+        joinedOutbox(room, clientId = "anna")
+        val benOutbox = joinedOutbox(room, clientId = "ben")
+        val outsideTheCard = strokeProgress(cardId = "drawing").copy(points = listOf(StrokePoint(x = 500, y = 10)))
+
+        room.forwardStrokeProgress("anna", ANNA, outsideTheCard)
+
+        assertEquals(emptyList(), benOutbox.receivedMessages())
+    }
+
+    @Test
+    fun `stroke being drawn on a card that is not a drawing is not forwarded`() = runTest {
+        val room = roomWithMilkCard()
+        joinedOutbox(room, clientId = "anna")
+        val benOutbox = joinedOutbox(room, clientId = "ben")
+
+        room.forwardStrokeProgress("anna", ANNA, strokeProgress(cardId = "milk"))
+
+        assertEquals(emptyList(), benOutbox.receivedMessages())
+    }
+
+    @Test
     fun `drag with an expired lock is not forwarded`() = runTest {
         val timeSource = TestTimeSource()
         val room = roomWithMilkCard(timeSource)
@@ -512,6 +551,24 @@ class HouseRoomTest {
 
         assertEquals(emptyList(), annaOutbox.receivedMessages())
     }
+
+    // A room whose board already has the drawing card "drawing".
+    private suspend fun roomWithDrawingCard(): HouseRoom {
+        val room = HouseRoom.load(HOUSE_ID, boardRepository)
+        val setupOutbox = joinedOutbox(room, clientId = "setup")
+        val addDrawing = BoardOperation.AddCard("drawing", CardType.DRAWING, x = 0f, y = 0f, color = CardColor.YELLOW)
+        room.receive("setup", ClientMessage.Mutation(1, addDrawing))
+        room.leave("setup", setupOutbox as SendChannel<ServerMessage>)
+        return room
+    }
+
+    private fun strokeProgress(cardId: String) = ClientMessage.StrokeProgress(
+        cardId = cardId,
+        strokeId = "stroke",
+        points = listOf(StrokePoint(x = 10, y = 20)),
+        color = StrokeColor.BLACK,
+        width = 4f,
+    )
 
     // Every phone in these tests belongs to its own member.
     private fun memberOf(clientId: String): Member = when (clientId) {

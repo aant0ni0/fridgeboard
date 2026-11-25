@@ -165,10 +165,10 @@ The current position of a card being dragged, sent about every 50 ms. Forwarded 
 
 ### `stroke.progress` *(transient)*
 
-New points of a stroke being drawn, sent about every 50 ms. Forwarded, never stored. The finished stroke is sent as a `stroke.add` mutation.
+The whole stroke drawn so far, sent at most every 50 ms while the finger moves ([T9](decisions.md#t9)). It carries all points, not only the new ones, so a phone that joins in the middle sees the whole stroke and a receiver only replaces the previous version. At most 300 points ([D50](decisions.md#d50)). Forwarded, never stored, and needs no lock ([S3](decisions.md#s3)). The finished stroke is sent as a `stroke.add` mutation with the same `strokeId`, which replaces the live one on the other phones.
 
 ```json
-{ "type": "stroke.progress", "cardId": "3c4d…", "strokeId": "7e8f…", "points": [[12, 30], [14, 31]] }
+{ "type": "stroke.progress", "cardId": "3c4d…", "strokeId": "7e8f…", "points": [[12, 30], [14, 31]], "color": "RED", "width": 4.0 }
 ```
 
 ## 5. Server → client messages
@@ -277,7 +277,7 @@ Only connected members are listed ([D16](decisions.md#d16)).
 
 ### `drag` / `stroke.progress` *(transient)*
 
-Forwarded to everyone except the sender, with the sender's `memberId` added.
+Forwarded to everyone except the sender, with the sender's `memberId` added. `stroke.progress` is forwarded only when the same stroke would be accepted as `stroke.add`, so a stroke that will be refused is never shown. A phone keeps one live stroke per member and forgets it when its `stroke.add` arrives, when the lock of its card changes (the card was closed, also half way through a stroke), when its card is deleted, when its author is no longer in `presence`, and when the connection is lost. A phone skips a kind of message it does not know (sent by a newer server), but disconnects on a known kind it cannot read, because skipping a change would leave it with a different board.
 
 ```json
 { "type": "drag", "memberId": "a1b2…", "cardId": "9a8b…", "x": 412.5, "y": 688.0 }

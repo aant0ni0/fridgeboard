@@ -4,6 +4,9 @@ import com.fridgeboard.shared.board.BoardOperation
 import com.fridgeboard.shared.board.BoardRules
 import com.fridgeboard.shared.board.BoardState
 import com.fridgeboard.shared.board.RejectionReason
+import com.fridgeboard.shared.board.Stroke
+import com.fridgeboard.shared.board.StrokeColor
+import com.fridgeboard.shared.board.StrokePoint
 import com.fridgeboard.shared.protocol.ClientMessage
 import com.fridgeboard.shared.protocol.HeldLock
 import com.fridgeboard.shared.protocol.LockPurpose
@@ -37,6 +40,10 @@ class SyncEngine(
     private val sendTimesByMutationId = mutableMapOf<Long, TimeMark>()
     private val dragByCardId = mutableMapOf<String, ServerMessage.CardDragged>()
     private var lastDragSendTime: TimeMark? = null
+
+    // One stroke per person, because a person draws one stroke at a time; the list never grows past the members.
+    private val strokeBeingDrawnByMemberId = mutableMapOf<String, ServerMessage.StrokeBeingDrawn>()
+    private var lastStrokeProgressSendTime: TimeMark? = null
     private var lastLatency: Duration? = null
     private var isConnected = false
 
@@ -60,6 +67,10 @@ class SyncEngine(
 
     private val mutableCollaboration = MutableStateFlow(Collaboration())
     val collaboration: StateFlow<Collaboration> = mutableCollaboration.asStateFlow()
+
+    // Strokes the others are drawing right now, by card. They are only shown, never stored (T9).
+    private val mutableStrokesBeingDrawn = MutableStateFlow<Map<String, List<Stroke>>>(emptyMap())
+    val strokesBeingDrawn: StateFlow<Map<String, List<Stroke>>> = mutableStrokesBeingDrawn.asStateFlow()
 
     suspend fun restore(snapshot: ConfirmedSnapshot) {
         mutex.withLock {
@@ -117,12 +128,26 @@ class SyncEngine(
             if (!isConnected) return
             if (requestedLockPurposeByCardId[cardId] != LockPurpose.MOVE) return
 
-            val lastSendTime = lastDragSendTime
-            val isTooSoon = lastSendTime != null && lastSendTime.elapsedNow() < SyncTimings.DRAG_UPDATE_INTERVAL
-            if (isTooSoon) return
+            if (isTooSoonAfter(lastDragSendTime)) return
 
             lastDragSendTime = timeSource.markNow()
             transport.send(ClientMessage.DragCard(cardId, x, y))
+        }
+    }
+
+    suspend fun sendStrokeProgress(
+        cardId: String,
+        strokeId: String,
+        points: List<StrokePoint>,
+        color: StrokeColor,
+        width: Float,
+    ) {
+        mutex.withLock {
+            if (!isConnected) return
+            if (isTooSoonAfter(lastStrokeProgressSendTime)) return
+
+            lastStrokeProgressSendTime = timeSource.markNow()
+            transport.send(ClientMessage.StrokeProgress(cardId, strokeId, points, color, width))
         }
     }
 
@@ -156,8 +181,9 @@ class SyncEngine(
     suspend fun onDisconnected() {
         mutex.withLock {
             isConnected = false
-            // Without a connection nobody's presence or locks are known, and no one is still dragging a card.
+            // Without a connection nobody's presence or locks are known, and no one is still dragging or drawing.
             dragByCardId.clear()
+            strokeBeingDrawnByMemberId.clear()
             mutableCollaboration.value = Collaboration()
             showCurrentState()
         }
@@ -189,6 +215,8 @@ class SyncEngine(
 
                 is ServerMessage.CardDragged -> dragByCardId[message.cardId] = message
 
+                is ServerMessage.StrokeBeingDrawn -> strokeBeingDrawnByMemberId[message.memberId] = message
+
                 is ServerMessage.LockChanged -> replaceLockHolder(message)
 
                 is ServerMessage.LockGranted -> lockGrantChannel.trySend(message.cardId)
@@ -199,9 +227,7 @@ class SyncEngine(
 
     private fun confirmOperation(message: ServerMessage.OperationAccepted) {
         applyConfirmedOperation(message.sequenceNumber, message.operation)
-        if (message.operation is BoardOperation.MoveCard) {
-            dragByCardId.remove(message.operation.cardId)
-        }
+        forgetFinishedLiveChange(message.operation)
         if (message.clientId == clientId) {
             measureLatency(message.mutationId)
             dropPendingUpTo(message.mutationId)
@@ -253,11 +279,59 @@ class SyncEngine(
 
     private fun replaceOnlineMembers(onlineMembers: List<OnlineMember>) {
         mutableCollaboration.value = mutableCollaboration.value.copy(onlineMembers = onlineMembers)
+        // A stroke of someone who left will never be finished.
+        val onlineMemberIds = onlineMembers.map { member -> member.memberId }
+        strokeBeingDrawnByMemberId.keys.removeAll { memberId -> memberId !in onlineMemberIds }
+    }
+
+    // A saved move or stroke replaces what was shown live; a deleted card takes its live strokes with it.
+    private fun forgetFinishedLiveChange(operation: BoardOperation) {
+        when (operation) {
+            is BoardOperation.MoveCard -> dragByCardId.remove(operation.cardId)
+
+            is BoardOperation.AddStroke -> {
+                strokeBeingDrawnByMemberId.values.removeAll { stroke -> stroke.strokeId == operation.strokeId }
+            }
+
+            is BoardOperation.DeleteCard -> {
+                dragByCardId.remove(operation.cardId)
+                forgetStrokesBeingDrawnOn(operation.cardId)
+            }
+
+            is BoardOperation.AddCard, is BoardOperation.SetCardText, is BoardOperation.SetCardColor -> Unit
+        }
+    }
+
+    private fun forgetStrokesBeingDrawnOn(cardId: String) {
+        strokeBeingDrawnByMemberId.values.removeAll { stroke -> stroke.cardId == cardId }
+    }
+
+    private fun isTooSoonAfter(lastSendTime: TimeMark?): Boolean {
+        if (lastSendTime == null) return false
+        return lastSendTime.elapsedNow() < SyncTimings.LIVE_UPDATE_INTERVAL
+    }
+
+    private fun strokesBeingDrawnByCardId(): Map<String, List<Stroke>> {
+        val strokesByCardId = mutableMapOf<String, MutableList<Stroke>>()
+        for (strokeBeingDrawn in strokeBeingDrawnByMemberId.values) {
+            val stroke = Stroke(
+                id = strokeBeingDrawn.strokeId,
+                points = strokeBeingDrawn.points,
+                color = strokeBeingDrawn.color,
+                width = strokeBeingDrawn.width,
+                // Drawn above the saved strokes, like the stroke under one's own finger.
+                z = Long.MAX_VALUE,
+            )
+            val strokesOfCard = strokesByCardId.getOrPut(strokeBeingDrawn.cardId) { mutableListOf() }
+            strokesOfCard.add(stroke)
+        }
+        return strokesByCardId
     }
 
     private fun replaceLockHolder(message: ServerMessage.LockChanged) {
-        // A new holder or no holder at all means the previous drag is over.
+        // A new holder or no holder at all means the previous drag or drawing is over, also one stopped half way.
         dragByCardId.remove(message.cardId)
+        forgetStrokesBeingDrawnOn(message.cardId)
         val lockHolderByCardId = mutableCollaboration.value.lockHolderByCardId.toMutableMap()
         val holderMemberId = message.holderMemberId
         if (holderMemberId == null) {
@@ -323,5 +397,6 @@ class SyncEngine(
             isConnected = isConnected,
         )
         mutableConfirmedSnapshot.value = ConfirmedSnapshot(confirmedBoard, lastSequenceNumber)
+        mutableStrokesBeingDrawn.value = strokesBeingDrawnByCardId()
     }
 }

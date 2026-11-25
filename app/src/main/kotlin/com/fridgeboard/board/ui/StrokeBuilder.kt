@@ -3,6 +3,7 @@ package com.fridgeboard.board.ui
 import androidx.compose.runtime.mutableStateListOf
 import com.fridgeboard.shared.board.BoardRules
 import com.fridgeboard.shared.board.StrokePoint
+import java.util.UUID
 import kotlin.math.hypot
 import kotlin.math.roundToInt
 
@@ -12,6 +13,9 @@ private const val MIN_POINT_DISTANCE = 3f
 // Collects the points of the stroke being drawn, in card units. The list is Compose state, so the screen
 // redraws the stroke as it grows.
 class StrokeBuilder(firstPoint: StrokePoint? = null) {
+    // Known from the first point, so the live stroke and the saved one are the same stroke for the others.
+    val id: String = UUID.randomUUID().toString()
+
     private val collectedPoints = mutableStateListOf<StrokePoint>()
 
     val points: List<StrokePoint> get() = collectedPoints

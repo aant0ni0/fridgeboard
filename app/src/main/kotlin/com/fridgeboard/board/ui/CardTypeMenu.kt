@@ -105,7 +105,7 @@ private fun CardTypeButtons(
             isExpanded = isExpanded,
             distanceFromButton = 3,
             labelId = R.string.card_type_drawing,
-            iconId = R.drawable.ic_draw,
+            iconId = CardType.DRAWING.iconId(),
             isAvailable = true,
             onClick = { onAddCard(CardType.DRAWING) },
         )
@@ -113,7 +113,7 @@ private fun CardTypeButtons(
             isExpanded = isExpanded,
             distanceFromButton = 2,
             labelId = R.string.card_type_list,
-            iconId = R.drawable.ic_checklist,
+            iconId = CardType.LIST.iconId(),
             isAvailable = false,
             onClick = {},
         )
@@ -121,7 +121,7 @@ private fun CardTypeButtons(
             isExpanded = isExpanded,
             distanceFromButton = 1,
             labelId = R.string.card_type_text,
-            iconId = R.drawable.ic_notes,
+            iconId = CardType.TEXT.iconId(),
             isAvailable = true,
             onClick = { onAddCard(CardType.TEXT) },
         )
@@ -186,4 +186,12 @@ private fun CardTypeItem(
             }
         }
     }
+}
+
+// The same icon marks a card type in the menu and on an empty card.
+@DrawableRes
+fun CardType.iconId(): Int = when (this) {
+    CardType.TEXT -> R.drawable.ic_notes
+    CardType.LIST -> R.drawable.ic_checklist
+    CardType.DRAWING -> R.drawable.ic_draw
 }

@@ -22,9 +22,17 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import kotlinx.serialization.SerializationException
+import kotlinx.serialization.descriptors.elementNames
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
 
 private const val LOG_TAG = "WebSocketTransport"
+
+// The "type" names of every server message this version can read, taken from the protocol classes themselves.
+private val KNOWN_MESSAGE_TYPES: Set<String> =
+    ServerMessage.serializer().descriptor.getElementDescriptor(1).elementNames.toSet()
 
 enum class ConnectionState {
     CONNECTING,
@@ -82,8 +90,32 @@ class WebSocketTransport @Inject constructor(private val httpClient: HttpClient)
         for (frame in incoming) {
             if (frame !is Frame.Text) continue
 
-            val message = Json.decodeFromString<ServerMessage>(frame.readText())
+            val message = readServerMessage(frame.readText()) ?: continue
             onMessage(message)
         }
     }
+}
+
+// A newer server may send a kind of message this version does not know, such as a live preview of a new
+// feature. It is skipped, so the app keeps working without that feature. A known kind of message that cannot
+// be read may carry a change of the board, and skipping it would leave this phone with a different board,
+// so it ends the connection as before.
+internal fun readServerMessage(text: String): ServerMessage? {
+    try {
+        return Json.decodeFromString<ServerMessage>(text)
+    } catch (exception: SerializationException) {
+        if (isKnownMessageType(text)) throw exception
+        Log.w(LOG_TAG, "Skipped a kind of message this version does not know", exception)
+        return null
+    }
+}
+
+private fun isKnownMessageType(text: String): Boolean {
+    val messageType = try {
+        Json.parseToJsonElement(text).jsonObject["type"]?.jsonPrimitive?.content
+    } catch (exception: IllegalArgumentException) {
+        // Not even a JSON object, so it cannot be told apart from a broken change.
+        return true
+    }
+    return messageType in KNOWN_MESSAGE_TYPES
 }
