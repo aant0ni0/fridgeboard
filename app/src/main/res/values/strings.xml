@@ -12,6 +12,13 @@
     <string name="color_pink">Pink</string>
     <string name="color_blue">Blue</string>
     <string name="color_green">Green</string>
+    <string name="pen_black">Black pen</string>
+    <string name="pen_red">Red pen</string>
+    <string name="pen_blue">Blue pen</string>
+    <string name="pen_green">Green pen</string>
+    <string name="drawing_area">Drawing area</string>
+    <string name="pen">Pen</string>
+    <string name="card_color">Card color</string>
     <string name="fridge_full">The fridge is full – remove something</string>
     <string name="drawing_full">This drawing is full – start a new drawing card</string>
     <string name="board_drawings_full">The fridge has too many drawings – delete some to draw more</string>

@@ -14,6 +14,8 @@ import com.fridgeboard.shared.board.Card
 import com.fridgeboard.shared.board.CardColor
 import com.fridgeboard.shared.board.CardType
 import com.fridgeboard.shared.board.RejectionReason
+import com.fridgeboard.shared.board.StrokeColor
+import com.fridgeboard.shared.board.StrokePoint
 import com.fridgeboard.shared.protocol.LockPurpose
 import com.fridgeboard.shared.protocol.ServerMessage
 import com.fridgeboard.shared.protocol.SyncTimings
@@ -106,7 +108,7 @@ class BoardViewModel @Inject constructor(private val boardRepository: BoardRepos
         }
     }
 
-    fun addCard(visibleCenter: Offset) {
+    fun addCard(visibleCenter: Offset, cardType: CardType) {
         if (isReadOnly(boardRepository.syncStatus.value)) return
 
         val centeredSpot = Offset(
@@ -116,7 +118,7 @@ class BoardViewModel @Inject constructor(private val boardRepository: BoardRepos
         val spot = findFreeSpot(startingAt = clampToBoard(centeredSpot))
         val newCard = BoardOperation.AddCard(
             cardId = UUID.randomUUID().toString(),
-            cardType = CardType.TEXT,
+            cardType = cardType,
             x = spot.x,
             y = spot.y,
             color = nextCardColor(),
@@ -183,6 +185,18 @@ class BoardViewModel @Inject constructor(private val boardRepository: BoardRepos
             saveTextIfChanged(cardId, newText)
             boardRepository.releaseLock(cardId)
         }
+    }
+
+    fun addStrokeToOpenCard(points: List<StrokePoint>, penColor: StrokeColor) {
+        val cardId = openCardId.value ?: return
+        val newStroke = BoardOperation.AddStroke(
+            cardId = cardId,
+            strokeId = UUID.randomUUID().toString(),
+            points = points,
+            color = penColor,
+            width = STROKE_WIDTH,
+        )
+        submit(newStroke)
     }
 
     fun changeOpenCardColor(color: CardColor) {
