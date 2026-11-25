@@ -124,9 +124,11 @@ private fun readSessionMessage(frame: Frame): ClientMessage? {
 private fun hasValidStrokeId(message: ClientMessage): Boolean {
     if (message is ClientMessage.StrokeProgress) return isUuid(message.strokeId)
     if (message !is ClientMessage.Mutation) return true
-    val operation = message.operation
-    if (operation !is BoardOperation.AddStroke) return true
-    return isUuid(operation.strokeId)
+    return when (val operation = message.operation) {
+        is BoardOperation.AddStroke -> isUuid(operation.strokeId)
+        is BoardOperation.DeleteStroke -> isUuid(operation.strokeId)
+        else -> true
+    }
 }
 
 private fun decodeClientMessage(frame: Frame): ClientMessage? {

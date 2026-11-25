@@ -426,6 +426,26 @@ class BoardViewModelTest {
     }
 
     @Test
+    fun `erased stroke disappears from the open drawing and is sent to the server`() = runTest {
+        val viewModel = startedViewModel()
+        viewModel.addCard(visibleCenter, CardType.DRAWING)
+        val drawing = viewModel.uiState.value.cards.first()
+        openCardWithLock(viewModel, drawing.id)
+        val points = listOf(StrokePoint(x = 10, y = 20), StrokePoint(x = 30, y = 40))
+        viewModel.addStrokeToOpenCard("stroke-1", points, StrokeColor.RED)
+        runCurrent()
+
+        viewModel.eraseStrokeFromOpenCard("stroke-1")
+        runCurrent()
+
+        assertEquals(emptyList(), viewModel.uiState.value.cards.first().strokes)
+        val sentOperations = transport.sentMessages.filterIsInstance<ClientMessage.Mutation>().map { mutation ->
+            mutation.operation
+        }
+        assertEquals(BoardOperation.DeleteStroke(drawing.id, "stroke-1"), sentOperations.last())
+    }
+
+    @Test
     fun `cards added one after another get different colors`() = runTest {
         val viewModel = startedViewModel()
 

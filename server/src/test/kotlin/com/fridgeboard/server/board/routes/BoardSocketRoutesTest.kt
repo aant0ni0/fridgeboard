@@ -231,6 +231,24 @@ class BoardSocketRoutesTest {
     }
 
     @Test
+    fun `erased stroke id that is not a UUID gets an error and the connection closes`() = testApplication {
+        val client = startServer()
+        val house = createHouse(client)
+
+        client.webSocket("/ws", request = { bearerAuth(house.token) }) {
+            sayHello()
+            receiveMessage()
+
+            val erase = BoardOperation.DeleteStroke(cardId = Uuid.random().toString(), strokeId = "abc")
+            sendMessage(ClientMessage.Mutation(1, erase))
+
+            val error = assertIs<ServerMessage.Error>(receiveMessage())
+            assertEquals(ProtocolErrorCode.INVALID_MESSAGE, error.code)
+            assertTrue(incoming.receiveCatching().isClosed)
+        }
+    }
+
+    @Test
     fun `card id in uppercase gets an error and the connection closes`() = testApplication {
         val client = startServer()
         val house = createHouse(client)

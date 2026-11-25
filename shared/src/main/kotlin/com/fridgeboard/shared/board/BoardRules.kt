@@ -35,6 +35,8 @@ object BoardRules {
         is BoardOperation.DeleteCard -> rejectIfMissing(board, operation.cardId)
 
         is BoardOperation.AddStroke -> strokeRejectionReason(board, operation)
+
+        is BoardOperation.DeleteStroke -> strokeDeletionRejectionReason(board, operation)
     }
 
     // Expects an operation that passed validate().
@@ -78,6 +80,10 @@ object BoardRules {
                 )
                 card.copy(strokes = card.strokes + newStroke)
             }
+
+            is BoardOperation.DeleteStroke -> board.updateCard(operation.cardId) { card ->
+                card.copy(strokes = card.strokes.filterNot { stroke -> stroke.id == operation.strokeId })
+            }
         }
 
     // The limits keep a drawing card and the whole board small enough to store and load (D50).
@@ -90,6 +96,16 @@ object BoardRules {
         if (board.hasStroke(operation.strokeId)) return RejectionReason.INVALID
         if (card.strokes.size >= MAX_STROKES_PER_CARD) return RejectionReason.CARD_STROKE_LIMIT
         if (board.strokeCount() >= MAX_STROKES_PER_BOARD) return RejectionReason.BOARD_STROKE_LIMIT
+        return null
+    }
+
+    // A stroke that is already gone is not an error: two people may erase it at the same time (S3).
+    private fun strokeDeletionRejectionReason(
+        board: BoardState,
+        operation: BoardOperation.DeleteStroke,
+    ): RejectionReason? {
+        val card = board.findCard(operation.cardId) ?: return RejectionReason.NOT_FOUND
+        if (card.type != CardType.DRAWING) return RejectionReason.INVALID
         return null
     }
 

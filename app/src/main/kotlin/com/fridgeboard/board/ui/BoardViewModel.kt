@@ -226,6 +226,11 @@ class BoardViewModel @Inject constructor(private val boardRepository: BoardRepos
         submit(newStroke)
     }
 
+    fun eraseStrokeFromOpenCard(strokeId: String) {
+        val cardId = openCardId.value ?: return
+        submit(BoardOperation.DeleteStroke(cardId, strokeId))
+    }
+
     fun changeOpenCardColor(color: CardColor) {
         val cardId = openCardId.value ?: return
         submit(BoardOperation.SetCardColor(cardId, color))

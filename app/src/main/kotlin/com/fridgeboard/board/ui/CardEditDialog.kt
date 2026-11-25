@@ -18,6 +18,7 @@ import androidx.compose.foundation.text.input.InputTransformation
 import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.foundation.text.input.maxLength
 import androidx.compose.foundation.text.input.rememberTextFieldState
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -34,6 +35,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -58,6 +60,7 @@ fun CardEditDialog(
     onTextChange: (newText: String) -> Unit,
     onStrokeChanged: (strokeId: String, points: List<StrokePoint>, penColor: StrokeColor) -> Unit,
     onStrokeFinished: (strokeId: String, points: List<StrokePoint>, penColor: StrokeColor) -> Unit,
+    onStrokeErased: (strokeId: String) -> Unit,
     onClose: (newText: String) -> Unit,
     onColorChange: (CardColor) -> Unit,
     onDelete: () -> Unit,
@@ -94,6 +97,7 @@ fun CardEditDialog(
                     strokesBeingDrawn = strokesBeingDrawn,
                     onStrokeChanged = onStrokeChanged,
                     onStrokeFinished = onStrokeFinished,
+                    onStrokeErased = onStrokeErased,
                 )
             } else {
                 TextContent(textState)
@@ -145,27 +149,45 @@ private fun ColumnScope.DrawingContent(
     strokesBeingDrawn: List<Stroke>,
     onStrokeChanged: (strokeId: String, points: List<StrokePoint>, penColor: StrokeColor) -> Unit,
     onStrokeFinished: (strokeId: String, points: List<StrokePoint>, penColor: StrokeColor) -> Unit,
+    onStrokeErased: (strokeId: String) -> Unit,
 ) {
     var penColor by rememberSaveable { mutableStateOf(StrokeColor.BLACK) }
+    var isErasing by rememberSaveable { mutableStateOf(false) }
 
     DrawingCanvas(
         strokes = strokes,
         strokesBeingDrawn = strokesBeingDrawn,
         penColor = penColor,
+        isErasing = isErasing,
         onStrokeChanged = { strokeId, points -> onStrokeChanged(strokeId, points, penColor) },
         onStrokeFinished = { strokeId, points -> onStrokeFinished(strokeId, points, penColor) },
+        onStrokeErased = onStrokeErased,
         modifier = Modifier
             .weight(1f, fill = false)
             .align(Alignment.CenterHorizontally)
             .border(1.dp, Color.Black.copy(alpha = 0.2f)),
     )
     PickerLabel(stringResource(R.string.pen))
+    // The eraser sits beside the pens, and choosing a pen puts it away.
     ColorPicker(
         options = StrokeColor.entries,
-        selectedOption = penColor,
+        selectedOption = if (isErasing) null else penColor,
         colorOf = { color -> color.toComposeColor() },
         nameOf = { color -> color.nameId() },
-        onSelect = { color -> penColor = color },
+        onSelect = { color ->
+            penColor = color
+            isErasing = false
+        },
+        lastButton = {
+            RoundOption(
+                name = stringResource(R.string.eraser),
+                isSelected = isErasing,
+                background = Color.White,
+                onSelect = { isErasing = true },
+            ) {
+                Icon(painter = painterResource(R.drawable.ic_eraser), contentDescription = null, tint = Color.Black)
+            }
+        },
     )
     PickerLabel(stringResource(R.string.card_color))
 }
@@ -175,14 +197,16 @@ private fun PickerLabel(text: String) {
     Text(text = text, style = MaterialTheme.typography.labelLarge, modifier = Modifier.padding(top = 8.dp))
 }
 
-// One row of round color buttons, used for the card color and for the pen color.
+// One row of round color buttons, used for the card color and for the pen color. No option is selected
+// when selectedOption is null.
 @Composable
 private fun <Option> ColorPicker(
     options: List<Option>,
-    selectedOption: Option,
+    selectedOption: Option?,
     colorOf: (Option) -> Color,
     nameOf: (Option) -> Int,
     onSelect: (Option) -> Unit,
+    lastButton: @Composable () -> Unit = {},
 ) {
     Row(
         modifier = Modifier
@@ -192,21 +216,39 @@ private fun <Option> ColorPicker(
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         for (option in options) {
-            val optionName = stringResource(nameOf(option))
-            val isSelected = option == selectedOption
-            Box(
-                modifier = Modifier
-                    .size(48.dp)
-                    .clip(CircleShape)
-                    .background(colorOf(option))
-                    .border(if (isSelected) 3.dp else 1.dp, Color.Black, CircleShape)
-                    .selectable(
-                        selected = isSelected,
-                        onClick = { onSelect(option) },
-                        role = Role.RadioButton,
-                    )
-                    .semantics { contentDescription = optionName },
+            RoundOption(
+                name = stringResource(nameOf(option)),
+                isSelected = option == selectedOption,
+                background = colorOf(option),
+                onSelect = { onSelect(option) },
             )
         }
+        lastButton()
+    }
+}
+
+@Composable
+private fun RoundOption(
+    name: String,
+    isSelected: Boolean,
+    background: Color,
+    onSelect: () -> Unit,
+    content: @Composable () -> Unit = {},
+) {
+    Box(
+        contentAlignment = Alignment.Center,
+        modifier = Modifier
+            .size(48.dp)
+            .clip(CircleShape)
+            .background(background)
+            .border(if (isSelected) 3.dp else 1.dp, Color.Black, CircleShape)
+            .selectable(
+                selected = isSelected,
+                onClick = onSelect,
+                role = Role.RadioButton,
+            )
+            .semantics { contentDescription = name },
+    ) {
+        content()
     }
 }

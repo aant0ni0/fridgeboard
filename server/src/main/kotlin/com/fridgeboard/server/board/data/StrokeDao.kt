@@ -8,6 +8,7 @@ import org.jetbrains.exposed.v1.core.and
 import org.jetbrains.exposed.v1.core.eq
 import org.jetbrains.exposed.v1.jdbc.insert
 import org.jetbrains.exposed.v1.jdbc.selectAll
+import org.jetbrains.exposed.v1.jdbc.update
 
 // Queries on the stroke table. They run inside the transaction of PostgresBoardRepository.
 object StrokeDao {
@@ -36,6 +37,16 @@ object StrokeDao {
             row[StrokeTable.width] = stroke.width
             row[StrokeTable.z] = stroke.z
             row[StrokeTable.deleted] = false
+        }
+    }
+
+    // Only a stroke of the given card is marked, the same as the board rules remove it only from that card.
+    fun markStrokeDeleted(boardId: Uuid, cardId: String, strokeId: String) {
+        val isThatStroke = (StrokeTable.boardId eq boardId) and
+            (StrokeTable.cardId eq Uuid.parse(cardId)) and
+            (StrokeTable.id eq Uuid.parse(strokeId))
+        StrokeTable.update(where = { isThatStroke }) { row ->
+            row[StrokeTable.deleted] = true
         }
     }
 

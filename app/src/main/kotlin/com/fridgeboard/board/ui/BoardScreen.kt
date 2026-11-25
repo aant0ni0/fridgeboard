@@ -151,6 +151,7 @@ fun BoardScreen(inviteCode: String, viewModel: BoardViewModel = hiltViewModel())
             onTextChange = viewModel::changeOpenCardText,
             onStrokeChanged = viewModel::shareStrokeInProgress,
             onStrokeFinished = viewModel::addStrokeToOpenCard,
+            onStrokeErased = viewModel::eraseStrokeFromOpenCard,
             onClose = viewModel::closeCardAndSaveText,
             onColorChange = viewModel::changeOpenCardColor,
             onDelete = viewModel::deleteOpenCard,
