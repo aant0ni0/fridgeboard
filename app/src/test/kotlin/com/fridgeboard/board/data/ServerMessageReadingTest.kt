@@ -10,7 +10,7 @@ import kotlinx.serialization.SerializationException
 class ServerMessageReadingTest {
     @Test
     fun `known message is read`() {
-        val message = readServerMessage("""{"type":"lock.changed","cardId":"milk","holderMemberId":null}""")
+        val message = readServerMessage("""{"type":"lock.changed","cardId":"milk","holderMemberIds":[]}""")
 
         assertIs<ServerMessage.LockChanged>(message)
     }

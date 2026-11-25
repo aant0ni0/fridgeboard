@@ -126,7 +126,7 @@ Logic first (2.1 – 2.3), then plumbing (2.4 – 2.7b), then resilience (2.8 �
 - [x] **4.2a Strokes on the server** – `Stroke` model, `stroke.add` with the limits on strokes, one row per stroke; the board queries split into one DAO per table, the repository keeps the transaction ([S3](decisions.md#s3), [D33](decisions.md#d33), [D50](decisions.md#d50)); a test measures the size and serialization time of a full board
 - [x] **4.2b Drawing editor** – the open drawing card shows its strokes on a `Canvas` and records new ones; points closer than a few units are skipped; "Drawing" enabled in the "+" menu ([D47](decisions.md#d47))
 - [x] **4.2c Live drawing** – the stroke being drawn reaches the others every 50 ms as `stroke.progress`, never stored ([T9](decisions.md#t9))
-- [ ] **4.2d Shared lock** – several people draw on one card at once; a light border with their names; deleting still refused ([D48](decisions.md#d48))
+- [x] **4.2d Shared lock** – several people draw on one card at once; a light border with their names; deleting still refused ([D48](decisions.md#d48))
 - [ ] **4.3 Eraser** – removes whole strokes
 - [ ] **4.4 List card** – title; add, edit, check, delete items ([S5](decisions.md#s5)); limits on items and on the title ([D50](decisions.md#d50))
 - [ ] **4.5 List reordering** with fractional indexing, ties broken by ID ([D20](decisions.md#d20))
@@ -139,7 +139,7 @@ Logic first (2.1 – 2.3), then plumbing (2.4 – 2.7b), then resilience (2.8 �
 - [ ] **5.1 Convergence test, end-to-end level** – `testApplication`, real WebSockets, Testcontainers PostgreSQL ([D19](decisions.md#d19))
 - [ ] **5.1b Undo and a trash bin for deleting** – "Card deleted · Undo" in a snackbar (deletes are soft, [S4](decisions.md#s4)); while a card is dragged a trash icon appears, and dropping the card on it deletes it. The server rule from 3.5 stays the same
 - [ ] **5.1c Update required** – `hello` carries the protocol version; the server refuses phones older than the oldest supported one, and the app stops reconnecting and shows "A newer version of Fridgeboard is needed – update the app". New optional messages stay skipped by older apps (4.2c)
-- [ ] **5.2 Bug fixes and UI polish**
+- [ ] **5.2 Bug fixes and UI polish** – including moving the lock rules out of `HouseRoom` into their own class, as it has grown large
 - [ ] **5.3 Demo rehearsal** on 3 devices over a phone hotspot; fallback tunnel ready ([T6](decisions.md#t6))
 - [ ] **5.4 README** – setup instructions and screenshots
 

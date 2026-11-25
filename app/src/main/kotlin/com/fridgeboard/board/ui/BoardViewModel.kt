@@ -41,7 +41,7 @@ data class BoardUiState(
     val cards: List<Card>,
     val openCard: Card? = null,
     val message: BoardMessage? = null,
-    val cardUserNames: Map<String, String> = emptyMap(),
+    val cardUserNames: Map<String, List<String>> = emptyMap(),
     val strokesBeingDrawn: Map<String, List<Stroke>> = emptyMap(),
     val onlineNames: List<String> = emptyList(),
     val isReadOnly: Boolean = true,
@@ -51,7 +51,7 @@ data class BoardUiState(
 
 // What the others are doing right now: who uses which card, who is online and what they are drawing.
 private data class BoardPresence(
-    val cardUserNames: Map<String, String>,
+    val cardUserNames: Map<String, List<String>>,
     val onlineNames: List<String>,
     val strokesBeingDrawn: Map<String, List<Stroke>>,
 )
@@ -176,7 +176,14 @@ class BoardViewModel @Inject constructor(private val boardRepository: BoardRepos
         // The last tap wins: a card that got no answer, for example because it was just deleted, is given up.
         stopWaitingForLock()
         cardIdWaitingForLock = cardId
-        takeLock(cardId, LockPurpose.EDIT_TEXT)
+        takeLock(cardId, editingPurposeOf(cardId))
+    }
+
+    // Several people may draw on one card at once, but only one may write its text (D48).
+    private fun editingPurposeOf(cardId: String): LockPurpose {
+        val card = boardRepository.state.value.cards.find { boardCard -> boardCard.id == cardId }
+        if (card?.type == CardType.DRAWING) return LockPurpose.DRAW
+        return LockPurpose.EDIT_TEXT
     }
 
     // Saved a moment after the last keystroke, so the others see the text as it is written (D46).
@@ -319,7 +326,7 @@ class BoardViewModel @Inject constructor(private val boardRepository: BoardRepos
 
     // A card someone else is using is refused with their name, when this phone knows who it is.
     private fun showRejection(rejectionReason: RejectionReason, cardId: String?) {
-        val cardUserName = cardId?.let { rejectedCardId -> uiState.value.cardUserNames[rejectedCardId] }
+        val cardUserName = cardId?.let { rejectedCardId -> uiState.value.cardUserNames[rejectedCardId]?.first() }
         if (rejectionReason == RejectionReason.LOCKED && cardUserName != null) {
             message.value = BoardMessage(R.string.card_used_by, cardUserName)
             return

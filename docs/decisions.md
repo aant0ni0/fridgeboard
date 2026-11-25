@@ -73,7 +73,7 @@ This document records every significant technical decision made for Fridgeboard:
 | [D40](#d40) | A new `clientId` for every launch of the app | Accepted |
 | [D41](#d41) | Reconnect wait shortens only after a stable connection | Accepted |
 | [D42](#d42) | Latency = time from sending a change to the server's confirmation | Accepted |
-| [D43](#d43) | The server removes expired locks once a second | Accepted |
+| [D43](#d43) | The server removes expired locks once a second | Amended by D48 |
 | [D44](#d44) | The server does not limit how often `drag` is sent | Accepted |
 | [D45](#d45) | Who is using a card comes from its lock; no `focus` message | Accepted |
 | [D46](#d46) | Text is saved while typing, 0.5 s after the last keystroke | Accepted |
@@ -694,7 +694,7 @@ Server repositories sit behind interfaces (e.g. `OperationRepository`) with a Po
 
 ### D43
 
-**The server looks for expired locks once a second, removes them and tells everyone with `lock.changed { null }`.** Details [S2](#s2) and [D16](#d16).
+**The server looks for expired locks once a second, removes them and tells everyone with `lock.changed { null }`.** Details [S2](#s2) and [D16](#d16). Amended by [D48](#d48): `lock.changed` now carries a list of holders, empty when the card is free, and a phone that renews an expired drawing lock gets it back when nobody is moving the card.
 
 - The phone renews its lock every 5 s and releases it with `lock.release` when it finishes. Expiry is only a safety net for a phone that stops answering (no network, app killed). The check reads the server's own list of locks and sends nothing unless a lock has expired.
 - A lock past its time no longer counts even before the check runs: a change that needs it is rejected with `LOCKED`, and another phone can take the card.
@@ -755,6 +755,9 @@ Server repositories sit behind interfaces (e.g. `OperationRepository`) with a Po
 - A shared lock works like the exclusive one: renewed every 5 s, expires after 15 s, released when the card is closed or the phone disconnects ([D16](#d16)). The server keeps the list of its holders.
 - A list or drawing someone is in gets a light border with the holders' names, without a padlock, and can still be opened by others, who see their changes live. A text card in use keeps the full border and cannot be opened.
 - A card with any valid lock of another phone, shared or exclusive, cannot be deleted ([S4](#s4)).
+- A shared lock is shared only with locks of the same purpose. While anyone draws, nobody else can move the card, and while someone moves it, nobody can start drawing. A drawing is opened with the `DRAW` purpose, and the server grants `DRAW` only on drawings.
+- Phones see who holds a card, not why. A drawing someone is moving also gets the light border, and a tap on it is refused with their name. This is rare and harmless, so the protocol does not carry the purpose.
+- `lock.renew` carries the purpose too. A phone whose drawing lock expired, for example during a short pause in the network, gets it back when it renews, unless someone is moving the card. Without this a person would be thrown out of a drawing the others still share, with a message that someone is using the card. Strokes never overwrite each other, so nothing is lost. An expired text or move lock is still refused, because someone may have changed the text meanwhile and the old one would overwrite it. Expiry still frees the card of a phone that is gone.
 - **Why:** list items and strokes never conflict ([S5](#s5), [S3](#s3)), so several people may edit at once, but the app still needs to know who is in the card for the border and for S4. The lock machinery already handles renewal, expiry and disconnects, so no new kind of message is needed. The existing ones change: `lock.changed` and the `locks` in `snapshot` / `sync` carry a list of holders (`holderMemberIds`) instead of one.
 - **Rejected:** bringing back `focus` (a second mechanism for the same thing, with its own cleanup, that could disagree with the locks).
 - **Revisit when:** text cards get real-time co-editing (stretch goal: CRDT), after which a text card could also take a shared lock.

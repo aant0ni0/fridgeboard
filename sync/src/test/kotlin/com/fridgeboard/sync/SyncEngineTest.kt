@@ -334,7 +334,10 @@ class SyncEngineTest {
         transport.sentMessages.clear()
         engine.renewLocks()
 
-        assertEquals(listOf<ClientMessage>(ClientMessage.RenewLock("milk")), transport.sentMessages)
+        assertEquals(
+            listOf<ClientMessage>(ClientMessage.RenewLock("milk", LockPurpose.EDIT_TEXT)),
+            transport.sentMessages,
+        )
     }
 
     @Test
@@ -400,7 +403,7 @@ class SyncEngineTest {
         engine.receive(accepted(sequenceNumber = 1, OTHER_CLIENT_ID, mutationId = 1, addCard("milk")))
         engine.receive(ServerMessage.CardDragged(memberId = "ben-member", cardId = "milk", x = 40f, y = 50f))
 
-        engine.receive(ServerMessage.LockChanged("milk", holderMemberId = null))
+        engine.receive(ServerMessage.LockChanged("milk", emptyList()))
 
         assertEquals(0f, visibleCard("milk").x)
     }
@@ -425,22 +428,23 @@ class SyncEngineTest {
             board = BoardState(),
             lastMutationId = 0,
             presence = listOf(ben),
-            locks = listOf(HeldLock("milk", "ben-member")),
+            locks = listOf(HeldLock("milk", listOf("ben-member"))),
         )
 
         engine.receive(snapshot)
-        assertEquals(Collaboration(listOf(ben), mapOf("milk" to "ben-member")), engine.collaboration.value)
+        assertEquals(Collaboration(listOf(ben), mapOf("milk" to listOf("ben-member"))), engine.collaboration.value)
 
-        engine.receive(ServerMessage.LockChanged("milk", holderMemberId = null))
-        engine.receive(ServerMessage.LockChanged("eggs", holderMemberId = "ben-member"))
-        assertEquals(mapOf("eggs" to "ben-member"), engine.collaboration.value.lockHolderByCardId)
+        engine.receive(ServerMessage.LockChanged("milk", emptyList()))
+        engine.receive(ServerMessage.LockChanged("eggs", listOf("ben-member", "carl-member")))
+        val expectedHolders = mapOf("eggs" to listOf("ben-member", "carl-member"))
+        assertEquals(expectedHolders, engine.collaboration.value.lockHoldersByCardId)
     }
 
     @Test
     fun `people online and taken cards are forgotten when the connection is lost`() = runTest {
         engine.onConnected()
         engine.receive(ServerMessage.Presence(listOf(OnlineMember("ben-member", "Ben"))))
-        engine.receive(ServerMessage.LockChanged("milk", holderMemberId = "ben-member"))
+        engine.receive(ServerMessage.LockChanged("milk", listOf("ben-member")))
 
         engine.onDisconnected()
 
@@ -451,10 +455,10 @@ class SyncEngineTest {
     fun `card user names leave out the cards of this member`() {
         val collaboration = Collaboration(
             onlineMembers = listOf(OnlineMember("anna-member", "Anna"), OnlineMember("ben-member", "Ben")),
-            lockHolderByCardId = mapOf("milk" to "anna-member", "eggs" to "ben-member"),
+            lockHoldersByCardId = mapOf("milk" to listOf("anna-member"), "eggs" to listOf("anna-member", "ben-member")),
         )
 
-        assertEquals(mapOf("eggs" to "Ben"), collaboration.cardUserNamesSeenBy("anna-member"))
+        assertEquals(mapOf("eggs" to listOf("Ben")), collaboration.cardUserNamesSeenBy("anna-member"))
     }
 
     @Test
@@ -515,9 +519,20 @@ class SyncEngineTest {
         engine.onConnected()
         engine.receive(strokeBeingDrawn(memberId = "ben-member"))
 
-        engine.receive(ServerMessage.LockChanged("drawing", holderMemberId = null))
+        engine.receive(ServerMessage.LockChanged("drawing", emptyList()))
 
         assertEquals(emptyList(), strokesBeingDrawnOnDrawing())
+    }
+
+    @Test
+    fun `stroke of someone still drawing stays when another person joins the card`() = runTest {
+        engine.onConnected()
+        engine.receive(ServerMessage.LockChanged("drawing", listOf("ben-member")))
+        engine.receive(strokeBeingDrawn(memberId = "ben-member"))
+
+        engine.receive(ServerMessage.LockChanged("drawing", listOf("ben-member", "carl-member")))
+
+        assertEquals(listOf("stroke"), strokesBeingDrawnOnDrawing())
     }
 
     @Test

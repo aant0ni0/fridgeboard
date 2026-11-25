@@ -15,6 +15,7 @@ import com.fridgeboard.shared.board.RejectionReason
 import com.fridgeboard.shared.board.StrokeColor
 import com.fridgeboard.shared.board.StrokePoint
 import com.fridgeboard.shared.protocol.ClientMessage
+import com.fridgeboard.shared.protocol.LockPurpose
 import com.fridgeboard.shared.protocol.OnlineMember
 import com.fridgeboard.shared.protocol.ServerMessage
 import com.fridgeboard.sync.SyncEngine
@@ -195,6 +196,25 @@ class BoardViewModelTest {
     }
 
     @Test
+    fun `drawing is opened with the shared lock and a text card with its own`() = runTest {
+        val viewModel = startedViewModel()
+        viewModel.addCard(visibleCenter, CardType.DRAWING)
+        viewModel.addCard(visibleCenter, CardType.TEXT)
+        val (drawing, textCard) = viewModel.uiState.value.cards
+
+        viewModel.openCard(drawing.id)
+        viewModel.openCard(textCard.id)
+        runCurrent()
+
+        val lockRequests = transport.sentMessages.filterIsInstance<ClientMessage.AcquireLock>()
+        val expectedRequests = listOf(
+            ClientMessage.AcquireLock(drawing.id, LockPurpose.DRAW),
+            ClientMessage.AcquireLock(textCard.id, LockPurpose.EDIT_TEXT),
+        )
+        assertEquals(expectedRequests, lockRequests)
+    }
+
+    @Test
     fun `card taken by someone else does not open and says who has it`() = runTest {
         val viewModel = startedViewModel()
         viewModel.addCard(visibleCenter, CardType.TEXT)
@@ -303,7 +323,7 @@ class BoardViewModelTest {
         val deletion = transport.sentMessages.filterIsInstance<ClientMessage.Mutation>().last()
 
         syncEngine.receive(ServerMessage.Presence(listOf(OnlineMember("ben-member", "Ben"))))
-        syncEngine.receive(ServerMessage.LockChanged(card.id, holderMemberId = "ben-member"))
+        syncEngine.receive(ServerMessage.LockChanged(card.id, listOf("ben-member")))
         syncEngine.receive(ServerMessage.MutationRejected(deletion.mutationId, reason = RejectionReason.LOCKED))
 
         assertEquals(BoardMessage(R.string.card_used_by, holderName = "Ben"), viewModel.uiState.value.message)
@@ -329,9 +349,9 @@ class BoardViewModelTest {
         val card = viewModel.uiState.value.cards.first()
 
         syncEngine.receive(ServerMessage.Presence(listOf(OnlineMember("ben-member", "Ben"))))
-        syncEngine.receive(ServerMessage.LockChanged(card.id, holderMemberId = "ben-member"))
+        syncEngine.receive(ServerMessage.LockChanged(card.id, listOf("ben-member")))
 
-        assertEquals(mapOf(card.id to "Ben"), viewModel.uiState.value.cardUserNames)
+        assertEquals(mapOf(card.id to listOf("Ben")), viewModel.uiState.value.cardUserNames)
         assertEquals(listOf("Ben"), viewModel.uiState.value.onlineNames)
     }
 
@@ -346,7 +366,10 @@ class BoardViewModelTest {
         advanceTimeBy(5.seconds)
         runCurrent()
 
-        assertEquals(listOf<ClientMessage>(ClientMessage.RenewLock(card.id)), transport.sentMessages)
+        assertEquals(
+            listOf<ClientMessage>(ClientMessage.RenewLock(card.id, LockPurpose.EDIT_TEXT)),
+            transport.sentMessages,
+        )
     }
 
     @Test

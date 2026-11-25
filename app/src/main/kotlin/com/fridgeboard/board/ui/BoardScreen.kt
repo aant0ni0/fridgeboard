@@ -63,6 +63,7 @@ private val FridgeBackground = Color(0xFF9E9E9E)
 private val BoardBackground = Color(0xFFF5F5F5)
 private val CardUserColor = Color(0xFF1565C0)
 private const val EMPTY_CARD_ICON_ALPHA = 0.25f
+private const val JOINABLE_BORDER_ALPHA = 0.5f
 
 @Composable
 fun BoardScreen(inviteCode: String, viewModel: BoardViewModel = hiltViewModel()) {
@@ -161,7 +162,7 @@ fun BoardScreen(inviteCode: String, viewModel: BoardViewModel = hiltViewModel())
 @Composable
 private fun Board(
     cards: List<Card>,
-    cardUserNames: Map<String, String>,
+    cardUserNames: Map<String, List<String>>,
     strokesBeingDrawn: Map<String, List<Stroke>>,
     isReadOnly: Boolean,
     onAddCard: (visibleCenter: Offset, cardType: CardType) -> Unit,
@@ -225,7 +226,7 @@ private fun Board(
 @Composable
 private fun BoardSurface(
     cards: List<Card>,
-    cardUserNames: Map<String, String>,
+    cardUserNames: Map<String, List<String>>,
     strokesBeingDrawn: Map<String, List<Stroke>>,
     isReadOnly: Boolean,
     currentViewport: () -> BoardViewport,
@@ -252,12 +253,16 @@ private fun BoardSurface(
     ) {
         cards.forEach { card ->
             key(card.id) {
-                val userName = cardUserNames[card.id]
+                val userNames = cardUserNames[card.id].orEmpty()
+                val isUsedByOthers = userNames.isNotEmpty()
+                // Others may join a drawing (D48), but nobody can move a card someone is using.
+                val isShared = card.type == CardType.DRAWING
                 CardNote(
                     card = card,
-                    userName = userName,
+                    userNames = userNames,
                     strokesBeingDrawn = strokesBeingDrawn[card.id].orEmpty(),
-                    isTouchable = !isReadOnly && userName == null,
+                    canMove = !isReadOnly && !isUsedByOthers,
+                    canOpen = !isReadOnly && (!isUsedByOthers || isShared),
                     onStartMove = { onStartMovingCard(card.id) },
                     onDrag = { x, y -> onDragCard(card.id, x, y) },
                     onMove = { x, y -> onMoveCard(card.id, x, y) },
@@ -269,13 +274,15 @@ private fun BoardSurface(
     }
 }
 
-// userName is set when someone else is using the card: it gets a border with their name.
+// A card the others are using gets a border with their names: a light one when they may be joined, as on
+// a drawing, and a full one when the card is theirs alone.
 @Composable
 private fun CardNote(
     card: Card,
-    userName: String?,
+    userNames: List<String>,
     strokesBeingDrawn: List<Stroke>,
-    isTouchable: Boolean,
+    canMove: Boolean,
+    canOpen: Boolean,
     onStartMove: () -> Unit,
     onDrag: (x: Float, y: Float) -> Unit,
     onMove: (x: Float, y: Float) -> Unit,
@@ -309,10 +316,10 @@ private fun CardNote(
             .size(BoardRules.CARD_SIZE.dp)
             .shadow(elevation = if (isDragged) 12.dp else 4.dp)
             .background(card.color.toComposeColor())
-            .then(if (userName != null) Modifier.border(3.dp, CardUserColor) else Modifier)
+            .then(usersBorder(isUsed = userNames.isNotEmpty(), canBeJoined = canOpen))
             // Restarts when the card changes, so a drag always starts from its current position.
-            .pointerInput(card, isTouchable) {
-                if (!isTouchable) return@pointerInput
+            .pointerInput(card, canMove) {
+                if (!canMove) return@pointerInput
                 try {
                     detectDragGesturesAfterLongPress(
                         onDragStart = {
@@ -336,8 +343,8 @@ private fun CardNote(
                     cancelDrag()
                 }
             }
-            .pointerInput(card.id, isTouchable) {
-                if (!isTouchable) return@pointerInput
+            .pointerInput(card.id, canOpen) {
+                if (!canOpen) return@pointerInput
                 detectTapGestures(onTap = { onOpen() })
             },
     ) {
@@ -365,9 +372,9 @@ private fun CardNote(
                     .size(40.dp),
             )
         }
-        if (userName != null) {
+        if (userNames.isNotEmpty()) {
             Text(
-                text = userName,
+                text = userNames.joinToString(),
                 style = MaterialTheme.typography.labelLarge,
                 color = Color.White,
                 modifier = Modifier
@@ -378,6 +385,12 @@ private fun CardNote(
             )
         }
     }
+}
+
+private fun usersBorder(isUsed: Boolean, canBeJoined: Boolean): Modifier {
+    if (!isUsed) return Modifier
+    if (canBeJoined) return Modifier.border(2.dp, CardUserColor.copy(alpha = JOINABLE_BORDER_ALPHA))
+    return Modifier.border(3.dp, CardUserColor)
 }
 
 @Composable

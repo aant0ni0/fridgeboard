@@ -22,7 +22,7 @@ sealed interface ClientMessage {
 
     @Serializable
     @SerialName("lock.renew")
-    data class RenewLock(val cardId: String) : ClientMessage
+    data class RenewLock(val cardId: String, val purpose: LockPurpose) : ClientMessage
 
     @Serializable
     @SerialName("lock.release")
@@ -52,6 +52,9 @@ sealed interface ClientMessage {
 enum class LockPurpose {
     EDIT_TEXT,
     MOVE,
+
+    // Shared: several phones may draw on one card at once (D48).
+    DRAW,
 }
 
 // The lock that the phone sending a change must hold. Deleting needs none, but the server refuses it while

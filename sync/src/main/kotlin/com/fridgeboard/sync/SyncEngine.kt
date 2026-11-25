@@ -108,8 +108,8 @@ class SyncEngine(
     suspend fun renewLocks() {
         mutex.withLock {
             if (!isConnected) return
-            for (cardId in requestedLockPurposeByCardId.keys) {
-                transport.send(ClientMessage.RenewLock(cardId))
+            for ((cardId, purpose) in requestedLockPurposeByCardId) {
+                transport.send(ClientMessage.RenewLock(cardId, purpose))
             }
         }
     }
@@ -217,7 +217,7 @@ class SyncEngine(
 
                 is ServerMessage.StrokeBeingDrawn -> strokeBeingDrawnByMemberId[message.memberId] = message
 
-                is ServerMessage.LockChanged -> replaceLockHolder(message)
+                is ServerMessage.LockChanged -> replaceLockHolders(message)
 
                 is ServerMessage.LockGranted -> lockGrantChannel.trySend(message.cardId)
             }
@@ -273,8 +273,8 @@ class SyncEngine(
     }
 
     private fun replaceCollaboration(onlineMembers: List<OnlineMember>, heldLocks: List<HeldLock>) {
-        val lockHolderByCardId = heldLocks.associate { heldLock -> heldLock.cardId to heldLock.holderMemberId }
-        mutableCollaboration.value = Collaboration(onlineMembers, lockHolderByCardId)
+        val lockHoldersByCardId = heldLocks.associate { heldLock -> heldLock.cardId to heldLock.holderMemberIds }
+        mutableCollaboration.value = Collaboration(onlineMembers, lockHoldersByCardId)
     }
 
     private fun replaceOnlineMembers(onlineMembers: List<OnlineMember>) {
@@ -328,18 +328,26 @@ class SyncEngine(
         return strokesByCardId
     }
 
-    private fun replaceLockHolder(message: ServerMessage.LockChanged) {
-        // A new holder or no holder at all means the previous drag or drawing is over, also one stopped half way.
-        dragByCardId.remove(message.cardId)
-        forgetStrokesBeingDrawnOn(message.cardId)
-        val lockHolderByCardId = mutableCollaboration.value.lockHolderByCardId.toMutableMap()
-        val holderMemberId = message.holderMemberId
-        if (holderMemberId == null) {
-            lockHolderByCardId.remove(message.cardId)
+    private fun replaceLockHolders(message: ServerMessage.LockChanged) {
+        forgetLiveChangesOfFormerHolders(message.cardId, message.holderMemberIds)
+        val lockHoldersByCardId = mutableCollaboration.value.lockHoldersByCardId.toMutableMap()
+        if (message.holderMemberIds.isEmpty()) {
+            lockHoldersByCardId.remove(message.cardId)
         } else {
-            lockHolderByCardId[message.cardId] = holderMemberId
+            lockHoldersByCardId[message.cardId] = message.holderMemberIds
         }
-        mutableCollaboration.value = mutableCollaboration.value.copy(lockHolderByCardId = lockHolderByCardId)
+        mutableCollaboration.value = mutableCollaboration.value.copy(lockHoldersByCardId = lockHoldersByCardId)
+    }
+
+    // Someone who no longer holds the card has stopped dragging or drawing on it, also half way through.
+    private fun forgetLiveChangesOfFormerHolders(cardId: String, holderMemberIds: List<String>) {
+        val drag = dragByCardId[cardId]
+        if (drag != null && drag.memberId !in holderMemberIds) {
+            dragByCardId.remove(cardId)
+        }
+        strokeBeingDrawnByMemberId.values.removeAll { stroke ->
+            stroke.cardId == cardId && stroke.memberId !in holderMemberIds
+        }
     }
 
     private fun catchUp(message: ServerMessage.CatchUp) {
