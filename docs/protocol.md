@@ -139,13 +139,13 @@ A change to the board. The `op` field is one of the [operations](#6-operations).
 
 ### `lock.acquire` / `lock.renew` / `lock.release`
 
-Locks protect text editing, drawing and moving a card ([S2](decisions.md#s2)). The holder renews every 5 s; a lock expires after 15 s without renewal ([D16](decisions.md#d16)).
+Locks protect text editing, drawing, list editing and moving a card ([S2](decisions.md#s2)). The holder renews every 5 s; a lock expires after 15 s without renewal ([D16](decisions.md#d16)).
 
 ```json
 { "type": "lock.acquire", "cardId": "9a8b…", "purpose": "EDIT_TEXT" }
 ```
 
-`purpose` is `EDIT_TEXT`, `DRAW` or `MOVE`. `DRAW` is shared: several phones may hold it on one card at once. `EDIT_TEXT` and `MOVE` are held by one phone, and no lock is granted next to a lock of another purpose ([D48](decisions.md#d48)).
+`purpose` is `EDIT_TEXT`, `DRAW`, `EDIT_LIST` or `MOVE`. `DRAW` (drawing cards only) and `EDIT_LIST` (list cards only) are shared: several phones may hold them on one card at once. `EDIT_TEXT` and `MOVE` are held by one phone, and no lock is granted next to a lock of another purpose ([D48](decisions.md#d48), [D52](decisions.md#d52)).
 
 ```json
 { "type": "lock.renew", "cardId": "9a8b…", "purpose": "DRAW" }
@@ -301,15 +301,15 @@ Operations are the only way to change the board. They are sent inside `mutation`
 | `card.move` | `cardId`, `x`, `y` | Requires the `MOVE` lock; position is clamped to the board |
 | `card.setText` | `cardId`, `text` | Text cards only; at most 500 characters ([D27](decisions.md#d27)); requires the `EDIT_TEXT` lock |
 | `card.setColor` | `cardId`, `color` (`YELLOW` / `PINK` / `BLUE` / `GREEN`) | Any card type; no lock, last write wins ([D29](decisions.md#d29)) |
-| `card.setTitle` | `cardId`, `title` | List cards only |
+| `card.setTitle` | `cardId`, `title` | List cards only; at most 100 characters ([D50](decisions.md#d50)); no lock needed, last write wins ([D51](decisions.md#d51)) |
 | `card.delete` | `cardId` | Refused with `LOCKED` while another phone holds a valid lock on the card, for editing or moving ([S4](decisions.md#s4), [D45](decisions.md#d45)); soft delete |
 | `stroke.add` | `cardId`, `strokeId`, `points`, `color`, `width` | Drawing cards only; points are `[x, y]` pairs of whole numbers in card coordinates (0–200); width 1–20; no lock needed ([S3](decisions.md#s3)); limits in [D50](decisions.md#d50) |
 | `stroke.delete` | `cardId`, `strokeId` | Deleting an already deleted stroke is ignored ([S3](decisions.md#s3)) |
-| `item.add` | `cardId`, `itemId`, `text`, `sortKey` | List cards only |
-| `item.setText` | `cardId`, `itemId`, `text` | Last write wins |
-| `item.check` | `cardId`, `itemId`, `checked` | Last write wins ([S5](decisions.md#s5)) |
+| `item.add` | `cardId`, `itemId`, `text`, `sortKey` | List cards only; at most 50 items and 200 characters ([D50](decisions.md#d50)); the sort key must be valid for the fractional indexing library ([D53](decisions.md#d53)) and at most 100 characters long ([D54](decisions.md#d54)); no lock needed |
+| `item.setText` | `cardId`, `itemId`, `text` | At most 200 characters; last write wins ([D51](decisions.md#d51)); a change to an already deleted item is ignored |
+| `item.check` | `cardId`, `itemId`, `checked` | Last write wins ([S5](decisions.md#s5)); a change to an already deleted item is ignored |
 | `item.move` | `cardId`, `itemId`, `sortKey` | New fractional key between the new neighbours ([D20](decisions.md#d20)) |
-| `item.delete` | `cardId`, `itemId` | Soft delete |
+| `item.delete` | `cardId`, `itemId` | Soft delete; deleting an already deleted item is ignored |
 
 **z-order:** a card's `z` is set by the server to the `seq` of its last `card.add` or `card.move` ([D7](decisions.md#d7)).
 

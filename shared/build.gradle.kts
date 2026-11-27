@@ -10,6 +10,7 @@ kotlin {
 dependencies {
     // `api`, because the app and the server encode and decode these models themselves.
     api(libs.kotlinx.serialization.json)
+    implementation(libs.fractional.indexing)
 
     testImplementation(libs.kotlin.test)
     testImplementation(platform(libs.junit.bom))

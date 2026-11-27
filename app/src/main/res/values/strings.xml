@@ -4,7 +4,6 @@
     <string name="card_type_text">Text</string>
     <string name="card_type_list">List</string>
     <string name="card_type_drawing">Drawing</string>
-    <string name="coming_soon">Soon</string>
     <string name="card_text_placeholder">Write something…</string>
     <string name="delete_card">Delete</string>
     <string name="done">Done</string>
@@ -18,6 +17,9 @@
     <string name="pen_green">Green pen</string>
     <string name="drawing_area">Drawing area</string>
     <string name="eraser">Eraser</string>
+    <string name="list_title_placeholder">Title</string>
+    <string name="new_list_item">Add an item</string>
+    <string name="delete_list_item">Delete the item</string>
     <string name="pen">Pen</string>
     <string name="card_color">Card color</string>
     <string name="fridge_full">The fridge is full – remove something</string>

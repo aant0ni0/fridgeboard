@@ -128,7 +128,7 @@ Logic first (2.1 – 2.3), then plumbing (2.4 – 2.7b), then resilience (2.8 �
 - [x] **4.2c Live drawing** – the stroke being drawn reaches the others every 50 ms as `stroke.progress`, never stored ([T9](decisions.md#t9))
 - [x] **4.2d Shared lock** – several people draw on one card at once; a light border with their names; deleting still refused ([D48](decisions.md#d48))
 - [x] **4.3 Eraser** – removes whole strokes
-- [ ] **4.4 List card** – title; add, edit, check, delete items ([S5](decisions.md#s5)); limits on items and on the title ([D50](decisions.md#d50))
+- [x] **4.4 List card** – title; add, edit, check, delete items ([S5](decisions.md#s5)); limits on items and on the title ([D50](decisions.md#d50))
 - [ ] **4.5 List reordering** with fractional indexing, ties broken by ID ([D20](decisions.md#d20))
 - [ ] **4.6 Convergence test** extended with strokes and list items
 

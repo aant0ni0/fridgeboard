@@ -17,6 +17,7 @@ import com.fridgeboard.shared.board.RejectionReason
 import com.fridgeboard.shared.board.Stroke
 import com.fridgeboard.shared.board.StrokeColor
 import com.fridgeboard.shared.board.StrokePoint
+import com.fridgeboard.shared.board.sortKeyAfter
 import com.fridgeboard.shared.protocol.LockPurpose
 import com.fridgeboard.shared.protocol.ServerMessage
 import com.fridgeboard.shared.protocol.SyncTimings
@@ -179,10 +180,11 @@ class BoardViewModel @Inject constructor(private val boardRepository: BoardRepos
         takeLock(cardId, editingPurposeOf(cardId))
     }
 
-    // Several people may draw on one card at once, but only one may write its text (D48).
+    // Several people may draw on one card or edit one list at once, but only one may write a card's text (D48).
     private fun editingPurposeOf(cardId: String): LockPurpose {
         val card = boardRepository.state.value.cards.find { boardCard -> boardCard.id == cardId }
         if (card?.type == CardType.DRAWING) return LockPurpose.DRAW
+        if (card?.type == CardType.LIST) return LockPurpose.EDIT_LIST
         return LockPurpose.EDIT_TEXT
     }
 
@@ -231,6 +233,36 @@ class BoardViewModel @Inject constructor(private val boardRepository: BoardRepos
         submit(BoardOperation.DeleteStroke(cardId, strokeId))
     }
 
+    // The list functions take the card id, because the last edit of a list is sent while it closes,
+    // when the card is no longer open (D51).
+    fun changeListTitle(cardId: String, title: String) {
+        submitListChange(BoardOperation.SetCardTitle(cardId, title))
+    }
+
+    fun addListItem(cardId: String, text: String) {
+        val card = boardRepository.state.value.cards.find { boardCard -> boardCard.id == cardId } ?: return
+        val lastSortKey = card.items.lastOrNull()?.sortKey
+        val newItem = BoardOperation.AddListItem(
+            cardId = cardId,
+            itemId = UUID.randomUUID().toString(),
+            text = text,
+            sortKey = sortKeyAfter(lastSortKey),
+        )
+        submitListChange(newItem)
+    }
+
+    fun changeListItemText(cardId: String, itemId: String, text: String) {
+        submitListChange(BoardOperation.SetListItemText(cardId, itemId, text))
+    }
+
+    fun checkListItem(cardId: String, itemId: String, checked: Boolean) {
+        submitListChange(BoardOperation.CheckListItem(cardId, itemId, checked))
+    }
+
+    fun deleteListItem(cardId: String, itemId: String) {
+        submitListChange(BoardOperation.DeleteListItem(cardId, itemId))
+    }
+
     fun changeOpenCardColor(color: CardColor) {
         val cardId = openCardId.value ?: return
         submit(BoardOperation.SetCardColor(cardId, color))
@@ -252,6 +284,15 @@ class BoardViewModel @Inject constructor(private val boardRepository: BoardRepos
 
     private fun submit(operation: BoardOperation) {
         viewModelScope.launch { submitAndShowRejection(operation) }
+    }
+
+    // A list closed because the connection was lost sends nothing, because nothing may change offline (S6).
+    // A list closed because it was deleted sends nothing either: its last edit is not needed.
+    private fun submitListChange(operation: BoardOperation) {
+        if (isReadOnly(boardRepository.syncStatus.value)) return
+        val isCardOnBoard = boardRepository.state.value.cards.any { card -> card.id == operation.cardId }
+        if (!isCardOnBoard) return
+        submit(operation)
     }
 
     private suspend fun saveTextIfChanged(cardId: String, newText: String) {

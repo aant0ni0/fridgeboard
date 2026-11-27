@@ -127,10 +127,11 @@ class HouseRoom private constructor(
         mutex.withLock {
             val ownLock = validLocksOn(request.cardId).find { lock -> lock.clientId == clientId }
             if (ownLock == null) {
-                // The lock expired, for example during a pause in the network. Only a drawing is given back,
-                // because strokes never overwrite each other; text may have been changed by someone else (D48).
+                // The lock expired, for example during a pause in the network. Only a shared lock of a drawing
+                // or a list is given back, because the others change them at the same time anyway; text may have
+                // been changed by someone else and would be overwritten (D48).
                 val isCardOnBoard = board.cards.any { card -> card.id == request.cardId }
-                val canGetItBack = request.purpose == LockPurpose.DRAW && isCardOnBoard
+                val canGetItBack = request.purpose.isShared && isCardOnBoard
                 if (!canGetItBack) {
                     val holderName = lockHeldBySomeoneElse(clientId, request.cardId)?.holderName
                     sendTo(clientId, ServerMessage.LockDenied(request.cardId, holderName))
@@ -266,8 +267,9 @@ class HouseRoom private constructor(
         if (clientId !in connectionByClient) return
 
         val card = board.cards.find { boardCard -> boardCard.id == cardId } ?: return
-        // Only drawings may be shared, so a text card can never be held by several phones (D48).
+        // Only drawings and lists may be shared, so a text card can never be held by several phones (D48).
         if (purpose == LockPurpose.DRAW && card.type != CardType.DRAWING) return
+        if (purpose == LockPurpose.EDIT_LIST && card.type != CardType.LIST) return
 
         val blockingLock = lockBlocking(clientId, cardId, purpose)
         if (blockingLock != null) {
@@ -289,11 +291,11 @@ class HouseRoom private constructor(
         announceHolders(cardId)
     }
 
-    // Drawing locks share a card with each other; any other lock needs the card to itself.
+    // A shared lock shares the card only with locks of the same purpose; any other lock needs the card to itself.
     private fun lockBlocking(clientId: String, cardId: String, purpose: LockPurpose): CardLock? {
         val locksOfOthers = validLocksOn(cardId).filter { lock -> lock.clientId != clientId }
-        if (purpose == LockPurpose.DRAW) {
-            return locksOfOthers.find { lock -> lock.purpose != LockPurpose.DRAW }
+        if (purpose.isShared) {
+            return locksOfOthers.find { lock -> lock.purpose != purpose }
         }
         return locksOfOthers.firstOrNull()
     }

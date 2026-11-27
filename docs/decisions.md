@@ -6,7 +6,7 @@ This document records every significant technical decision made for Fridgeboard:
 
 - **T1–T11** – foundational decisions from the technical discovery (October 2026).
 - **S1–S7** – synchronization and conflict rules.
-- **D1–D50** – detailed design decisions made before implementation (October–November 2026).
+- **D1–D54** – detailed design decisions made before implementation (October–November 2026).
 - A decision is never silently changed. If it is revised, the old entry stays and points to the new one (**Amended by** / **Detailed in**).
 
 ## Index
@@ -50,7 +50,7 @@ This document records every significant technical decision made for Fridgeboard:
 | [D17](#d17) | WebSocket authentication with a bearer token header | Accepted |
 | [D18](#d18) | Token storage with DataStore + `datastore-tink` | Amended by D38 |
 | [D19](#d19) | Convergence testing on two levels | Accepted |
-| [D20](#d20) | Fractional indexing library | Accepted |
+| [D20](#d20) | Fractional indexing library | Amended by D53 |
 | [D21](#d21) | Room stores one row per card plus sync metadata | Accepted |
 | [D22](#d22) | Public GitHub repository | Accepted |
 | [D23](#d23) | Board reducer in `shared`, used by the app and the server | Accepted |
@@ -78,9 +78,13 @@ This document records every significant technical decision made for Fridgeboard:
 | [D45](#d45) | Who is using a card comes from its lock; no `focus` message | Accepted |
 | [D46](#d46) | Text is saved while typing, 0.5 s after the last keystroke | Accepted |
 | [D47](#d47) | The "+" button opens a menu to choose the card type | Accepted |
-| [D48](#d48) | List and drawing cards take a shared lock | Accepted |
+| [D48](#d48) | List and drawing cards take a shared lock | Amended by D52 |
 | [D49](#d49) | Exact columns of the stroke and list item tables | Accepted |
-| [D50](#d50) | Limits on strokes and list items | Accepted |
+| [D50](#d50) | Limits on strokes and list items | Amended by D54 |
+| [D51](#d51) | A list item and a list title are sent when editing ends; the later change wins | Accepted |
+| [D52](#d52) | A list is opened with the shared `EDIT_LIST` lock, given back after expiry like `DRAW` | Accepted |
+| [D53](#d53) | The fractional indexing library lives in `shared`; the board rules refuse wrong sort keys | Accepted |
+| [D54](#d54) | A sort key of a list item has at most 100 characters | Accepted |
 
 ---
 
@@ -444,6 +448,8 @@ Server repositories sit behind interfaces (e.g. `OperationRepository`) with a Po
 - **Why:** The port is recommended by the original authors and is byte-for-byte compatible with the reference implementation; plain Kotlin with no dependencies.
 - **Rejected:** a custom implementation (100–150 lines of edge cases); `Double` keys (run out of precision after about 50 inserts at the same place).
 
+*Amended by [D53](#d53): the library is used in `shared`, so the server checks sort keys with it too.*
+
 ### D21
 
 **Room stores one row per card plus one row of sync metadata.**
@@ -762,6 +768,8 @@ Server repositories sit behind interfaces (e.g. `OperationRepository`) with a Po
 - **Rejected:** bringing back `focus` (a second mechanism for the same thing, with its own cleanup, that could disagree with the locks).
 - **Revisit when:** text cards get real-time co-editing (stretch goal: CRDT), after which a text card could also take a shared lock.
 
+*Amended by [D52](#d52): a list is opened with its own shared purpose, `EDIT_LIST`, and an expired list lock is given back like a drawing lock.*
+
 ### D49
 
 **The exact shape of the stroke and list item tables** (amends [D13](#d13)). Added by migration `V3__strokes_and_list_items.sql`, because `V2` already creates `member`.
@@ -808,3 +816,45 @@ Server repositories sit behind interfaces (e.g. `OperationRepository`) with a Po
 - **Why:** Room keeps a card as one row, and Android cannot read a row much bigger than about 2 MB; a full drawing card is about 0.8 MB (150 × 300 points × 18 bytes). The `snapshot` carries the whole board in one message, so the limit for the whole board keeps its worst case at about 3.2 MB (600 × 300 × 18 bytes) instead of 32 MB (40 full drawing cards). Measured in `FullBoardSizeTest`: a board with 600 strokes of 300 points is 1.9 MB and is written in about 0.2 s; one full drawing card is under 0.5 MB. A real fridge drawing has tens of strokes and stays well under 1 MB. Commercial boards also have limits set high enough not to be noticed: Jamboard 20 frames per board, Miro 100,000 objects.
 - The server already accepts list and drawing cards from a modified app, before their editors exist (4.2, 4.4). Accepted: such a card cannot be edited but can be deleted, and the app does not offer these types yet ([D47](#d47)).
 - **Revisit when:** the test with a full board (step 4.2) or testing on real devices shows that the size or the loading time is too big; the values are in one place.
+
+*Amended by [D54](#d54): a sort key of a list item has at most 100 characters.*
+
+### D51
+
+**The text of a list item and the title of a list are sent once, when editing ends**: on Enter, when the field loses focus, or when the list is closed. If two people edit the same item at the same time, the change that arrives later wins. Details [S5](#s5).
+
+- While someone types, the field keeps their own text. Changes from others to the item being edited do not replace it, so the text and the cursor never jump.
+- The others see the finished item, not the typing letter by letter.
+- A text card keeps saving while typing ([D46](#d46)), because its exclusive lock lets only one person write ([S2](#s2)). A list is shared ([D48](#d48)), so sending every keystroke would let two people overwrite each other letter by letter and mix their texts.
+- Accepted: when two people edit the same item within the same few seconds, the text of the one who finished first is replaced without a warning. An item is a few words, so this is rare, and the item never ends up as a mix of both texts.
+- **Why:** the simplest way to avoid mixed text without new locks; the rule is the same as for checking an item (last write wins).
+- **Rejected:** sending while typing (two people in one item overwrite each other on every keystroke); a lock on a single item (no conflict at all, but locks are per card today, so the protocol, the server and the app would all change for a rare case).
+- **Revisit when:** testing on real devices shows that people often edit the same item at once; then a lock on a single item is the next step.
+
+### D52
+
+**A list is opened with the shared lock purpose `EDIT_LIST`, which the server grants only on list cards. An expired `EDIT_LIST` lock is given back when the phone renews it, like `DRAW`.** Amends [D48](#d48).
+
+- `EDIT_LIST` is shared only with `EDIT_LIST`, so while anyone is in a list nobody can move it, and while someone moves it nobody can open it. `DRAW` is not granted on a list and `EDIT_LIST` not on a drawing.
+- Changing the title or an item needs no lock of its own, like a stroke ([S3](#s3)): the later change wins ([S5](#s5), [D51](#d51)).
+- Giving back an expired list lock loses nothing: the others may change the same list while the lock is valid too, and two changes of one item are settled by [D51](#d51) either way. Without it, a short pause in the network would throw a person out of a list with the message that someone else is using it.
+- **Why:** the same rules as a drawing, because a list is shared in the same way; one purpose per card type keeps the server check simple (a purpose fits one card type).
+- **Rejected:** opening a list with `DRAW` (the name would mislead, and the server could not tell a list from a drawing when granting it); not giving the lock back like a text lock (the person would be thrown out for nothing).
+
+### D53
+
+**The fractional indexing library ([D20](#d20)) is a dependency of `shared`, not `sync`. The board rules refuse an `item.add` whose sort key the library would not accept.** Amends [D20](#d20).
+
+- The library says that a key is wrong only by throwing an exception. A wrong key sent by a modified app would be stored and sent to every phone, and a phone adding an item after it would crash. The server checks each new key with the library, so a wrong key never reaches the board.
+- The phone makes new keys with the same library, through `sortKeyAfter` in `shared`.
+- **Why:** the board rules are in `shared` and run on the server and on the phone, so the check belongs there; copying the library's rules for a valid key by hand would be about 15 lines that could disagree with it.
+- **Rejected:** checking only that the key is made of the 62 allowed characters (the library also requires a valid first character and a matching length, so a key like `zz` would pass and still crash a phone).
+
+### D54
+
+**A sort key of a list item has at most 100 characters (`MAX_SORT_KEY_LENGTH` in `BoardRules`). An `item.add` with a longer key is refused with `INVALID`.** Amends [D50](#d50).
+
+- The other limits of [D50](#d50) keep a board small, but a sort key had no limit, so a modified app could send keys of thousands of characters and make the board much bigger than [D50](#d50) assumes.
+- Keys made by the app stay short: adding 50 items at the end of a list gives keys of 2–3 characters. A key grows by about one character for every few items put again and again between the same two items, so 100 characters leave plenty of room for reordering (step 4.5).
+- **Why:** the same rule as the other limits: one constant next to the others, checked on the server and on the phone.
+- **Revisit when:** reordering (step 4.5) shows that real keys come close to the limit.
