@@ -249,6 +249,24 @@ class BoardSocketRoutesTest {
     }
 
     @Test
+    fun `list item id that is not a UUID gets an error and the connection closes`() = testApplication {
+        val client = startServer()
+        val house = createHouse(client)
+
+        client.webSocket("/ws", request = { bearerAuth(house.token) }) {
+            sayHello()
+            receiveMessage()
+
+            val check = BoardOperation.CheckListItem(cardId = Uuid.random().toString(), itemId = "abc", checked = true)
+            sendMessage(ClientMessage.Mutation(1, check))
+
+            val error = assertIs<ServerMessage.Error>(receiveMessage())
+            assertEquals(ProtocolErrorCode.INVALID_MESSAGE, error.code)
+            assertTrue(incoming.receiveCatching().isClosed)
+        }
+    }
+
+    @Test
     fun `card id in uppercase gets an error and the connection closes`() = testApplication {
         val client = startServer()
         val house = createHouse(client)

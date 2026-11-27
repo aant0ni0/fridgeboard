@@ -2,6 +2,7 @@ package com.fridgeboard.board.ui
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -61,6 +62,11 @@ fun CardEditDialog(
     onStrokeChanged: (strokeId: String, points: List<StrokePoint>, penColor: StrokeColor) -> Unit,
     onStrokeFinished: (strokeId: String, points: List<StrokePoint>, penColor: StrokeColor) -> Unit,
     onStrokeErased: (strokeId: String) -> Unit,
+    onTitleChange: (title: String) -> Unit,
+    onItemAdd: (text: String) -> Unit,
+    onItemTextChange: (itemId: String, text: String) -> Unit,
+    onItemCheck: (itemId: String, checked: Boolean) -> Unit,
+    onItemDelete: (itemId: String) -> Unit,
     onClose: (newText: String) -> Unit,
     onColorChange: (CardColor) -> Unit,
     onDelete: () -> Unit,
@@ -80,27 +86,40 @@ fun CardEditDialog(
     val isDrawing = card.type == CardType.DRAWING
     // A tap beside a drawing must not close it by accident; Back and "Done" still do.
     val dialogProperties = DialogProperties(dismissOnClickOutside = !isDrawing)
-    // A text card keeps the square shape of a note; a drawing needs room for its pens under the drawing area.
-    val sizeModifier = if (isDrawing) Modifier else Modifier.aspectRatio(1f)
+    // A text card keeps the square shape of a note; a drawing needs room for its pens and a list for its items.
+    val sizeModifier = if (card.type == CardType.TEXT) Modifier.aspectRatio(1f) else Modifier
+    // Compose gives the focus to the first field that can take it once a field lets it go. In a list that is
+    // the title, so Enter in an item would move the cursor there; the list itself takes the focus instead.
+    val focusModifier = if (card.type == CardType.LIST) Modifier.focusable() else Modifier
 
     Dialog(onDismissRequest = { close() }, properties = dialogProperties) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .then(sizeModifier)
+                .then(focusModifier)
                 .background(card.color.toComposeColor())
                 .padding(16.dp),
         ) {
-            if (isDrawing) {
-                DrawingContent(
+            when (card.type) {
+                CardType.TEXT -> TextContent(textState)
+
+                CardType.LIST -> ListContent(
+                    card = card,
+                    onTitleChange = onTitleChange,
+                    onItemAdd = onItemAdd,
+                    onItemTextChange = onItemTextChange,
+                    onItemCheck = onItemCheck,
+                    onItemDelete = onItemDelete,
+                )
+
+                CardType.DRAWING -> DrawingContent(
                     strokes = card.strokes,
                     strokesBeingDrawn = strokesBeingDrawn,
                     onStrokeChanged = onStrokeChanged,
                     onStrokeFinished = onStrokeFinished,
                     onStrokeErased = onStrokeErased,
                 )
-            } else {
-                TextContent(textState)
             }
             ColorPicker(
                 options = CardColor.entries,

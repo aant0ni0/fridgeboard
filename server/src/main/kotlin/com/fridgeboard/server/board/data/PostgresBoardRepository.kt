@@ -15,7 +15,7 @@ class PostgresBoardRepository(private val database: Database) : BoardRepository 
     override suspend fun loadBoard(houseId: String): SavedBoard {
         val houseUuid = Uuid.parse(houseId)
         return database.inTransaction {
-            val cards = loadCardsWithStrokes(houseUuid)
+            val cards = loadCardsWithContent(houseUuid)
             val lastSequenceNumber = OperationDao.loadLastSequenceNumber(houseUuid)
             val lastMutationIdByClient = OperationDao.loadLastMutationIdByClient(houseUuid)
             SavedBoard(BoardState(cards), lastSequenceNumber, lastMutationIdByClient)
@@ -38,13 +38,15 @@ class PostgresBoardRepository(private val database: Database) : BoardRepository 
         }
     }
 
-    private fun loadCardsWithStrokes(houseUuid: Uuid): List<Card> {
+    private fun loadCardsWithContent(houseUuid: Uuid): List<Card> {
         val boardId = findBoardId(houseUuid) ?: return emptyList()
         val cards = CardDao.loadCards(boardId)
         val strokesByCardId = StrokeDao.loadStrokesByCardId(boardId)
+        val itemsByCardId = ListItemDao.loadItemsByCardId(boardId)
         return cards.map { card ->
             val strokes = strokesByCardId[card.id] ?: emptyList()
-            card.copy(strokes = strokes)
+            val items = itemsByCardId[card.id] ?: emptyList()
+            card.copy(strokes = strokes, items = items)
         }
     }
 
@@ -55,13 +57,32 @@ class PostgresBoardRepository(private val database: Database) : BoardRepository 
 
             is BoardOperation.DeleteStroke -> StrokeDao.markStrokeDeleted(boardId, operation.cardId, operation.strokeId)
 
+            is BoardOperation.AddListItem ->
+                saveChangedItem(boardId, operation.cardId, operation.itemId, updatedBoard)
+
+            is BoardOperation.SetListItemText ->
+                saveChangedItem(boardId, operation.cardId, operation.itemId, updatedBoard)
+
+            is BoardOperation.CheckListItem ->
+                saveChangedItem(boardId, operation.cardId, operation.itemId, updatedBoard)
+
+            is BoardOperation.DeleteListItem -> ListItemDao.markItemDeleted(boardId, operation.cardId, operation.itemId)
+
             is BoardOperation.AddCard,
             is BoardOperation.MoveCard,
             is BoardOperation.SetCardText,
             is BoardOperation.SetCardColor,
+            is BoardOperation.SetCardTitle,
             is BoardOperation.DeleteCard,
             -> saveChangedCard(boardId, operation.cardId, updatedBoard)
         }
+    }
+
+    // An item someone has just deleted stays deleted: the change to it was accepted, but changed nothing (S5).
+    private fun saveChangedItem(boardId: Uuid, cardId: String, itemId: String, updatedBoard: BoardState) {
+        val card = updatedBoard.cards.single { boardCard -> boardCard.id == cardId }
+        val changedItem = card.items.find { item -> item.id == itemId } ?: return
+        ListItemDao.upsertItem(boardId, cardId, changedItem)
     }
 
     private fun saveNewStroke(boardId: Uuid, operation: BoardOperation.AddStroke, updatedBoard: BoardState) {

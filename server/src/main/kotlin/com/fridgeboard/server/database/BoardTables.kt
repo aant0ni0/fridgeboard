@@ -46,6 +46,18 @@ object StrokeTable : Table("stroke") {
     override val primaryKey = PrimaryKey(boardId, id)
 }
 
+object ListItemTable : Table("list_item") {
+    val id = uuid("id")
+    val boardId = uuid("board_id")
+    val cardId = uuid("card_id")
+    val text = text("text")
+    val checked = bool("checked")
+    val sortKey = text("sort_key")
+    val deleted = bool("deleted")
+
+    override val primaryKey = PrimaryKey(boardId, id)
+}
+
 object OperationTable : Table("operation") {
     val houseId = uuid("house_id")
     val sequenceNumber = long("seq")

@@ -106,7 +106,6 @@ private fun CardTypeButtons(
             distanceFromButton = 3,
             labelId = R.string.card_type_drawing,
             iconId = CardType.DRAWING.iconId(),
-            isAvailable = true,
             onClick = { onAddCard(CardType.DRAWING) },
         )
         CardTypeItem(
@@ -114,15 +113,13 @@ private fun CardTypeButtons(
             distanceFromButton = 2,
             labelId = R.string.card_type_list,
             iconId = CardType.LIST.iconId(),
-            isAvailable = false,
-            onClick = {},
+            onClick = { onAddCard(CardType.LIST) },
         )
         CardTypeItem(
             isExpanded = isExpanded,
             distanceFromButton = 1,
             labelId = R.string.card_type_text,
             iconId = CardType.TEXT.iconId(),
-            isAvailable = true,
             onClick = { onAddCard(CardType.TEXT) },
         )
         MenuButton(isExpanded = isExpanded, onClick = onToggle)
@@ -154,7 +151,6 @@ private fun CardTypeItem(
     distanceFromButton: Int,
     @StringRes labelId: Int,
     @DrawableRes iconId: Int,
-    isAvailable: Boolean,
     onClick: () -> Unit,
 ) {
     val appearDelay = (distanceFromButton - 1) * ITEM_ANIMATION_STEP_MILLISECONDS
@@ -169,7 +165,6 @@ private fun CardTypeItem(
     ) {
         FilledTonalButton(
             onClick = onClick,
-            enabled = isAvailable,
             contentPadding = ButtonDefaults.ButtonWithIconContentPadding,
             modifier = Modifier.height(48.dp),
         ) {
@@ -180,10 +175,6 @@ private fun CardTypeItem(
             )
             Spacer(Modifier.width(ButtonDefaults.IconSpacing))
             Text(stringResource(labelId), style = MaterialTheme.typography.labelLarge)
-            if (!isAvailable) {
-                Spacer(Modifier.width(ButtonDefaults.IconSpacing))
-                Text(stringResource(R.string.coming_soon), style = MaterialTheme.typography.labelSmall)
-            }
         }
     }
 }

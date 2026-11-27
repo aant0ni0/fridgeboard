@@ -666,12 +666,71 @@ class HouseRoomTest {
         assertEquals(emptyList(), annaOutbox.receivedMessages())
     }
 
+    @Test
+    fun `several phones edit one list together`() = runTest {
+        val room = roomWithListCard()
+        joinedOutbox(room, clientId = "anna")
+        val benOutbox = joinedOutbox(room, clientId = "ben")
+        room.acquireLock("anna", ANNA, acquireLock("list", LockPurpose.EDIT_LIST))
+        benOutbox.receivedMessages()
+
+        room.acquireLock("ben", BEN, acquireLock("list", LockPurpose.EDIT_LIST))
+
+        val messages = benOutbox.receivedMessages()
+        assertIs<ServerMessage.LockGranted>(messages[0])
+        assertEquals(ServerMessage.LockChanged("list", listOf(ANNA.id, BEN.id)), messages[1])
+    }
+
+    @Test
+    fun `list someone edits cannot be moved by another phone`() = runTest {
+        val room = roomWithListCard()
+        joinedOutbox(room, clientId = "anna")
+        val benOutbox = joinedOutbox(room, clientId = "ben")
+        room.acquireLock("anna", ANNA, acquireLock("list", LockPurpose.EDIT_LIST))
+        benOutbox.receivedMessages()
+
+        room.acquireLock("ben", BEN, acquireLock("list", LockPurpose.MOVE))
+
+        assertEquals(listOf<ServerMessage>(ServerMessage.LockDenied("list", "Anna")), benOutbox.receivedMessages())
+    }
+
+    @Test
+    fun `list lock on a card that is not a list is ignored`() = runTest {
+        val room = roomWithDrawingCard()
+        val annaOutbox = joinedOutbox(room, clientId = "anna")
+
+        room.acquireLock("anna", ANNA, acquireLock("drawing", LockPurpose.EDIT_LIST))
+
+        assertEquals(emptyList(), annaOutbox.receivedMessages())
+    }
+
+    @Test
+    fun `list lock that expired is given back`() = runTest {
+        val timeSource = TestTimeSource()
+        val room = roomWithListCard(timeSource)
+        val annaOutbox = joinedOutbox(room, clientId = "anna")
+        room.acquireLock("anna", ANNA, acquireLock("list", LockPurpose.EDIT_LIST))
+        timeSource += 16.seconds
+        annaOutbox.receivedMessages()
+
+        room.renewLock("anna", ANNA, ClientMessage.RenewLock("list", LockPurpose.EDIT_LIST))
+
+        assertIs<ServerMessage.LockGranted>(annaOutbox.receivedMessages().first())
+    }
+
     // A room whose board already has the drawing card "drawing".
-    private suspend fun roomWithDrawingCard(timeSource: TimeSource = TimeSource.Monotonic): HouseRoom {
+    private suspend fun roomWithDrawingCard(timeSource: TimeSource = TimeSource.Monotonic): HouseRoom =
+        roomWithCard("drawing", CardType.DRAWING, timeSource)
+
+    // A room whose board already has the list card "list".
+    private suspend fun roomWithListCard(timeSource: TimeSource = TimeSource.Monotonic): HouseRoom =
+        roomWithCard("list", CardType.LIST, timeSource)
+
+    private suspend fun roomWithCard(cardId: String, cardType: CardType, timeSource: TimeSource): HouseRoom {
         val room = HouseRoom.load(HOUSE_ID, boardRepository, timeSource)
         val setupOutbox = joinedOutbox(room, clientId = "setup")
-        val addDrawing = BoardOperation.AddCard("drawing", CardType.DRAWING, x = 0f, y = 0f, color = CardColor.YELLOW)
-        room.receive("setup", ClientMessage.Mutation(1, addDrawing))
+        val addCard = BoardOperation.AddCard(cardId, cardType, x = 0f, y = 0f, color = CardColor.YELLOW)
+        room.receive("setup", ClientMessage.Mutation(1, addCard))
         room.leave("setup", setupOutbox as SendChannel<ServerMessage>)
         return room
     }

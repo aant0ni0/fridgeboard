@@ -11,6 +11,7 @@ import com.fridgeboard.shared.board.CardColor
 import com.fridgeboard.shared.board.CardType
 import com.fridgeboard.shared.board.StrokeColor
 import com.fridgeboard.shared.board.StrokePoint
+import com.fridgeboard.shared.board.sortKeyAfter
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFails
@@ -72,6 +73,48 @@ class PostgresBoardRepositoryTest {
         }
 
         assertEquals(listOf("B", "a"), sortKeys)
+    }
+
+    @Test
+    fun `list items come back with their changes, without the deleted ones`() = runTest {
+        val breadId = Uuid.random().toString()
+        val butterId = Uuid.random().toString()
+        val firstKey = sortKeyAfter(null)
+        save(sequenceNumber = 1, annaId, mutationId = 1, addCard(milkId, CardType.LIST))
+        save(sequenceNumber = 2, annaId, mutationId = 2, BoardOperation.SetCardTitle(milkId, "Shopping"))
+        save(sequenceNumber = 3, annaId, mutationId = 3, BoardOperation.AddListItem(milkId, breadId, "bread", firstKey))
+        save(
+            sequenceNumber = 4,
+            benId,
+            mutationId = 1,
+            BoardOperation.AddListItem(milkId, butterId, "butter", sortKeyAfter(firstKey)),
+        )
+        save(sequenceNumber = 5, benId, mutationId = 2, BoardOperation.SetListItemText(milkId, breadId, "rye bread"))
+        save(sequenceNumber = 6, annaId, mutationId = 4, BoardOperation.CheckListItem(milkId, breadId, checked = true))
+        save(sequenceNumber = 7, annaId, mutationId = 5, BoardOperation.DeleteListItem(milkId, butterId))
+
+        val savedBoard = repository.loadBoard(houseId)
+
+        assertEquals(board, savedBoard.board)
+        assertEquals(listOf(breadId), savedBoard.board.cards.single().items.map { item -> item.id })
+    }
+
+    @Test
+    fun `change to a deleted list item does not bring it back`() = runTest {
+        val breadId = Uuid.random().toString()
+        save(sequenceNumber = 1, annaId, mutationId = 1, addCard(milkId, CardType.LIST))
+        save(
+            sequenceNumber = 2,
+            annaId,
+            mutationId = 2,
+            BoardOperation.AddListItem(milkId, breadId, "bread", sortKeyAfter(null)),
+        )
+        save(sequenceNumber = 3, benId, mutationId = 1, BoardOperation.DeleteListItem(milkId, breadId))
+        save(sequenceNumber = 4, annaId, mutationId = 3, BoardOperation.SetListItemText(milkId, breadId, "rye bread"))
+
+        val savedBoard = repository.loadBoard(houseId)
+
+        assertEquals(emptyList(), savedBoard.board.cards.single().items)
     }
 
     @Test

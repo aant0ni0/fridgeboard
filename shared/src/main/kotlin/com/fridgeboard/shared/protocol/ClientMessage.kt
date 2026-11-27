@@ -48,13 +48,13 @@ sealed interface ClientMessage {
     ) : ClientMessage
 }
 
+// A shared lock may be held by several phones at once, but only together with locks of the same purpose (D48).
 @Serializable
-enum class LockPurpose {
-    EDIT_TEXT,
-    MOVE,
-
-    // Shared: several phones may draw on one card at once (D48).
-    DRAW,
+enum class LockPurpose(val isShared: Boolean) {
+    EDIT_TEXT(isShared = false),
+    MOVE(isShared = false),
+    DRAW(isShared = true),
+    EDIT_LIST(isShared = true),
 }
 
 // The lock that the phone sending a change must hold. Deleting needs none, but the server refuses it while
@@ -68,4 +68,12 @@ fun BoardOperation.requiredLockPurpose(): LockPurpose? = when (this) {
 
     // Strokes never conflict (S3), so drawing and erasing need no lock of their own.
     is BoardOperation.AddStroke, is BoardOperation.DeleteStroke -> null
+
+    // List items are changed one by one and the later change wins (S5, D51), so they need no lock of their own.
+    is BoardOperation.SetCardTitle,
+    is BoardOperation.AddListItem,
+    is BoardOperation.SetListItemText,
+    is BoardOperation.CheckListItem,
+    is BoardOperation.DeleteListItem,
+    -> null
 }

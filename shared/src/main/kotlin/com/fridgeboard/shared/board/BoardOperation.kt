@@ -34,6 +34,10 @@ sealed interface BoardOperation {
     data class SetCardColor(override val cardId: String, val color: CardColor) : BoardOperation
 
     @Serializable
+    @SerialName("card.setTitle")
+    data class SetCardTitle(override val cardId: String, val title: String) : BoardOperation
+
+    @Serializable
     @SerialName("card.delete")
     data class DeleteCard(override val cardId: String) : BoardOperation
 
@@ -50,4 +54,33 @@ sealed interface BoardOperation {
     @Serializable
     @SerialName("stroke.delete")
     data class DeleteStroke(override val cardId: String, val strokeId: String) : BoardOperation
+
+    @Serializable
+    @SerialName("item.add")
+    data class AddListItem(
+        override val cardId: String,
+        val itemId: String,
+        val text: String,
+        val sortKey: String,
+    ) : BoardOperation
+
+    @Serializable
+    @SerialName("item.setText")
+    data class SetListItemText(
+        override val cardId: String,
+        val itemId: String,
+        val text: String,
+    ) : BoardOperation
+
+    @Serializable
+    @SerialName("item.check")
+    data class CheckListItem(
+        override val cardId: String,
+        val itemId: String,
+        val checked: Boolean,
+    ) : BoardOperation
+
+    @Serializable
+    @SerialName("item.delete")
+    data class DeleteListItem(override val cardId: String, val itemId: String) : BoardOperation
 }

@@ -116,17 +116,21 @@ private fun readSessionMessage(frame: Frame): ClientMessage? {
         is ClientMessage.StrokeProgress -> message.cardId
     }
     if (!isUuid(cardId)) return null
-    if (!hasValidStrokeId(message)) return null
+    if (!hasValidStrokeOrItemId(message)) return null
     return message
 }
 
-// A stroke id becomes a database key and is sent to the other phones, like a card id.
-private fun hasValidStrokeId(message: ClientMessage): Boolean {
+// A stroke or list item id becomes a database key and is sent to the other phones, like a card id.
+private fun hasValidStrokeOrItemId(message: ClientMessage): Boolean {
     if (message is ClientMessage.StrokeProgress) return isUuid(message.strokeId)
     if (message !is ClientMessage.Mutation) return true
     return when (val operation = message.operation) {
         is BoardOperation.AddStroke -> isUuid(operation.strokeId)
         is BoardOperation.DeleteStroke -> isUuid(operation.strokeId)
+        is BoardOperation.AddListItem -> isUuid(operation.itemId)
+        is BoardOperation.SetListItemText -> isUuid(operation.itemId)
+        is BoardOperation.CheckListItem -> isUuid(operation.itemId)
+        is BoardOperation.DeleteListItem -> isUuid(operation.itemId)
         else -> true
     }
 }

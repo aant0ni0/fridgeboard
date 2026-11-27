@@ -11,6 +11,10 @@ object BoardRules {
     const val MAX_POINTS_PER_STROKE = 300
     const val MIN_STROKE_WIDTH = 1f
     const val MAX_STROKE_WIDTH = 20f
+    const val MAX_LIST_ITEMS = 50
+    const val MAX_LIST_ITEM_LENGTH = 200
+    const val MAX_LIST_TITLE_LENGTH = 100
+    const val MAX_SORT_KEY_LENGTH = 100
 
     // PostgreSQL rejects this character in text and JSON columns.
     private const val NULL_CHARACTER = '\u0000'
@@ -37,6 +41,22 @@ object BoardRules {
         is BoardOperation.AddStroke -> strokeRejectionReason(board, operation)
 
         is BoardOperation.DeleteStroke -> strokeDeletionRejectionReason(board, operation)
+
+        is BoardOperation.SetCardTitle -> when {
+            !isAllowedText(operation.title, MAX_LIST_TITLE_LENGTH) -> RejectionReason.INVALID
+            else -> listCardRejectionReason(board, operation.cardId)
+        }
+
+        is BoardOperation.AddListItem -> newItemRejectionReason(board, operation)
+
+        is BoardOperation.SetListItemText -> when {
+            !isAllowedText(operation.text, MAX_LIST_ITEM_LENGTH) -> RejectionReason.INVALID
+            else -> listCardRejectionReason(board, operation.cardId)
+        }
+
+        is BoardOperation.CheckListItem -> listCardRejectionReason(board, operation.cardId)
+
+        is BoardOperation.DeleteListItem -> listCardRejectionReason(board, operation.cardId)
     }
 
     // Expects an operation that passed validate().
@@ -84,6 +104,33 @@ object BoardRules {
             is BoardOperation.DeleteStroke -> board.updateCard(operation.cardId) { card ->
                 card.copy(strokes = card.strokes.filterNot { stroke -> stroke.id == operation.strokeId })
             }
+
+            is BoardOperation.SetCardTitle -> board.updateCard(operation.cardId) { card ->
+                card.copy(title = operation.title)
+            }
+
+            is BoardOperation.AddListItem -> board.updateCard(operation.cardId) { card ->
+                val newItem = ListItem(
+                    id = operation.itemId,
+                    text = operation.text,
+                    checked = false,
+                    sortKey = operation.sortKey,
+                )
+                val items = card.items + newItem
+                card.copy(items = items.sortedForDisplay())
+            }
+
+            is BoardOperation.SetListItemText -> board.updateListItem(operation.cardId, operation.itemId) { item ->
+                item.copy(text = operation.text)
+            }
+
+            is BoardOperation.CheckListItem -> board.updateListItem(operation.cardId, operation.itemId) { item ->
+                item.copy(checked = operation.checked)
+            }
+
+            is BoardOperation.DeleteListItem -> board.updateCard(operation.cardId) { card ->
+                card.copy(items = card.items.filterNot { item -> item.id == operation.itemId })
+            }
         }
 
     // The limits keep a drawing card and the whole board small enough to store and load (D50).
@@ -108,6 +155,36 @@ object BoardRules {
         if (card.type != CardType.DRAWING) return RejectionReason.INVALID
         return null
     }
+
+    // A change to an item that someone has just deleted is not an error and changes nothing, like erasing
+    // a stroke twice: two people may work on one list at the same time (S5).
+    private fun listCardRejectionReason(board: BoardState, cardId: String): RejectionReason? {
+        val card = board.findCard(cardId) ?: return RejectionReason.NOT_FOUND
+        if (card.type != CardType.LIST) return RejectionReason.INVALID
+        return null
+    }
+
+    // The limits keep a list small enough to store and load (D50).
+    private fun newItemRejectionReason(board: BoardState, operation: BoardOperation.AddListItem): RejectionReason? {
+        val card = board.findCard(operation.cardId) ?: return RejectionReason.NOT_FOUND
+        if (card.type != CardType.LIST) return RejectionReason.INVALID
+        if (!isAllowedText(operation.text, MAX_LIST_ITEM_LENGTH)) return RejectionReason.INVALID
+        if (!isValidSortKey(operation.sortKey)) return RejectionReason.INVALID
+        if (board.hasListItem(operation.itemId)) return RejectionReason.INVALID
+        if (card.items.size >= MAX_LIST_ITEMS) return RejectionReason.INVALID
+        return null
+    }
+
+    private fun isAllowedText(text: String, maxLength: Int): Boolean =
+        text.length <= maxLength && NULL_CHARACTER !in text
+
+    private fun BoardState.hasListItem(itemId: String): Boolean =
+        cards.any { card -> card.items.any { item -> item.id == itemId } }
+
+    private fun BoardState.updateListItem(cardId: String, itemId: String, change: (ListItem) -> ListItem): BoardState =
+        updateCard(cardId) { card ->
+            card.copy(items = card.items.map { item -> if (item.id == itemId) change(item) else item })
+        }
 
     private fun isOnCard(point: StrokePoint): Boolean {
         val cardSize = CARD_SIZE.toInt()

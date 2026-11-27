@@ -152,6 +152,11 @@ fun BoardScreen(inviteCode: String, viewModel: BoardViewModel = hiltViewModel())
             onStrokeChanged = viewModel::shareStrokeInProgress,
             onStrokeFinished = viewModel::addStrokeToOpenCard,
             onStrokeErased = viewModel::eraseStrokeFromOpenCard,
+            onTitleChange = { title -> viewModel.changeListTitle(openCard.id, title) },
+            onItemAdd = { text -> viewModel.addListItem(openCard.id, text) },
+            onItemTextChange = { itemId, text -> viewModel.changeListItemText(openCard.id, itemId, text) },
+            onItemCheck = { itemId, checked -> viewModel.checkListItem(openCard.id, itemId, checked) },
+            onItemDelete = { itemId -> viewModel.deleteListItem(openCard.id, itemId) },
             onClose = viewModel::closeCardAndSaveText,
             onColorChange = viewModel::changeOpenCardColor,
             onDelete = viewModel::deleteOpenCard,
@@ -256,8 +261,8 @@ private fun BoardSurface(
             key(card.id) {
                 val userNames = cardUserNames[card.id].orEmpty()
                 val isUsedByOthers = userNames.isNotEmpty()
-                // Others may join a drawing (D48), but nobody can move a card someone is using.
-                val isShared = card.type == CardType.DRAWING
+                // Others may join a drawing or a list (D48), but nobody can move a card someone is using.
+                val isShared = card.type == CardType.DRAWING || card.type == CardType.LIST
                 CardNote(
                     card = card,
                     userNames = userNames,
@@ -349,18 +354,20 @@ private fun CardNote(
                 detectTapGestures(onTap = { onOpen() })
             },
     ) {
-        if (card.type == CardType.DRAWING) {
-            Canvas(modifier = Modifier.fillMaxSize()) {
-                drawStrokes(card.strokes)
-                drawStrokes(strokesBeingDrawn)
-            }
-        } else {
-            Text(
+        when (card.type) {
+            CardType.TEXT -> Text(
                 text = card.text,
                 style = MaterialTheme.typography.headlineSmall,
                 color = Color.Black,
                 modifier = Modifier.padding(16.dp),
             )
+
+            CardType.LIST -> ListPreview(card)
+
+            CardType.DRAWING -> Canvas(modifier = Modifier.fillMaxSize()) {
+                drawStrokes(card.strokes)
+                drawStrokes(strokesBeingDrawn)
+            }
         }
         // Empty cards of different types look the same, so a faint icon tells which one this is.
         if (card.isEmpty() && strokesBeingDrawn.isEmpty()) {
@@ -431,5 +438,5 @@ private fun DiagnosticsPanel(connectionState: ConnectionState, syncStatus: SyncS
 private fun Card.isEmpty(): Boolean = when (type) {
     CardType.TEXT -> text.isEmpty()
     CardType.DRAWING -> strokes.isEmpty()
-    CardType.LIST -> title.isEmpty()
+    CardType.LIST -> title.isEmpty() && items.isEmpty()
 }

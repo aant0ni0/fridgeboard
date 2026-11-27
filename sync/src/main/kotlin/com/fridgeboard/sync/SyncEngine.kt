@@ -302,6 +302,11 @@ class SyncEngine(
             is BoardOperation.SetCardText,
             is BoardOperation.SetCardColor,
             is BoardOperation.DeleteStroke,
+            is BoardOperation.SetCardTitle,
+            is BoardOperation.AddListItem,
+            is BoardOperation.SetListItemText,
+            is BoardOperation.CheckListItem,
+            is BoardOperation.DeleteListItem,
             -> Unit
         }
     }

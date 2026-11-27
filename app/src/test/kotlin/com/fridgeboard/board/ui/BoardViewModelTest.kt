@@ -446,6 +446,58 @@ class BoardViewModelTest {
     }
 
     @Test
+    fun `list items are added at the end of the list and sent to the server`() = runTest {
+        val viewModel = startedViewModel()
+        viewModel.addCard(visibleCenter, CardType.LIST)
+        val list = viewModel.uiState.value.cards.first()
+
+        viewModel.addListItem(list.id, "milk")
+        runCurrent()
+        viewModel.addListItem(list.id, "bread")
+        runCurrent()
+
+        val items = viewModel.uiState.value.cards.first().items
+        assertEquals(listOf("milk", "bread"), items.map { item -> item.text })
+        val sentOperations = transport.sentMessages.filterIsInstance<ClientMessage.Mutation>().map { mutation ->
+            mutation.operation
+        }
+        assertEquals(2, sentOperations.filterIsInstance<BoardOperation.AddListItem>().size)
+    }
+
+    @Test
+    fun `list change without a connection is not made`() = runTest {
+        val viewModel = startedViewModel()
+        viewModel.addCard(visibleCenter, CardType.LIST)
+        val list = viewModel.uiState.value.cards.first()
+        syncEngine.onDisconnected()
+
+        viewModel.addListItem(list.id, "milk")
+        runCurrent()
+
+        assertEquals(emptyList(), viewModel.uiState.value.cards.first().items)
+    }
+
+    @Test
+    fun `list title changed after the list was deleted is not sent and shows no message`() = runTest {
+        val viewModel = startedViewModel()
+        viewModel.addCard(visibleCenter, CardType.LIST)
+        val list = viewModel.uiState.value.cards.first()
+        viewModel.openCard(list.id)
+        syncEngine.receive(ServerMessage.LockGranted(list.id, expiresInMilliseconds = 15_000))
+        viewModel.deleteOpenCard()
+        runCurrent()
+
+        viewModel.changeListTitle(list.id, "Shopping")
+        runCurrent()
+
+        val sentOperations = transport.sentMessages.filterIsInstance<ClientMessage.Mutation>().map { mutation ->
+            mutation.operation
+        }
+        assertEquals(emptyList(), sentOperations.filterIsInstance<BoardOperation.SetCardTitle>())
+        assertNull(viewModel.uiState.value.message)
+    }
+
+    @Test
     fun `cards added one after another get different colors`() = runTest {
         val viewModel = startedViewModel()
 
