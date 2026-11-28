@@ -22,7 +22,7 @@ The project is built in **vertical slices**, not layer by layer. The app is not 
 | 2 | 23 Nov – 6 Dec | Server, database, houses, WebSocket sync, reconnect, diagnostics | Two devices see the same changes live |
 | 3 | 7 – 13 Dec | Locks, who is editing, offline view | People work together without overwriting each other |
 | 4 | 14 – 23 Dec | Drawing with eraser, lists with checking and reordering | All card types |
-| 5 | 27 – 31 Dec | End-to-end convergence test, polish, demo | Finished project |
+| 5 | 28 Nov – 31 Dec | Integration test, UI polish, UI and end-to-end tests, undo, cloud deployment, monitoring, demo | Finished project |
 
 Stage 2 is the largest risk, so it has two weeks. The convergence test starts already in stage 2 in its fast, in-memory form and grows with the project, instead of being left for the end. Stage 5 doubles as a time buffer; if earlier stages finish early, stretch goals are added in priority order.
 
@@ -30,7 +30,7 @@ Stage 2 is the largest risk, so it has two weeks. The convergence test starts al
 
 1. Live drag updates every 50 ms (step 3.3) – the card jumps to its final position instead.
 2. Live drawing progress (`stroke.progress` in step 4.2) – others see a stroke when it is finished.
-3. End-to-end convergence test (step 5.1) reduced to one scenario.
+3. ~~Convergence test through the real server (step 5.1) reduced to one scenario~~ – not needed, done in full.
 
 ## Done criteria
 
@@ -134,14 +134,44 @@ Logic first (2.1 – 2.3), then plumbing (2.4 – 2.7b), then resilience (2.8 �
 
 **Outcome:** all three card types work, including concurrent editing.
 
-## Stage 5 – Finish (27 – 31 Dec)
+## Stage 5 – Finish (28 Nov – 31 Dec)
 
-- [ ] **5.1 Convergence test, end-to-end level** – `testApplication`, real WebSockets, Testcontainers PostgreSQL ([D19](decisions.md#d19))
+Stage 4 finished early, so stage 5 is larger. It is split into one branch and Pull Request per part, merged one after another ([D56](decisions.md#d56)).
+
+### Part A – Integration test (`test/sync-integration`)
+
+- [x] **5.1 Convergence test, integration level** – `testApplication`, real WebSockets, Testcontainers PostgreSQL ([D19](decisions.md#d19), [D57](decisions.md#d57))
+
+### Part B – UI polish and UI tests (`feat/ui-polish`)
+
+The look is required for the defense, so it comes before the cloud.
+
+- [ ] **5.10 UI review and direction** – what looks weak today and the target look: colors, type, icons, motion
+- [ ] **5.11 UI polish** – Material 3 theme with dynamic color and dark mode, edge-to-edge, empty states, motion and haptics, polished cards, menus and edit windows; the list edit window with the keyboard open on long lists
+- [ ] **5.12 Accessibility** – TalkBack labels, contrast, touch target sizes
+- [ ] **5.13 UI and end-to-end tests** – Compose UI tests for the main screens; one or two end-to-end tests with UI Automator on an emulator against the real server from Docker Compose
+
+### Part C – Undo and fixes (`feat/undo`)
+
 - [ ] **5.1b Undo and a trash bin for deleting** – "Card deleted · Undo" in a snackbar (deletes are soft, [S4](decisions.md#s4)); while a card is dragged a trash icon appears, and dropping the card on it deletes it. The server rule from 3.5 stays the same
+- [ ] **5.2 Bug fixes** – a live stroke preview left behind when a full drawing refuses the stroke; moving the lock rules out of `HouseRoom` into their own class, as it has grown large
+
+### Part D – Cloud (`feat/cloud`)
+
 - [ ] **5.1c Update required** – `hello` carries the protocol version; the server refuses phones older than the oldest supported one, and the app stops reconnecting and shows "A newer version of Fridgeboard is needed – update the app". New optional messages stay skipped by older apps (4.2c)
-- [ ] **5.2 Bug fixes and UI polish** – including moving the lock rules out of `HouseRoom` into their own class, as it has grown large
-- [ ] **5.3 Demo rehearsal** on 3 devices over a phone hotspot; fallback tunnel ready ([T6](decisions.md#t6))
-- [ ] **5.4 README** – setup instructions and screenshots
+- [ ] **5.1d Release build** – the server address depends on the build; the release build uses only `https` and `wss`
+- [ ] **5.5 Cloud hosting decision** – recorded in `decisions.md` before the deployment; amends [T6](decisions.md#t6), where the demo runs on a laptop
+- [ ] **5.6 Manual deployment** – server and PostgreSQL in the cloud, set up by hand in the console first, to learn each piece
+- [ ] **5.7 Continuous deployment** – GitHub Actions builds the server image, pushes it to a registry and deploys it after every merge to `main`
+- [ ] **5.8 Infrastructure as code** – the same cloud setup described in Terraform
+- [ ] **5.9 Monitoring** – metrics and logs on a dashboard, an alert when the server is down, crash reports from the app
+
+### Part E – Demo (`docs/demo`)
+
+- [ ] **5.3 Demo rehearsal** on 3 devices with the cloud server; fallback: the server on a laptop with a tunnel ([T6](decisions.md#t6))
+- [ ] **5.4 README** – setup instructions, screenshots and an architecture diagram
+
+If time runs short, the cloud part is cut from the end: Terraform (5.8) first, then monitoring (5.9). UI polish and the product features always stay.
 
 **Outcome:** the finished project, ready for the defense.
 
@@ -155,12 +185,13 @@ Added in this order if there is time left. None of them is part of the MVP commi
 2. Push notifications (FCM)
 3. Home screen widget (Jetpack Glance)
 4. Offline editing with a persisted queue of pending mutations
-5. Backend deployed in the cloud
+5. ~~Backend deployed in the cloud~~ – moved to stage 5 (5.6)
 6. User accounts
 7. Additional boards for planning
 8. Real-time co-editing of text (CRDT)
 9. Google Play release
 10. List / grid view of the board as an alternative layout
 11. Changing the invite code and removing a member from a house ([D34](decisions.md#d34))
-12. Production logging: JSON logs, a request ID in every line (Ktor `CallId`) and metrics with alerts – worth it only with a log collector, so after the cloud deployment (5)
+12. ~~Production logging: JSON logs, a request ID in every line (Ktor `CallId`) and metrics with alerts~~ – moved to stage 5 (5.9)
 13. Eraser that removes parts of a stroke – the stroke is replaced by the pieces that are left; two people erasing parts of the same stroke at once need a rule so the erased parts do not come back ([S3](decisions.md#s3))
+14. Several server instances sharing one house through Redis pub/sub

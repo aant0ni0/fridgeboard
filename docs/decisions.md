@@ -49,13 +49,13 @@ This document records every significant technical decision made for Fridgeboard:
 | [D16](#d16) | Timing parameters | Detailed in D41 |
 | [D17](#d17) | WebSocket authentication with a bearer token header | Accepted |
 | [D18](#d18) | Token storage with DataStore + `datastore-tink` | Amended by D38 |
-| [D19](#d19) | Convergence testing on two levels | Accepted |
+| [D19](#d19) | Convergence testing on two levels | Amended by D57 |
 | [D20](#d20) | Fractional indexing library | Amended by D53 |
 | [D21](#d21) | Room stores one row per card plus sync metadata | Accepted |
 | [D22](#d22) | Public GitHub repository | Accepted |
 | [D23](#d23) | Board reducer in `shared`, used by the app and the server | Accepted |
 | [D24](#d24) | Spotless with ktlint for code formatting | Accepted |
-| [D25](#d25) | One branch and one Pull Request per roadmap stage; CI on every push | Accepted |
+| [D25](#d25) | One branch and one Pull Request per roadmap stage; CI on every push | Amended by D56 |
 | [D26](#d26) | Gestures validated on the real board screen, no separate prototype | Accepted |
 | [D27](#d27) | Card text is limited to 500 characters | Accepted |
 | [D28](#d28) | Naming and package structure | Accepted |
@@ -86,6 +86,8 @@ This document records every significant technical decision made for Fridgeboard:
 | [D53](#d53) | The fractional indexing library lives in `shared`; the board rules refuse wrong sort keys | Accepted |
 | [D54](#d54) | A sort key of a list item has at most 100 characters | Accepted |
 | [D55](#d55) | List items are reordered by a drag handle with the Reorderable library; the others see the item slide to its place | Accepted |
+| [D56](#d56) | A large stage is split into parts, with one branch and one Pull Request per part | Accepted |
+| [D57](#d57) | The second level of the convergence test is an integration test; an end-to-end test goes through the app's screens | Accepted |
 
 ---
 
@@ -437,6 +439,7 @@ Server repositories sit behind interfaces (e.g. `OperationRepository`) with a Po
 
 - **Why:** The test pyramid. The fast level catches rare logic bugs across thousands of deterministic scenarios; the full level confirms that the network, JSON and the database fit together. Running everything "with the server in one process" matches the technical discovery.
 - **Rejected:** H2 as a test database – it cannot run our PostgreSQL SQL (JSONB, PostgreSQL-specific migrations).
+- **Amended by [D57](#d57):** the second level is called an integration test, because it has no app screens.
 
 ### D20
 
@@ -505,6 +508,7 @@ Server repositories sit behind interfaces (e.g. `OperationRepository`) with a Po
 
 - **Why:** One developer – a Pull Request per step is overhead without a reviewer to wait for. A stage is one feature, so one Pull Request per stage is easy to describe; step commits keep the detailed history.
 - **Accepted trade-off:** a stage's Pull Request is large, so it is reviewed step by step.
+- **Amended by [D56](#d56):** a large stage is split into parts, each with its own branch and Pull Request.
 - **Rejected:** a Pull Request per step (overhead); squash merge per stage (loses the step history).
 
 ### D26
@@ -870,3 +874,19 @@ Server repositories sit behind interfaces (e.g. `OperationRepository`) with a Po
 - **Why:** Compose has no official API for reordering a list by drag, and Reorderable is the widely used library for it (Apache 2.0, maintained, also supports `Column`). Writing the gesture by hand would be about 100 lines of offsets and swaps to test. `animateItem()` is part of Compose.
 - **Rejected:** a long press on the row (clashes with text selection in the item's field); dragging written by hand (more code for the same result); a live preview of the drag for the others, like `drag` for cards ([T9](#t9)) (a new message in the protocol, the engine and the screen, for little gain on a short list); no animation (the order would change in one frame and nobody would see what moved).
 - **Revisit when:** Compose gets an official drag-to-reorder API, or the library stops being maintained.
+
+### D56
+
+**A large roadmap stage is split into parts. Each part gets its own branch and its own Pull Request, merged before the next part starts.** Amends [D25](#d25).
+
+- Stage 5 has five parts, in this order: integration test, UI polish, undo and fixes, cloud, demo. The look is required for the defense, so it comes before the cloud ([roadmap](roadmap.md#stage-5--finish-28-nov--31-dec)).
+- Everything else from D25 stays: each step is one commit, CI runs on every push, Rebase and merge.
+- **Why:** Stage 5 grew from four steps to about twenty in unrelated areas (tests, cloud, UI). One Pull Request for all of it would be too large to review, and `main` would get none of it until the end. Smaller Pull Requests with one topic each are the usual practice.
+- **Rejected:** one Pull Request for the whole stage (D25; too large here); one Pull Request per step (overhead, as in D25).
+
+### D57
+
+**The second level of the convergence test ([D19](#d19)) is an integration test: the real server, WebSockets, JSON and PostgreSQL, with `SyncEngine` clients but no app screens. An end-to-end test is one that also goes through the app's screens, planned in step 5.13.** Amends [D19](#d19).
+
+- The integration test runs three phones, random changes of every kind with locks and one reconnect, and checks that every phone ends with the board saved in PostgreSQL and that the server saved every kind of change.
+- **Why:** In the usual test pyramid an end-to-end test covers the whole system as a person uses it, screens included. Calling the server-level test "end to end" would be wrong.

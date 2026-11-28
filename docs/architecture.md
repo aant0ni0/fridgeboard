@@ -307,7 +307,7 @@ If the server rejects the change (e.g. the board already has 40 cards), Anna's p
 |---|---|
 | Unit tests | Board reducer, lock rules, fractional ordering, card limit |
 | Convergence test – in memory | Real `sync` clients + real `HouseRoom` through an in-memory transport; many randomized rounds with random order and random disconnects; a fixed seed makes every failure reproducible |
-| Convergence test – end to end | Ktor `testApplication`, real WebSockets, PostgreSQL via Testcontainers with Flyway migrations |
+| Convergence test – integration | Ktor `testApplication`, real WebSockets, PostgreSQL via Testcontainers with Flyway migrations ([D57](decisions.md#d57)) |
 | CI | GitHub Actions builds and runs all tests on every push to any branch ([D8](decisions.md#d8), [D25](decisions.md#d25)) |
 
 The convergence test passes when, after all clients finish and reconnect, **every client's board is identical to the server's** ([D19](decisions.md#d19)).
