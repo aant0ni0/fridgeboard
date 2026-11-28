@@ -55,6 +55,11 @@ class HouseMembership(private val houseRepository: HouseRepository) {
         return MembershipResult.Joined(membership)
     }
 
+    // The token is stored only in the member row, so deleting the row also revokes the token (D58).
+    suspend fun leaveHouse(member: Member) {
+        houseRepository.deleteMember(member.id)
+    }
+
     suspend fun findMemberByToken(token: String): Member? {
         val tokenHash = hashToken(token)
         return houseRepository.findMemberByTokenHash(tokenHash)

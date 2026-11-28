@@ -9,6 +9,7 @@ import io.ktor.client.plugins.websocket.DefaultClientWebSocketSession
 import io.ktor.client.plugins.websocket.webSocket
 import io.ktor.client.request.bearerAuth
 import io.ktor.websocket.Frame
+import io.ktor.websocket.close
 import io.ktor.websocket.readText
 import io.ktor.websocket.send
 import javax.inject.Inject
@@ -21,6 +22,8 @@ import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.launch
 import kotlinx.serialization.SerializationException
 import kotlinx.serialization.descriptors.elementNames
@@ -46,6 +49,9 @@ class WebSocketTransport @Inject constructor(private val httpClient: HttpClient)
     @Volatile
     private var currentOutbox: SendChannel<ClientMessage>? = null
 
+    @Volatile
+    private var currentSession: DefaultClientWebSocketSession? = null
+
     private val mutableConnectionState = MutableStateFlow(ConnectionState.DISCONNECTED)
     val connectionState: StateFlow<ConnectionState> = mutableConnectionState.asStateFlow()
 
@@ -63,6 +69,7 @@ class WebSocketTransport @Inject constructor(private val httpClient: HttpClient)
             httpClient.webSocket(path = "/ws", request = { bearerAuth(token) }) {
                 val outbox = Channel<ClientMessage>(Channel.UNLIMITED)
                 currentOutbox = outbox
+                currentSession = this
                 mutableConnectionState.value = ConnectionState.CONNECTED
                 val sending = launch { sendOutbox(outbox) }
 
@@ -75,8 +82,17 @@ class WebSocketTransport @Inject constructor(private val httpClient: HttpClient)
             Log.w(LOG_TAG, "The board connection ended", exception)
         } finally {
             currentOutbox = null
+            currentSession = null
             mutableConnectionState.value = ConnectionState.DISCONNECTED
         }
+    }
+
+    // Ends the connection and waits until it is closed, so no message reaches the phone after it returns.
+    // A connection that is still being opened is closed as soon as it opens.
+    suspend fun disconnect() {
+        connectionState
+            .onEach { currentSession?.close() }
+            .first { state -> state == ConnectionState.DISCONNECTED }
     }
 
     private suspend fun DefaultClientWebSocketSession.sendOutbox(outbox: ReceiveChannel<ClientMessage>) {

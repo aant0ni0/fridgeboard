@@ -49,6 +49,12 @@
     <string name="invite_title">Invite to the house</string>
     <string name="invite_message">Give this code to the person who wants to join:</string>
     <string name="close">Close</string>
+    <string name="cancel">Cancel</string>
+    <string name="house_menu">House menu</string>
+    <string name="leave_house">Leave house</string>
+    <string name="leave_house_title">Leave this house?</string>
+    <string name="leave_house_message">To come back, you will need the invite code.</string>
+    <string name="leave">Leave</string>
     <string name="diagnostics">%1$s · seq %2$d · pending %3$d · %4$s</string>
     <string name="latency_milliseconds">%1$d ms</string>
     <string name="latency_unknown">—</string>

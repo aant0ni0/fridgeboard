@@ -8,6 +8,7 @@ import kotlin.uuid.Uuid
 import org.jetbrains.exposed.v1.core.ResultRow
 import org.jetbrains.exposed.v1.core.eq
 import org.jetbrains.exposed.v1.jdbc.Database
+import org.jetbrains.exposed.v1.jdbc.deleteWhere
 import org.jetbrains.exposed.v1.jdbc.insert
 import org.jetbrains.exposed.v1.jdbc.selectAll
 
@@ -60,6 +61,12 @@ class HouseRepository(private val database: Database) {
             .where { MemberTable.tokenHash eq tokenHash }
             .singleOrNull()
         row?.toMember()
+    }
+
+    suspend fun deleteMember(memberId: String) {
+        database.inTransaction {
+            MemberTable.deleteWhere { MemberTable.id eq Uuid.parse(memberId) }
+        }
     }
 
     private fun insertHouse(houseId: String, houseName: String, inviteCode: String) {

@@ -4,7 +4,6 @@ import com.fridgeboard.house.data.houseRepositoryAnswering
 import com.fridgeboard.house.data.respondJson
 import com.fridgeboard.shared.protocol.JoinHouseResponse
 import io.ktor.http.HttpStatusCode
-import java.io.File
 import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
 import kotlin.test.Test
@@ -19,13 +18,9 @@ import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import kotlinx.serialization.json.Json
-import org.junit.jupiter.api.io.TempDir
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class MainViewModelTest {
-    @TempDir
-    lateinit var folder: File
-
     @BeforeTest
     fun useTestMainDispatcher() {
         Dispatchers.setMain(UnconfinedTestDispatcher())
@@ -38,7 +33,7 @@ class MainViewModelTest {
 
     @Test
     fun `phone without a house shows the house screen`() = runTest {
-        val repository = houseRepositoryAnswering(folder) { respondJson(HttpStatusCode.NotFound, "") }
+        val repository = houseRepositoryAnswering { respondJson(HttpStatusCode.NotFound, "") }
         val viewModel = MainViewModel(repository)
         backgroundScope.launch { viewModel.uiState.collect() }
 
@@ -50,7 +45,7 @@ class MainViewModelTest {
     @Test
     fun `phone in a house shows the board with the invite code`() = runTest {
         val joinedHouse = JoinHouseResponse(houseId = "house", memberId = "ben", inviteCode = "ABCD2345", token = "t")
-        val repository = houseRepositoryAnswering(folder) {
+        val repository = houseRepositoryAnswering {
             respondJson(HttpStatusCode.OK, Json.encodeToString(joinedHouse))
         }
         val viewModel = MainViewModel(repository)

@@ -1,5 +1,6 @@
 package com.fridgeboard.server.house.routes
 
+import com.fridgeboard.server.house.data.Member
 import com.fridgeboard.server.house.service.HouseMembership
 import com.fridgeboard.server.house.service.MembershipResult
 import com.fridgeboard.shared.protocol.CreateHouseRequest
@@ -10,6 +11,8 @@ import com.fridgeboard.shared.protocol.JoinHouseRequest
 import com.fridgeboard.shared.protocol.JoinHouseResponse
 import io.ktor.http.HttpStatusCode
 import io.ktor.server.application.ApplicationCall
+import io.ktor.server.auth.authenticate
+import io.ktor.server.auth.principal
 import io.ktor.server.plugins.ratelimit.rateLimit
 import io.ktor.server.request.receive
 import io.ktor.server.response.respond
@@ -22,6 +25,9 @@ fun Route.houseRoutes(houseMembership: HouseMembership) {
     }
     rateLimit(JOIN_HOUSE_RATE_LIMIT) {
         joinHouseRoute(houseMembership)
+    }
+    authenticate(DEVICE_TOKEN_AUTHENTICATION) {
+        leaveHouseRoute(houseMembership)
     }
 }
 
@@ -60,6 +66,14 @@ private fun Route.joinHouseRoute(houseMembership: HouseMembership) {
             token = membership.token,
         )
         call.respond(HttpStatusCode.OK, response)
+    }
+}
+
+private fun Route.leaveHouseRoute(houseMembership: HouseMembership) {
+    post("/houses/leave") {
+        val member = call.principal<Member>() ?: return@post
+        houseMembership.leaveHouse(member)
+        call.respond(HttpStatusCode.NoContent)
     }
 }
 

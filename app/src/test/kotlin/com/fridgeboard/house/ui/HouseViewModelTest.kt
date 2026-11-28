@@ -5,7 +5,6 @@ import com.fridgeboard.house.data.houseRepositoryAnswering
 import com.fridgeboard.house.data.respondJson
 import com.fridgeboard.shared.protocol.JoinHouseResponse
 import io.ktor.http.HttpStatusCode
-import java.io.File
 import java.io.IOException
 import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
@@ -23,13 +22,9 @@ import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import kotlinx.serialization.json.Json
-import org.junit.jupiter.api.io.TempDir
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class HouseViewModelTest {
-    @TempDir
-    lateinit var folder: File
-
     private val joinedHouse =
         JoinHouseResponse(houseId = "house", memberId = "ben", inviteCode = "ABCD2345", token = "t")
 
@@ -45,7 +40,7 @@ class HouseViewModelTest {
 
     @Test
     fun `joining a house saves the membership and shows no message`() = runTest {
-        val repository = houseRepositoryAnswering(folder) {
+        val repository = houseRepositoryAnswering {
             respondJson(HttpStatusCode.OK, Json.encodeToString(joinedHouse))
         }
         val viewModel = HouseViewModel(repository)
@@ -59,7 +54,7 @@ class HouseViewModelTest {
 
     @Test
     fun `wrong invite code shows that no house uses it`() = runTest {
-        val repository = houseRepositoryAnswering(folder) {
+        val repository = houseRepositoryAnswering {
             respondJson(HttpStatusCode.NotFound, "")
         }
         val viewModel = HouseViewModel(repository)
@@ -72,7 +67,7 @@ class HouseViewModelTest {
 
     @Test
     fun `cleared message is gone`() = runTest {
-        val repository = houseRepositoryAnswering(folder) {
+        val repository = houseRepositoryAnswering {
             respondJson(HttpStatusCode.NotFound, "")
         }
         val viewModel = HouseViewModel(repository)
@@ -86,7 +81,7 @@ class HouseViewModelTest {
 
     @Test
     fun `missing network shows that the server cannot be reached`() = runTest {
-        val repository = houseRepositoryAnswering(folder) {
+        val repository = houseRepositoryAnswering {
             throw IOException("Network is unreachable")
         }
         val viewModel = HouseViewModel(repository)
@@ -101,7 +96,7 @@ class HouseViewModelTest {
     fun `second tap while sending sends nothing`() = runTest {
         val serverCanAnswer = CompletableDeferred<Unit>()
         var requestCount = 0
-        val repository = houseRepositoryAnswering(folder) {
+        val repository = houseRepositoryAnswering {
             requestCount++
             serverCanAnswer.await()
             respondJson(HttpStatusCode.OK, Json.encodeToString(joinedHouse))

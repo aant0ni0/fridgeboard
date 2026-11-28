@@ -8,14 +8,18 @@ import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.wrapContentSize
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
@@ -53,6 +57,7 @@ import com.fridgeboard.BuildConfig
 import com.fridgeboard.R
 import com.fridgeboard.board.data.ConnectionState
 import com.fridgeboard.house.ui.InviteDialog
+import com.fridgeboard.house.ui.LeaveHouseDialog
 import com.fridgeboard.shared.board.BoardRules
 import com.fridgeboard.shared.board.Card
 import com.fridgeboard.shared.board.CardType
@@ -70,6 +75,7 @@ fun BoardScreen(inviteCode: String, viewModel: BoardViewModel = hiltViewModel())
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val snackbarHostState = remember { SnackbarHostState() }
     var isInviteShown by rememberSaveable { mutableStateOf(false) }
+    var isLeaveConfirmationShown by rememberSaveable { mutableStateOf(false) }
 
     val message = uiState.message
     if (message != null) {
@@ -128,19 +134,32 @@ fun BoardScreen(inviteCode: String, viewModel: BoardViewModel = hiltViewModel())
                         .padding(horizontal = 16.dp, vertical = 8.dp),
                 )
             }
-            FilledTonalButton(
-                onClick = { isInviteShown = true },
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
                 modifier = Modifier
                     .align(Alignment.TopEnd)
                     .padding(16.dp),
             ) {
-                Text(stringResource(R.string.invite))
+                FilledTonalButton(onClick = { isInviteShown = true }) {
+                    Text(stringResource(R.string.invite))
+                }
+                HouseMenu(onLeaveHouse = { isLeaveConfirmationShown = true })
             }
         }
     }
 
     if (isInviteShown) {
         InviteDialog(inviteCode = inviteCode, onClose = { isInviteShown = false })
+    }
+
+    if (isLeaveConfirmationShown) {
+        LeaveHouseDialog(
+            onLeave = {
+                isLeaveConfirmationShown = false
+                viewModel.leaveHouse()
+            },
+            onCancel = { isLeaveConfirmationShown = false },
+        )
     }
 
     val openCard = uiState.openCard
@@ -440,4 +459,26 @@ private fun Card.isEmpty(): Boolean = when (type) {
     CardType.TEXT -> text.isEmpty()
     CardType.DRAWING -> strokes.isEmpty()
     CardType.LIST -> title.isEmpty() && items.isEmpty()
+}
+
+@Composable
+private fun HouseMenu(onLeaveHouse: () -> Unit) {
+    var isExpanded by remember { mutableStateOf(false) }
+    Box {
+        IconButton(onClick = { isExpanded = true }) {
+            Icon(
+                painter = painterResource(R.drawable.ic_more_vert),
+                contentDescription = stringResource(R.string.house_menu),
+            )
+        }
+        DropdownMenu(expanded = isExpanded, onDismissRequest = { isExpanded = false }) {
+            DropdownMenuItem(
+                text = { Text(stringResource(R.string.leave_house)) },
+                onClick = {
+                    isExpanded = false
+                    onLeaveHouse()
+                },
+            )
+        }
+    }
 }

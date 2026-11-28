@@ -3,6 +3,7 @@ package com.fridgeboard.house.data
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.first
 
 @Singleton
 class HouseRepository @Inject constructor(
@@ -39,6 +40,16 @@ class HouseRepository @Inject constructor(
             inviteCode = joinedHouse.inviteCode,
             token = joinedHouse.token,
         )
+    }
+
+    // The server revokes the token first, so the phone forgets it only once it no longer works (D58).
+    suspend fun leaveHouse(): HouseResult<Unit> {
+        val currentMembership = membership.first() ?: return HouseResult.Success(Unit)
+        val result = houseRemoteDataSource.leaveHouse(currentMembership.token)
+        if (result is HouseResult.Failure) return result
+
+        houseLocalDataSource.clearMembership()
+        return result
     }
 
     private suspend fun rememberMembership(
