@@ -148,6 +148,7 @@ The look is required for the defense, so it comes before the cloud.
 
 - [ ] **5.10 UI review and direction** – what looks weak today and the target look: colors, type, icons, motion
 - [ ] **5.11 UI polish** – Material 3 theme with dynamic color and dark mode, edge-to-edge, empty states, motion and haptics, polished cards, menus and edit windows; the list edit window with the keyboard open on long lists
+- [ ] **5.11b Leave the house** – "Leave house" with a confirmation; the server revokes the phone's token, and the app forgets the token and the saved board and goes back to Join / Create. The details are decided and recorded before the step
 - [ ] **5.12 Accessibility** – TalkBack labels, contrast, touch target sizes
 - [ ] **5.13 UI and end-to-end tests** – Compose UI tests for the main screens; one or two end-to-end tests with UI Automator on an emulator against the real server from Docker Compose
 
