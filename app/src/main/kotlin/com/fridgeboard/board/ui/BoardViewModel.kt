@@ -18,6 +18,7 @@ import com.fridgeboard.shared.board.Stroke
 import com.fridgeboard.shared.board.StrokeColor
 import com.fridgeboard.shared.board.StrokePoint
 import com.fridgeboard.shared.board.sortKeyAfter
+import com.fridgeboard.shared.board.sortKeyBetween
 import com.fridgeboard.shared.protocol.LockPurpose
 import com.fridgeboard.shared.protocol.ServerMessage
 import com.fridgeboard.shared.protocol.SyncTimings
@@ -257,6 +258,28 @@ class BoardViewModel @Inject constructor(private val boardRepository: BoardRepos
 
     fun checkListItem(cardId: String, itemId: String, checked: Boolean) {
         submitListChange(BoardOperation.CheckListItem(cardId, itemId, checked))
+    }
+
+    // Puts the item right after previousItemId, or at the top when it is null. Only the moved item gets a new key,
+    // between its new neighbours, so moves of other items never clash (D20).
+    fun moveListItem(cardId: String, itemId: String, previousItemId: String?) {
+        val card = boardRepository.state.value.cards.find { boardCard -> boardCard.id == cardId } ?: return
+        val oldIndex = card.items.indexOfFirst { item -> item.id == itemId }
+        if (oldIndex == -1) return
+
+        val otherItems = card.items.filterNot { item -> item.id == itemId }
+        val previousIndex = otherItems.indexOfFirst { item -> item.id == previousItemId }
+        // Someone deleted the item above meanwhile, so the dropped item stays where it was.
+        if (previousItemId != null && previousIndex == -1) return
+        val newIndex = previousIndex + 1
+        if (newIndex == oldIndex) return
+
+        val previousSortKey = otherItems.getOrNull(previousIndex)?.sortKey
+        // Items added at the same moment may share a key (D20) and no key fits between them, so the next
+        // neighbour is the first item with another key; the moved item then goes right after the whole group.
+        val nextItem = otherItems.drop(newIndex).firstOrNull { item -> item.sortKey != previousSortKey }
+        val sortKey = sortKeyBetween(previousSortKey, nextItem?.sortKey)
+        submitListChange(BoardOperation.MoveListItem(cardId, itemId, sortKey))
     }
 
     fun deleteListItem(cardId: String, itemId: String) {

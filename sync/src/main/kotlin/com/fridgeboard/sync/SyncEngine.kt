@@ -306,6 +306,7 @@ class SyncEngine(
             is BoardOperation.AddListItem,
             is BoardOperation.SetListItemText,
             is BoardOperation.CheckListItem,
+            is BoardOperation.MoveListItem,
             is BoardOperation.DeleteListItem,
             -> Unit
         }

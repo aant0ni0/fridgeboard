@@ -14,6 +14,7 @@ import com.fridgeboard.shared.board.CardType
 import com.fridgeboard.shared.board.RejectionReason
 import com.fridgeboard.shared.board.StrokeColor
 import com.fridgeboard.shared.board.StrokePoint
+import com.fridgeboard.shared.board.sortKeyAfter
 import com.fridgeboard.shared.protocol.ClientMessage
 import com.fridgeboard.shared.protocol.LockPurpose
 import com.fridgeboard.shared.protocol.OnlineMember
@@ -462,6 +463,89 @@ class BoardViewModelTest {
             mutation.operation
         }
         assertEquals(2, sentOperations.filterIsInstance<BoardOperation.AddListItem>().size)
+    }
+
+    @Test
+    fun `moved list item gets a sort key between its new neighbours`() = runTest {
+        val viewModel = startedViewModel()
+        viewModel.addCard(visibleCenter, CardType.LIST)
+        val list = viewModel.uiState.value.cards.first()
+        for (text in listOf("milk", "bread", "eggs")) {
+            viewModel.addListItem(list.id, text)
+            runCurrent()
+        }
+        val eggs = viewModel.uiState.value.cards.first().items.last()
+
+        viewModel.moveListItem(list.id, eggs.id, previousItemId = null)
+        runCurrent()
+
+        val items = viewModel.uiState.value.cards.first().items
+        assertEquals(listOf("eggs", "milk", "bread"), items.map { item -> item.text })
+        val sentOperations = transport.sentMessages.filterIsInstance<ClientMessage.Mutation>().map { mutation ->
+            mutation.operation
+        }
+        assertEquals(1, sentOperations.filterIsInstance<BoardOperation.MoveListItem>().size)
+    }
+
+    @Test
+    fun `list item dropped where it was is not sent`() = runTest {
+        val viewModel = startedViewModel()
+        viewModel.addCard(visibleCenter, CardType.LIST)
+        val list = viewModel.uiState.value.cards.first()
+        viewModel.addListItem(list.id, "milk")
+        runCurrent()
+        val milk = viewModel.uiState.value.cards.first().items.single()
+
+        viewModel.moveListItem(list.id, milk.id, previousItemId = null)
+        runCurrent()
+
+        val sentOperations = transport.sentMessages.filterIsInstance<ClientMessage.Mutation>().map { mutation ->
+            mutation.operation
+        }
+        assertEquals(emptyList(), sentOperations.filterIsInstance<BoardOperation.MoveListItem>())
+    }
+
+    @Test
+    fun `list item dropped under an item that someone deleted meanwhile stays where it was`() = runTest {
+        val viewModel = startedViewModel()
+        viewModel.addCard(visibleCenter, CardType.LIST)
+        val list = viewModel.uiState.value.cards.first()
+        viewModel.addListItem(list.id, "milk")
+        runCurrent()
+        val milk = viewModel.uiState.value.cards.first().items.single()
+
+        viewModel.moveListItem(list.id, milk.id, previousItemId = "deleted-item")
+        runCurrent()
+
+        val sentOperations = transport.sentMessages.filterIsInstance<ClientMessage.Mutation>().map { mutation ->
+            mutation.operation
+        }
+        assertEquals(emptyList(), sentOperations.filterIsInstance<BoardOperation.MoveListItem>())
+    }
+
+    @Test
+    fun `list item dropped between two items with the same key goes right after both of them`() = runTest {
+        val viewModel = startedViewModel()
+        val sameKey = sortKeyAfter(null)
+        val nextKey = sortKeyAfter(sameKey)
+        val lastKey = sortKeyAfter(nextKey)
+        val bensChanges = listOf(
+            BoardOperation.AddCard("list", CardType.LIST, x = 0f, y = 0f, color = CardColor.YELLOW),
+            BoardOperation.AddListItem("list", "a", "A", sameKey),
+            BoardOperation.AddListItem("list", "b", "B", sameKey),
+            BoardOperation.AddListItem("list", "c", "C", nextKey),
+            BoardOperation.AddListItem("list", "d", "D", lastKey),
+        )
+        bensChanges.forEachIndexed { index, change ->
+            val number = index + 1L
+            syncEngine.receive(ServerMessage.OperationAccepted(number, "ben-phone", number, change))
+        }
+
+        viewModel.moveListItem("list", "d", previousItemId = "a")
+        runCurrent()
+
+        val items = viewModel.uiState.value.cards.single().items
+        assertEquals(listOf("a", "b", "d", "c"), items.map { item -> item.id })
     }
 
     @Test

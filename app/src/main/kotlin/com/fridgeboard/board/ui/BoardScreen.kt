@@ -156,6 +156,7 @@ fun BoardScreen(inviteCode: String, viewModel: BoardViewModel = hiltViewModel())
             onItemAdd = { text -> viewModel.addListItem(openCard.id, text) },
             onItemTextChange = { itemId, text -> viewModel.changeListItemText(openCard.id, itemId, text) },
             onItemCheck = { itemId, checked -> viewModel.checkListItem(openCard.id, itemId, checked) },
+            onItemMove = { itemId, previousItemId -> viewModel.moveListItem(openCard.id, itemId, previousItemId) },
             onItemDelete = { itemId -> viewModel.deleteListItem(openCard.id, itemId) },
             onClose = viewModel::closeCardAndSaveText,
             onColorChange = viewModel::changeOpenCardColor,

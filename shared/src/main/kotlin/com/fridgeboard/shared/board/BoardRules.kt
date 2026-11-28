@@ -56,6 +56,11 @@ object BoardRules {
 
         is BoardOperation.CheckListItem -> listCardRejectionReason(board, operation.cardId)
 
+        is BoardOperation.MoveListItem -> when {
+            !isValidSortKey(operation.sortKey) -> RejectionReason.INVALID
+            else -> listCardRejectionReason(board, operation.cardId)
+        }
+
         is BoardOperation.DeleteListItem -> listCardRejectionReason(board, operation.cardId)
     }
 
@@ -126,6 +131,13 @@ object BoardRules {
 
             is BoardOperation.CheckListItem -> board.updateListItem(operation.cardId, operation.itemId) { item ->
                 item.copy(checked = operation.checked)
+            }
+
+            is BoardOperation.MoveListItem -> board.updateCard(operation.cardId) { card ->
+                val items = card.items.map { item ->
+                    if (item.id == operation.itemId) item.copy(sortKey = operation.sortKey) else item
+                }
+                card.copy(items = items.sortedForDisplay())
             }
 
             is BoardOperation.DeleteListItem -> board.updateCard(operation.cardId) { card ->

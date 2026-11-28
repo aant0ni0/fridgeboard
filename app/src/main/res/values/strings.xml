@@ -20,6 +20,7 @@
     <string name="list_title_placeholder">Title</string>
     <string name="new_list_item">Add an item</string>
     <string name="delete_list_item">Delete the item</string>
+    <string name="move_list_item">Move the item</string>
     <string name="pen">Pen</string>
     <string name="card_color">Card color</string>
     <string name="fridge_full">The fridge is full – remove something</string>

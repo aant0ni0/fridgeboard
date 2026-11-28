@@ -74,6 +74,7 @@ fun BoardOperation.requiredLockPurpose(): LockPurpose? = when (this) {
     is BoardOperation.AddListItem,
     is BoardOperation.SetListItemText,
     is BoardOperation.CheckListItem,
+    is BoardOperation.MoveListItem,
     is BoardOperation.DeleteListItem,
     -> null
 }
