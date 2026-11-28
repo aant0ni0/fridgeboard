@@ -12,6 +12,7 @@ import com.fridgeboard.shared.board.CardType
 import com.fridgeboard.shared.board.StrokeColor
 import com.fridgeboard.shared.board.StrokePoint
 import com.fridgeboard.shared.board.sortKeyAfter
+import com.fridgeboard.shared.board.sortKeyBetween
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFails
@@ -97,6 +98,28 @@ class PostgresBoardRepositoryTest {
 
         assertEquals(board, savedBoard.board)
         assertEquals(listOf(breadId), savedBoard.board.cards.single().items.map { item -> item.id })
+    }
+
+    @Test
+    fun `moved list item comes back in its new place`() = runTest {
+        val breadId = Uuid.random().toString()
+        val butterId = Uuid.random().toString()
+        val breadKey = sortKeyAfter(null)
+        save(sequenceNumber = 1, annaId, mutationId = 1, addCard(milkId, CardType.LIST))
+        save(sequenceNumber = 2, annaId, mutationId = 2, BoardOperation.AddListItem(milkId, breadId, "bread", breadKey))
+        save(
+            sequenceNumber = 3,
+            annaId,
+            mutationId = 3,
+            BoardOperation.AddListItem(milkId, butterId, "butter", sortKeyAfter(breadKey)),
+        )
+        val moveButter = BoardOperation.MoveListItem(milkId, butterId, sortKeyBetween(null, breadKey))
+        save(sequenceNumber = 4, benId, mutationId = 1, moveButter)
+
+        val savedBoard = repository.loadBoard(houseId)
+
+        assertEquals(board, savedBoard.board)
+        assertEquals(listOf(butterId, breadId), savedBoard.board.cards.single().items.map { item -> item.id })
     }
 
     @Test

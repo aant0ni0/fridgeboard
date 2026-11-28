@@ -130,6 +130,7 @@ private fun hasValidStrokeOrItemId(message: ClientMessage): Boolean {
         is BoardOperation.AddListItem -> isUuid(operation.itemId)
         is BoardOperation.SetListItemText -> isUuid(operation.itemId)
         is BoardOperation.CheckListItem -> isUuid(operation.itemId)
+        is BoardOperation.MoveListItem -> isUuid(operation.itemId)
         is BoardOperation.DeleteListItem -> isUuid(operation.itemId)
         else -> true
     }

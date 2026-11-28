@@ -6,7 +6,9 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.input.InputTransformation
 import androidx.compose.foundation.text.input.TextFieldLineLimits
@@ -15,7 +17,6 @@ import androidx.compose.foundation.text.input.clearText
 import androidx.compose.foundation.text.input.maxLength
 import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -27,7 +28,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -52,6 +52,8 @@ import com.fridgeboard.R
 import com.fridgeboard.shared.board.BoardRules
 import com.fridgeboard.shared.board.Card
 import com.fridgeboard.shared.board.ListItem
+import sh.calvin.reorderable.ReorderableItem
+import sh.calvin.reorderable.rememberReorderableLazyListState
 
 // The title and the items of an open list. Several people may edit it at once (D48), so each text is sent
 // only when its editing ends (D51).
@@ -62,8 +64,32 @@ fun ColumnScope.ListContent(
     onItemAdd: (text: String) -> Unit,
     onItemTextChange: (itemId: String, text: String) -> Unit,
     onItemCheck: (itemId: String, checked: Boolean) -> Unit,
+    onItemMove: (itemId: String, previousItemId: String?) -> Unit,
     onItemDelete: (itemId: String) -> Unit,
 ) {
+    // While an item is dragged, the order changes only on this screen; one move is sent when it is dropped (D55).
+    var itemsWhileDragging by remember { mutableStateOf<List<ListItem>?>(null) }
+    val shownItems = itemsWhileDragging ?: card.items
+    // The library keeps the drag callbacks from when a row was first shown, so they read the items through this.
+    val currentItems by rememberUpdatedState(card.items)
+    val listState = rememberLazyListState()
+    val reorderableListState = rememberReorderableLazyListState(listState) { from, to ->
+        val items = itemsWhileDragging ?: return@rememberReorderableLazyListState
+        val reorderedItems = items.toMutableList()
+        val draggedItem = reorderedItems.removeAt(from.index)
+        reorderedItems.add(to.index, draggedItem)
+        itemsWhileDragging = reorderedItems
+    }
+
+    fun dropItem(itemId: String) {
+        val items = itemsWhileDragging ?: return
+        itemsWhileDragging = null
+        val newIndex = items.indexOfFirst { item -> item.id == itemId }
+        // The item above is sent instead of the place number, which would be wrong if someone changed the list.
+        val previousItemId = items.getOrNull(newIndex - 1)?.id
+        onItemMove(itemId, previousItemId)
+    }
+
     TextFieldSentWhenDone(
         savedText = card.title,
         maxLength = BoardRules.MAX_LIST_TITLE_LENGTH,
@@ -72,15 +98,16 @@ fun ColumnScope.ListContent(
         placeholder = stringResource(R.string.list_title_placeholder),
         modifier = Modifier.fillMaxWidth(),
     )
-    Column(
-        modifier = Modifier
-            .weight(1f, fill = false)
-            .verticalScroll(rememberScrollState()),
-    ) {
-        for (item in card.items) {
-            key(item.id) {
+    LazyColumn(state = listState, modifier = Modifier.weight(1f, fill = false)) {
+        // Each item slides to its new place when the order changes, also when someone else moved it (D55).
+        items(shownItems, key = { item -> item.id }) { item ->
+            ReorderableItem(reorderableListState, key = item.id) {
                 ListItemRow(
                     item = item,
+                    handleModifier = Modifier.draggableHandle(
+                        onDragStarted = { itemsWhileDragging = currentItems },
+                        onDragStopped = { dropItem(item.id) },
+                    ),
                     onCheck = { checked -> onItemCheck(item.id, checked) },
                     onTextChange = { text -> onItemTextChange(item.id, text) },
                     onDelete = { onItemDelete(item.id) },
@@ -89,10 +116,15 @@ fun ColumnScope.ListContent(
         }
         // A full list has no field for a new item, so nobody types an item that would be refused (D50).
         if (card.items.size < BoardRules.MAX_LIST_ITEMS) {
-            NewItemField(onItemAdd)
+            item(key = NEW_ITEM_FIELD_KEY) {
+                NewItemField(onItemAdd)
+            }
         }
     }
 }
+
+// Item ids are UUIDs, so this key never matches an item.
+private const val NEW_ITEM_FIELD_KEY = "new item"
 
 // What a list shows on the board: the title and as many items as fit on the card.
 @Composable
@@ -129,11 +161,18 @@ fun ListPreview(card: Card) {
 @Composable
 private fun ListItemRow(
     item: ListItem,
+    handleModifier: Modifier,
     onCheck: (checked: Boolean) -> Unit,
     onTextChange: (text: String) -> Unit,
     onDelete: () -> Unit,
 ) {
     Row(verticalAlignment = Alignment.CenterVertically) {
+        // A separate handle, because a long press in the text field selects text (D55).
+        Icon(
+            painter = painterResource(R.drawable.ic_drag_handle),
+            contentDescription = stringResource(R.string.move_list_item),
+            modifier = handleModifier.padding(12.dp),
+        )
         Checkbox(checked = item.checked, onCheckedChange = onCheck)
         TextFieldSentWhenDone(
             savedText = item.text,

@@ -81,6 +81,14 @@ sealed interface BoardOperation {
     ) : BoardOperation
 
     @Serializable
+    @SerialName("item.move")
+    data class MoveListItem(
+        override val cardId: String,
+        val itemId: String,
+        val sortKey: String,
+    ) : BoardOperation
+
+    @Serializable
     @SerialName("item.delete")
     data class DeleteListItem(override val cardId: String, val itemId: String) : BoardOperation
 }

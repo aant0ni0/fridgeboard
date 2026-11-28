@@ -44,11 +44,37 @@ class ListRulesTest {
     }
 
     @Test
+    fun `moved item is put between its new neighbours`() {
+        val firstKey = sortKeyAfter(null)
+        val secondKey = sortKeyAfter(firstKey)
+        val thirdKey = sortKeyAfter(secondKey)
+        val withMilk = BoardRules.applyOperation(boardWithList(), addItem("milk", sortKey = firstKey), 2)
+        val withBread = BoardRules.applyOperation(withMilk, addItem("bread", sortKey = secondKey), 3)
+        val withEggs = BoardRules.applyOperation(withBread, addItem("eggs", sortKey = thirdKey), 4)
+        val moveEggs = BoardOperation.MoveListItem("list", "eggs", sortKeyBetween(firstKey, secondKey))
+
+        val moved = BoardRules.applyOperation(withEggs, moveEggs, 5)
+
+        assertNull(BoardRules.validate(withEggs, moveEggs))
+        assertEquals(listOf("milk", "eggs", "bread"), moved.items().map { item -> item.id })
+    }
+
+    @Test
+    fun `move with a wrong sort key is refused`() {
+        val board = BoardRules.applyOperation(boardWithList(), addItem("milk"), 2)
+
+        val wrongMove = BoardOperation.MoveListItem("list", "milk", "zz")
+
+        assertEquals(RejectionReason.INVALID, BoardRules.validate(board, wrongMove))
+    }
+
+    @Test
     fun `change to an item that is already gone is accepted and changes nothing`() {
         val board = boardWithList()
         val changes = listOf(
             BoardOperation.SetListItemText("list", "gone", "bread"),
             BoardOperation.CheckListItem("list", "gone", true),
+            BoardOperation.MoveListItem("list", "gone", sortKeyAfter(null)),
             BoardOperation.DeleteListItem("list", "gone"),
         )
 

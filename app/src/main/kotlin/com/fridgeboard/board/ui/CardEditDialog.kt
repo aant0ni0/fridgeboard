@@ -66,6 +66,7 @@ fun CardEditDialog(
     onItemAdd: (text: String) -> Unit,
     onItemTextChange: (itemId: String, text: String) -> Unit,
     onItemCheck: (itemId: String, checked: Boolean) -> Unit,
+    onItemMove: (itemId: String, previousItemId: String?) -> Unit,
     onItemDelete: (itemId: String) -> Unit,
     onClose: (newText: String) -> Unit,
     onColorChange: (CardColor) -> Unit,
@@ -110,6 +111,7 @@ fun CardEditDialog(
                     onItemAdd = onItemAdd,
                     onItemTextChange = onItemTextChange,
                     onItemCheck = onItemCheck,
+                    onItemMove = onItemMove,
                     onItemDelete = onItemDelete,
                 )
 

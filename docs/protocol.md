@@ -308,7 +308,7 @@ Operations are the only way to change the board. They are sent inside `mutation`
 | `item.add` | `cardId`, `itemId`, `text`, `sortKey` | List cards only; at most 50 items and 200 characters ([D50](decisions.md#d50)); the sort key must be valid for the fractional indexing library ([D53](decisions.md#d53)) and at most 100 characters long ([D54](decisions.md#d54)); no lock needed |
 | `item.setText` | `cardId`, `itemId`, `text` | At most 200 characters; last write wins ([D51](decisions.md#d51)); a change to an already deleted item is ignored |
 | `item.check` | `cardId`, `itemId`, `checked` | Last write wins ([S5](decisions.md#s5)); a change to an already deleted item is ignored |
-| `item.move` | `cardId`, `itemId`, `sortKey` | New fractional key between the new neighbours ([D20](decisions.md#d20)) |
+| `item.move` | `cardId`, `itemId`, `sortKey` | New fractional key between the new neighbours ([D20](decisions.md#d20)), sent once when the item is dropped ([D55](decisions.md#d55)); the key must be valid and at most 100 characters long ([D53](decisions.md#d53), [D54](decisions.md#d54)); no lock needed; last write wins; moving an already deleted item is ignored |
 | `item.delete` | `cardId`, `itemId` | Soft delete; deleting an already deleted item is ignored |
 
 **z-order:** a card's `z` is set by the server to the `seq` of its last `card.add` or `card.move` ([D7](decisions.md#d7)).

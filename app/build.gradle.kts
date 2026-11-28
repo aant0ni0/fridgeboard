@@ -65,6 +65,7 @@ dependencies {
     implementation(libs.androidx.datastore.tink)
     implementation(libs.tink.android)
     implementation(libs.androidx.room3.runtime)
+    implementation(libs.reorderable)
     ksp(libs.androidx.room3.compiler)
 
     testImplementation(libs.ktor.client.mock)

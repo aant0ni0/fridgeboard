@@ -66,6 +66,9 @@ class PostgresBoardRepository(private val database: Database) : BoardRepository 
             is BoardOperation.CheckListItem ->
                 saveChangedItem(boardId, operation.cardId, operation.itemId, updatedBoard)
 
+            is BoardOperation.MoveListItem ->
+                saveChangedItem(boardId, operation.cardId, operation.itemId, updatedBoard)
+
             is BoardOperation.DeleteListItem -> ListItemDao.markItemDeleted(boardId, operation.cardId, operation.itemId)
 
             is BoardOperation.AddCard,

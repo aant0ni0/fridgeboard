@@ -6,7 +6,7 @@ This document records every significant technical decision made for Fridgeboard:
 
 - **T1–T11** – foundational decisions from the technical discovery (October 2026).
 - **S1–S7** – synchronization and conflict rules.
-- **D1–D54** – detailed design decisions made before implementation (October–November 2026).
+- **D1–D55** – detailed design decisions made before implementation (October–November 2026).
 - A decision is never silently changed. If it is revised, the old entry stays and points to the new one (**Amended by** / **Detailed in**).
 
 ## Index
@@ -85,6 +85,7 @@ This document records every significant technical decision made for Fridgeboard:
 | [D52](#d52) | A list is opened with the shared `EDIT_LIST` lock, given back after expiry like `DRAW` | Accepted |
 | [D53](#d53) | The fractional indexing library lives in `shared`; the board rules refuse wrong sort keys | Accepted |
 | [D54](#d54) | A sort key of a list item has at most 100 characters | Accepted |
+| [D55](#d55) | List items are reordered by a drag handle with the Reorderable library; the others see the item slide to its place | Accepted |
 
 ---
 
@@ -858,3 +859,14 @@ Server repositories sit behind interfaces (e.g. `OperationRepository`) with a Po
 - Keys made by the app stay short: adding 50 items at the end of a list gives keys of 2–3 characters. A key grows by about one character for every few items put again and again between the same two items, so 100 characters leave plenty of room for reordering (step 4.5).
 - **Why:** the same rule as the other limits: one constant next to the others, checked on the server and on the phone.
 - **Revisit when:** reordering (step 4.5) shows that real keys come close to the limit.
+
+### D55
+
+**A list item is moved by dragging its handle (a reorder icon at the start of the row), built with the [Reorderable](https://github.com/Calvin-LL/Reorderable) library (`sh.calvin.reorderable`). The items are shown in a `LazyColumn` whose items animate to their new places (`Modifier.animateItem()`), so the others see a moved item slide to its place instead of jumping.**
+
+- While the finger moves, only the dragging phone changes the order on its screen. When the finger is lifted, the app sends one `item.move` with a sort key between the item's new neighbours ([D20](#d20)), like `sortKeyAfter` for a new item.
+- The others see no live drag; the item slides to its new place when the change arrives. The same animation runs on every phone, whoever moved the item.
+- A handle instead of a long press on the row: each row holds a text field and a checkbox, and a long press in a text field selects text, so the whole row cannot also start a drag. A separate handle is the usual pattern for rows with controls, and it makes the action easy to find.
+- **Why:** Compose has no official API for reordering a list by drag, and Reorderable is the widely used library for it (Apache 2.0, maintained, also supports `Column`). Writing the gesture by hand would be about 100 lines of offsets and swaps to test. `animateItem()` is part of Compose.
+- **Rejected:** a long press on the row (clashes with text selection in the item's field); dragging written by hand (more code for the same result); a live preview of the drag for the others, like `drag` for cards ([T9](#t9)) (a new message in the protocol, the engine and the screen, for little gain on a short list); no animation (the order would change in one frame and nobody would see what moved).
+- **Revisit when:** Compose gets an official drag-to-reorder API, or the library stops being maintained.

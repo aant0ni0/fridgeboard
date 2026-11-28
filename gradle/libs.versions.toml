@@ -23,6 +23,7 @@ datastore = "1.3.0"
 tink = "1.23.0"
 room3 = "3.0.3"
 fractionalIndexing = "3.2.2"
+reorderable = "3.1.0"
 androidxTestRunner = "1.7.0"
 androidxTestExtJunit = "1.3.0"
 
@@ -44,6 +45,7 @@ androidx-datastore-tink = { module = "androidx.datastore:datastore-tink", versio
 tink-android = { module = "com.google.crypto.tink:tink-android", version.ref = "tink" }
 androidx-room3-runtime = { module = "androidx.room3:room3-runtime", version.ref = "room3" }
 androidx-room3-compiler = { module = "androidx.room3:room3-compiler", version.ref = "room3" }
+reorderable = { module = "sh.calvin.reorderable:reorderable", version.ref = "reorderable" }
 
 # Shared
 fractional-indexing = { module = "com.davidarvelo:fractional-indexing", version.ref = "fractionalIndexing" }
