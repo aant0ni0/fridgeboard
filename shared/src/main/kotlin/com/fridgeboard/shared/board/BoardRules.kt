@@ -79,7 +79,7 @@ object BoardRules {
                 board.copy(cards = board.cards + newCard)
             }
 
-            is BoardOperation.MoveCard -> board.updateCard(operation.cardId) { card ->
+            is BoardOperation.MoveCard -> board.moveCardToTop(operation.cardId) { card ->
                 card.copy(x = clampX(operation.x), y = clampY(operation.y), z = sequenceNumber)
             }
 
@@ -217,6 +217,13 @@ object BoardRules {
 
     private fun BoardState.updateCard(cardId: String, change: (Card) -> Card): BoardState =
         copy(cards = cards.map { card -> if (card.id == cardId) change(card) else card })
+
+    // The cards are kept from the bottom to the top (z), like the database gives them, so every copy of a board is equal.
+    private fun BoardState.moveCardToTop(cardId: String, change: (Card) -> Card): BoardState {
+        val card = findCard(cardId) ?: return this
+        val otherCards = cards.filterNot { otherCard -> otherCard.id == cardId }
+        return copy(cards = otherCards + change(card))
+    }
 
     fun clampX(x: Float): Float = x.coerceIn(0f, BOARD_WIDTH - CARD_SIZE)
 
