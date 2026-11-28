@@ -11,6 +11,7 @@ import com.fridgeboard.shared.protocol.JoinHouseResponse
 import io.ktor.client.HttpClient
 import io.ktor.client.call.body
 import io.ktor.client.plugins.contentnegotiation.ContentNegotiation
+import io.ktor.client.request.bearerAuth
 import io.ktor.client.request.post
 import io.ktor.client.request.setBody
 import io.ktor.http.ContentType
@@ -55,6 +56,21 @@ class HouseRoutesTest {
         val joinedHouse = response.body<JoinHouseResponse>()
         assertEquals(createdHouse.houseId, joinedHouse.houseId)
         assertEquals(createdHouse.inviteCode, joinedHouse.inviteCode)
+    }
+
+    @Test
+    fun `leaving the house returns 204 and the token stops working`() = testApplication {
+        val client = startServer()
+        val createdHouse = client.post("/api/houses") {
+            contentType(ContentType.Application.Json)
+            setBody(CreateHouseRequest(houseName = "Flat", displayName = "Anna"))
+        }.body<CreateHouseResponse>()
+
+        val response = client.post("/api/houses/leave") { bearerAuth(createdHouse.token) }
+        val secondResponse = client.post("/api/houses/leave") { bearerAuth(createdHouse.token) }
+
+        assertEquals(HttpStatusCode.NoContent, response.status)
+        assertEquals(HttpStatusCode.Unauthorized, secondResponse.status)
     }
 
     @Test

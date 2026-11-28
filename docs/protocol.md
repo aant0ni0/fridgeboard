@@ -70,6 +70,14 @@ The token is returned **only once**. The server stores only its hash ([T10](deci
 
 `houseName` and `displayName` are trimmed and must be 1–40 characters long. The invite code has 8 characters; it may be entered in lower case and with spaces or dashes ([D34](decisions.md#d34)).
 
+### Leave a house
+
+`POST /api/houses/leave` with `Authorization: Bearer <token>` and no body.
+
+`204 No Content`
+
+The server deletes the member, and with it the hash of the token, so every new request with the token fails at once. A WebSocket that is already open is not closed by the server; the app closes it after leaving. The board of the house stays for the others. A token the server no longer knows gets `401`, which the app also treats as having left ([D58](decisions.md#d58)).
+
 ### Errors
 
 Every error response has the same shape:

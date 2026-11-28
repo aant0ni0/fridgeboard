@@ -10,4 +10,8 @@ class HouseLocalDataSource @Inject constructor(private val dataStore: DataStore<
     suspend fun saveMembership(membership: Membership) {
         dataStore.updateData { membership }
     }
+
+    suspend fun clearMembership() {
+        dataStore.updateData { null }
+    }
 }

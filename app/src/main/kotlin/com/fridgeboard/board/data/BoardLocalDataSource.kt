@@ -35,6 +35,11 @@ class BoardLocalDataSource @Inject constructor(private val boardDao: BoardDao) {
         return ConfirmedSnapshot(BoardState(cardsFromBottomToTop), syncMeta.lastSequenceNumber)
     }
 
+    suspend fun clear() {
+        boardDao.clear()
+        savedCardsById = emptyMap()
+    }
+
     suspend fun save(snapshot: ConfirmedSnapshot, houseId: String) {
         val currentCardsById = snapshot.board.cards.associateBy { card -> card.id }
         val changedCards = snapshot.board.cards.filter { card -> savedCardsById[card.id] != card }

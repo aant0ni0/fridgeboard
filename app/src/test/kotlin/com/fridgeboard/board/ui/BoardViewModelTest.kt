@@ -7,6 +7,7 @@ import com.fridgeboard.board.data.BoardRepository
 import com.fridgeboard.board.data.ConnectionState
 import com.fridgeboard.board.data.RecordingTransport
 import com.fridgeboard.board.data.boardRepositoryWithoutServer
+import com.fridgeboard.house.data.joinedHouseRepository
 import com.fridgeboard.shared.board.BoardOperation
 import com.fridgeboard.shared.board.BoardRules
 import com.fridgeboard.shared.board.CardColor
@@ -20,7 +21,7 @@ import com.fridgeboard.shared.protocol.LockPurpose
 import com.fridgeboard.shared.protocol.OnlineMember
 import com.fridgeboard.shared.protocol.ServerMessage
 import com.fridgeboard.sync.SyncEngine
-import java.io.File
+import io.ktor.http.HttpStatusCode
 import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
 import kotlin.test.Test
@@ -35,6 +36,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.collect
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
@@ -43,13 +45,9 @@ import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
-import org.junit.jupiter.api.io.TempDir
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class BoardViewModelTest {
-    @TempDir
-    lateinit var folder: File
-
     private val visibleCenter = Offset(x = 500f, y = 800f)
     private val transport = RecordingTransport()
     private val syncEngine = SyncEngine(clientId = "anna-phone", transport = transport)
@@ -129,7 +127,7 @@ class BoardViewModelTest {
 
     @Test
     fun `dropped card gives its lock back`() = runTest {
-        val boardRepository = boardRepositoryWithoutServer(folder, syncEngine)
+        val boardRepository = boardRepositoryWithoutServer(syncEngine)
         val viewModel = startedViewModel(boardRepository)
         viewModel.addCard(visibleCenter, CardType.TEXT)
         val card = viewModel.uiState.value.cards.first()
@@ -143,7 +141,7 @@ class BoardViewModelTest {
 
     @Test
     fun `cancelled move gives the lock back`() = runTest {
-        val boardRepository = boardRepositoryWithoutServer(folder, syncEngine)
+        val boardRepository = boardRepositoryWithoutServer(syncEngine)
         val viewModel = startedViewModel(boardRepository)
         viewModel.addCard(visibleCenter, CardType.TEXT)
         val card = viewModel.uiState.value.cards.first()
@@ -156,7 +154,7 @@ class BoardViewModelTest {
 
     @Test
     fun `opened card holds its lock until it is closed`() = runTest {
-        val boardRepository = boardRepositoryWithoutServer(folder, syncEngine)
+        val boardRepository = boardRepositoryWithoutServer(syncEngine)
         val viewModel = startedViewModel(boardRepository)
         viewModel.addCard(visibleCenter, CardType.TEXT)
         val card = viewModel.uiState.value.cards.first()
@@ -241,6 +239,37 @@ class BoardViewModelTest {
 
         assertEquals(secondCard, viewModel.uiState.value.openCard)
         assertFalse(syncEngine.hasRequestedLock(firstCard.id))
+    }
+
+    @Test
+    fun `phone the server already removed can leave while the board is view only`() = runTest {
+        val houseRepository = joinedHouseRepository(leaveStatus = HttpStatusCode.Unauthorized)
+        val boardRepository = boardRepositoryWithoutServer(syncEngine, houseRepository = houseRepository)
+        val viewModel = startedViewModel(boardRepository)
+        viewModel.addCard(visibleCenter, CardType.TEXT)
+        syncEngine.onDisconnected()
+
+        viewModel.leaveHouse()
+
+        // The answer of the server comes from another thread, so the test waits for the cleared board.
+        val uiState = viewModel.uiState.first { state -> state.cards.isEmpty() }
+        assertTrue(uiState.isReadOnly)
+        assertNull(houseRepository.membership.first())
+    }
+
+    @Test
+    fun `failed leave keeps the board and says why`() = runTest {
+        val houseRepository = joinedHouseRepository(leaveStatus = HttpStatusCode.InternalServerError)
+        val boardRepository = boardRepositoryWithoutServer(syncEngine, houseRepository = houseRepository)
+        val viewModel = startedViewModel(boardRepository)
+        viewModel.addCard(visibleCenter, CardType.TEXT)
+
+        viewModel.leaveHouse()
+
+        // The answer of the server comes from another thread, so the test waits for the message.
+        val uiState = viewModel.uiState.first { state -> state.message != null }
+        assertEquals(BoardMessage(R.string.error_server), uiState.message)
+        assertEquals(1, uiState.cards.size)
     }
 
     @Test
@@ -635,7 +664,7 @@ class BoardViewModelTest {
     // uiState is only updated while someone collects it, like the screen does.
     // The phone starts connected, because cards open only with a lock from the server.
     private suspend fun TestScope.startedViewModel(
-        boardRepository: BoardRepository = boardRepositoryWithoutServer(folder, syncEngine),
+        boardRepository: BoardRepository = boardRepositoryWithoutServer(syncEngine),
     ): BoardViewModel {
         syncEngine.onConnected()
         val viewModel = BoardViewModel(boardRepository)

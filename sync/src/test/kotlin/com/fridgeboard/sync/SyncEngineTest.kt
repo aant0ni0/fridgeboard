@@ -66,6 +66,23 @@ class SyncEngineTest {
     }
 
     @Test
+    fun `clearing after leaving the house forgets the board, the pending changes and the locks`() = runTest {
+        engine.receive(accepted(sequenceNumber = 5, "other-phone", mutationId = 1, addCard("milk")))
+        engine.submit(addCard("bread"))
+        engine.acquireLock("milk", LockPurpose.EDIT_TEXT)
+
+        engine.clear()
+        engine.onConnected()
+
+        assertEquals(emptyList(), visibleCardIds())
+        assertEquals(
+            SyncStatus(lastSequenceNumber = 0, pendingMutationCount = 0, isConnected = true),
+            engine.status.value,
+        )
+        assertEquals(listOf<ClientMessage>(ClientMessage.Hello(CLIENT_ID, 0)), transport.sentMessages)
+    }
+
+    @Test
     fun `change made after the connection is lost is not sent`() = runTest {
         engine.onConnected()
         engine.onDisconnected()

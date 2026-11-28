@@ -1,5 +1,6 @@
 package com.fridgeboard.board.data
 
+import com.fridgeboard.house.data.HouseRepository
 import com.fridgeboard.house.data.houseRepositoryAnswering
 import com.fridgeboard.house.data.respondJson
 import com.fridgeboard.shared.protocol.ClientMessage
@@ -9,21 +10,17 @@ import io.ktor.client.HttpClient
 import io.ktor.client.engine.mock.MockEngine
 import io.ktor.client.engine.mock.respondError
 import io.ktor.http.HttpStatusCode
-import java.io.File
-import kotlinx.coroutines.test.TestScope
 
-fun TestScope.boardRepositoryWithoutServer(
-    folder: File,
+fun boardRepositoryWithoutServer(
     syncEngine: SyncEngine = SyncEngine(clientId = "test-phone", transport = RecordingTransport()),
+    houseRepository: HouseRepository = houseRepositoryAnswering { respondJson(HttpStatusCode.NotFound, "") },
+    boardDao: BoardDao = InMemoryBoardDao(),
 ): BoardRepository {
-    val houseRepository = houseRepositoryAnswering(folder) {
-        respondJson(HttpStatusCode.NotFound, "")
-    }
     val unreachableServer = HttpClient(MockEngine { respondError(HttpStatusCode.ServiceUnavailable) })
     return BoardRepository(
         WebSocketTransport(unreachableServer),
         houseRepository,
-        BoardLocalDataSource(InMemoryBoardDao()),
+        BoardLocalDataSource(boardDao),
         syncEngine,
     )
 }

@@ -88,6 +88,7 @@ This document records every significant technical decision made for Fridgeboard:
 | [D55](#d55) | List items are reordered by a drag handle with the Reorderable library; the others see the item slide to its place | Accepted |
 | [D56](#d56) | A large stage is split into parts, with one branch and one Pull Request per part | Accepted |
 | [D57](#d57) | The second level of the convergence test is an integration test; an end-to-end test goes through the app's screens | Accepted |
+| [D58](#d58) | Leaving a house revokes the phone's token on the server; the phone forgets its data only after that | Accepted |
 
 ---
 
@@ -879,7 +880,7 @@ Server repositories sit behind interfaces (e.g. `OperationRepository`) with a Po
 
 **A large roadmap stage is split into parts. Each part gets its own branch and its own Pull Request, merged before the next part starts.** Amends [D25](#d25).
 
-- Stage 5 has five parts, in this order: integration test, UI polish, undo and fixes, cloud, demo. The look is required for the defense, so it comes before the cloud ([roadmap](roadmap.md#stage-5--finish-28-nov--31-dec)).
+- Stage 5 has five parts, in this order: integration test; leaving the house, undo and fixes; cloud; UI polish; demo ([roadmap](roadmap.md#stage-5--finish-28-nov--31-dec)).
 - Everything else from D25 stays: each step is one commit, CI runs on every push, Rebase and merge.
 - **Why:** Stage 5 grew from four steps to about twenty in unrelated areas (tests, cloud, UI). One Pull Request for all of it would be too large to review, and `main` would get none of it until the end. Smaller Pull Requests with one topic each are the usual practice.
 - **Rejected:** one Pull Request for the whole stage (D25; too large here); one Pull Request per step (overhead, as in D25).
@@ -890,3 +891,17 @@ Server repositories sit behind interfaces (e.g. `OperationRepository`) with a Po
 
 - The integration test runs three phones, random changes of every kind with locks and one reconnect, and checks that every phone ends with the board saved in PostgreSQL and that the server saved every kind of change.
 - **Why:** In the usual test pyramid an end-to-end test covers the whole system as a person uses it, screens included. Calling the server-level test "end to end" would be wrong.
+
+### D58
+
+**A member leaves a house from the menu next to "Invite" on the board ("Leave house"), after a confirmation. The server revokes the phone's token by deleting its member row, and the app forgets the token, the saved board and the sync data and goes back to Join / Create. Leaving needs the server, but the menu item is never disabled.**
+
+- The confirmation says that coming back needs the invite code. Its buttons are "Cancel" and "Leave", a label that names the action instead of "OK". The phone does not know the house name, so the confirmation does not show it.
+- The app sends `POST /api/houses/leave` with its token, and the server deletes the member and answers `204`. Only then does the app forget the membership, close its WebSocket and clear the board, so a failed request leaves everything as it was.
+- `401` also counts as left, because the token is no longer valid, so the app clears its data. Leaving twice gives the same result.
+- No table refers to `member`; the operation log stores the `clientId`, so the board history stays.
+- The house stays when its last member leaves: the board and the invite code still work.
+- The menu item works also when the board is view only. Without a network the request fails with "Cannot reach the server" and the phone stays in the house. If the server removed the member but its answer was lost, the phone can no longer connect, so the board stays view only; leaving again gets `401` and finishes the job. A disabled item would keep such a phone in the house for good.
+- **Why:** Clearing only the app would leave a valid token on the server. Revoking a token on the server right away is the standard for logging out ([RFC 7009](https://www.rfc-editor.org/info/rfc7009)), and here it is simple, because the server checks every token in the database ([D34](#d34)). `POST` matches the revocation endpoint of RFC 7009 and the existing `POST /api/houses/join`.
+- **Rejected:** leaving only on the phone (the token stays valid and the member stays in the house); leaving offline and revoking the token later (a stored token to send after the reconnect, more code and state for a rare action); deleting the house with its last member (deletes a board someone may come back to).
+- **Revisit when:** user accounts are added, or one person can be a member of several houses.

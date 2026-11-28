@@ -22,7 +22,7 @@ The project is built in **vertical slices**, not layer by layer. The app is not 
 | 2 | 23 Nov – 6 Dec | Server, database, houses, WebSocket sync, reconnect, diagnostics | Two devices see the same changes live |
 | 3 | 7 – 13 Dec | Locks, who is editing, offline view | People work together without overwriting each other |
 | 4 | 14 – 23 Dec | Drawing with eraser, lists with checking and reordering | All card types |
-| 5 | 28 Nov – 31 Dec | Integration test, UI polish, UI and end-to-end tests, undo, cloud deployment, monitoring, demo | Finished project |
+| 5 | 28 Nov – 31 Dec | Integration test, leaving the house, undo, cloud deployment, monitoring, UI polish, UI and end-to-end tests, demo | Finished project |
 
 Stage 2 is the largest risk, so it has two weeks. The convergence test starts already in stage 2 in its fast, in-memory form and grows with the project, instead of being left for the end. Stage 5 doubles as a time buffer; if earlier stages finish early, stretch goals are added in priority order.
 
@@ -142,22 +142,13 @@ Stage 4 finished early, so stage 5 is larger. It is split into one branch and Pu
 
 - [x] **5.1 Convergence test, integration level** – `testApplication`, real WebSockets, Testcontainers PostgreSQL ([D19](decisions.md#d19), [D57](decisions.md#d57))
 
-### Part B – UI polish and UI tests (`feat/ui-polish`)
+### Part B – Leaving the house, undo and fixes (`feat/house-and-undo`)
 
-The look is required for the defense, so it comes before the cloud.
-
-- [ ] **5.10 UI review and direction** – what looks weak today and the target look: colors, type, icons, motion
-- [ ] **5.11 UI polish** – Material 3 theme with dynamic color and dark mode, edge-to-edge, empty states, motion and haptics, polished cards, menus and edit windows; the list edit window with the keyboard open on long lists
-- [ ] **5.11b Leave the house** – "Leave house" with a confirmation; the server revokes the phone's token, and the app forgets the token and the saved board and goes back to Join / Create. The details are decided and recorded before the step
-- [ ] **5.12 Accessibility** – TalkBack labels, contrast, touch target sizes
-- [ ] **5.13 UI and end-to-end tests** – Compose UI tests for the main screens; one or two end-to-end tests with UI Automator on an emulator against the real server from Docker Compose
-
-### Part C – Undo and fixes (`feat/undo`)
-
+- [x] **5.1a Leave the house** – "Leave house" with a confirmation; the server revokes the phone's token, and the app forgets the token and the saved board and goes back to Join / Create ([D58](decisions.md#d58))
 - [ ] **5.1b Undo and a trash bin for deleting** – "Card deleted · Undo" in a snackbar (deletes are soft, [S4](decisions.md#s4)); while a card is dragged a trash icon appears, and dropping the card on it deletes it. The server rule from 3.5 stays the same
 - [ ] **5.2 Bug fixes** – a live stroke preview left behind when a full drawing refuses the stroke; moving the lock rules out of `HouseRoom` into their own class, as it has grown large
 
-### Part D – Cloud (`feat/cloud`)
+### Part C – Cloud (`feat/cloud`)
 
 - [ ] **5.1c Update required** – `hello` carries the protocol version; the server refuses phones older than the oldest supported one, and the app stops reconnecting and shows "A newer version of Fridgeboard is needed – update the app". New optional messages stay skipped by older apps (4.2c)
 - [ ] **5.1d Release build** – the server address depends on the build; the release build uses only `https` and `wss`
@@ -166,6 +157,15 @@ The look is required for the defense, so it comes before the cloud.
 - [ ] **5.7 Continuous deployment** – GitHub Actions builds the server image, pushes it to a registry and deploys it after every merge to `main`
 - [ ] **5.8 Infrastructure as code** – the same cloud setup described in Terraform
 - [ ] **5.9 Monitoring** – metrics and logs on a dashboard, an alert when the server is down, crash reports from the app
+
+### Part D – UI polish and UI tests (`feat/ui-polish`)
+
+The look is required for the defense. This part comes last, before the demo.
+
+- [ ] **5.10 UI review and direction** – what looks weak today and the target look: colors, type, icons, motion
+- [ ] **5.11 UI polish** – Material 3 theme with dynamic color and dark mode, edge-to-edge, empty states, motion and haptics, polished cards, menus and edit windows; the list edit window with the keyboard open on long lists
+- [ ] **5.12 Accessibility** – TalkBack labels, contrast, touch target sizes
+- [ ] **5.13 UI and end-to-end tests** – Compose UI tests for the main screens; one or two end-to-end tests with UI Automator on an emulator against the real server from Docker Compose
 
 ### Part E – Demo (`docs/demo`)
 

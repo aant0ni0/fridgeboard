@@ -7,6 +7,7 @@ import com.fridgeboard.shared.protocol.JoinHouseResponse
 import io.ktor.client.HttpClient
 import io.ktor.client.call.NoTransformationFoundException
 import io.ktor.client.call.body
+import io.ktor.client.request.bearerAuth
 import io.ktor.client.request.post
 import io.ktor.client.request.setBody
 import io.ktor.http.ContentType
@@ -26,6 +27,19 @@ class HouseRemoteDataSource @Inject constructor(private val httpClient: HttpClie
     suspend fun joinHouse(inviteCode: String, displayName: String): HouseResult<JoinHouseResponse> {
         val request = JoinHouseRequest(inviteCode, displayName)
         return post("/api/houses/join", request)
+    }
+
+    suspend fun leaveHouse(token: String): HouseResult<Unit> {
+        val response = try {
+            httpClient.post("/api/houses/leave") { bearerAuth(token) }
+        } catch (exception: IOException) {
+            return HouseResult.Failure(HouseFailure.NO_CONNECTION)
+        }
+
+        // 401 means the token is no longer valid, so this phone has already left (D58).
+        val hasLeft = response.status.isSuccess() || response.status == HttpStatusCode.Unauthorized
+        if (!hasLeft) return HouseResult.Failure(HouseFailure.SERVER_ERROR)
+        return HouseResult.Success(Unit)
     }
 
     private suspend inline fun <reified Request, reified Response> post(

@@ -80,6 +80,23 @@ class SyncEngine(
         }
     }
 
+    // After leaving the house nothing of its board may stay, so the next house starts empty (D58).
+    // Mutation IDs keep counting, because the server allows a gap in them (D31).
+    suspend fun clear() {
+        mutex.withLock {
+            confirmedBoard = BoardState()
+            lastSequenceNumber = 0
+            pendingMutations.clear()
+            requestedLockPurposeByCardId.clear()
+            sendTimesByMutationId.clear()
+            dragByCardId.clear()
+            strokeBeingDrawnByMemberId.clear()
+            lastLatency = null
+            mutableCollaboration.value = Collaboration()
+            showCurrentState()
+        }
+    }
+
     suspend fun submit(operation: BoardOperation): RejectionReason? {
         mutex.withLock {
             val rejectionReason = BoardRules.validate(visibleBoard.value, operation)

@@ -7,6 +7,8 @@ import androidx.lifecycle.viewModelScope
 import com.fridgeboard.R
 import com.fridgeboard.board.data.BoardRepository
 import com.fridgeboard.board.data.ConnectionState
+import com.fridgeboard.house.data.HouseFailure
+import com.fridgeboard.house.data.HouseResult
 import com.fridgeboard.shared.board.BoardOperation
 import com.fridgeboard.shared.board.BoardRules
 import com.fridgeboard.shared.board.BoardState
@@ -301,6 +303,17 @@ class BoardViewModel @Inject constructor(private val boardRepository: BoardRepos
         }
     }
 
+    // Allowed even when the board is view only: a phone the server has already removed can no longer connect,
+    // and leaving again is the only way out (D58).
+    fun leaveHouse() {
+        viewModelScope.launch {
+            val result = boardRepository.leaveHouse()
+            if (result is HouseResult.Failure) {
+                message.value = BoardMessage(messageFor(result.reason))
+            }
+        }
+    }
+
     fun messageShown() {
         message.value = null
     }
@@ -354,6 +367,16 @@ class BoardViewModel @Inject constructor(private val boardRepository: BoardRepos
 
     // Without a connection the board is view only (S6): no change could be confirmed, and no lock granted.
     private fun isReadOnly(syncStatus: SyncStatus): Boolean = !syncStatus.isConnected
+
+    private fun messageFor(failure: HouseFailure): Int = when (failure) {
+        HouseFailure.NO_CONNECTION -> R.string.error_no_connection
+
+        HouseFailure.INVALID_NAME,
+        HouseFailure.INVITE_CODE_NOT_FOUND,
+        HouseFailure.TOO_MANY_ATTEMPTS,
+        HouseFailure.SERVER_ERROR,
+        -> R.string.error_server
+    }
 
     // An open card is closed without saving what was typed in the last moment, because nothing may change offline.
     private fun giveUpCardsWithoutConnection() {

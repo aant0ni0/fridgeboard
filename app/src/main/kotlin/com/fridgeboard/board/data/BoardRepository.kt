@@ -1,6 +1,7 @@
 package com.fridgeboard.board.data
 
 import com.fridgeboard.house.data.HouseRepository
+import com.fridgeboard.house.data.HouseResult
 import com.fridgeboard.shared.board.BoardOperation
 import com.fridgeboard.shared.board.BoardState
 import com.fridgeboard.shared.board.RejectionReason
@@ -20,6 +21,7 @@ import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.drop
@@ -100,13 +102,32 @@ class BoardRepository @Inject constructor(
         }
     }
 
+    // Saving follows the membership, so after leaving a house nothing more is saved for it (D58).
     @OptIn(FlowPreview::class)
     suspend fun keepSavingConfirmedChanges() {
-        val membership = houseRepository.membership.filterNotNull().first()
-        syncEngine.confirmedSnapshot
-            .drop(1)
-            .debounce(SyncTimings.SNAPSHOT_SAVE_DELAY)
-            .collect { snapshot -> boardLocalDataSource.save(snapshot, membership.houseId) }
+        houseRepository.membership.collectLatest { membership ->
+            if (membership == null) return@collectLatest
+            syncEngine.confirmedSnapshot
+                .drop(1)
+                .debounce(SyncTimings.SNAPSHOT_SAVE_DELAY)
+                .collect { snapshot -> boardLocalDataSource.save(snapshot, membership.houseId) }
+        }
+    }
+
+    // The membership goes first, so the connection is not opened again for this house; then nothing of the
+    // house's board stays on the phone (D58).
+    // Not cancellable: closing the app while leaving cancels the ViewModel's scope, which would otherwise stop
+    // the cleaning half way.
+    suspend fun leaveHouse(): HouseResult<Unit> = withContext(NonCancellable) {
+        val result = houseRepository.leaveHouse()
+        if (result is HouseResult.Failure) return@withContext result
+
+        webSocketTransport.disconnect()
+        syncEngine.clear()
+        boardLocalDataSource.clear()
+        connectedMemberId.value = null
+        isSavedBoardRestored = false
+        result
     }
 
     private suspend fun restoreSavedBoardOnce(houseId: String) {
