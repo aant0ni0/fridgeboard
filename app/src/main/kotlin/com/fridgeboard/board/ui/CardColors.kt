@@ -7,10 +7,10 @@ import com.fridgeboard.shared.board.CardColor
 import com.fridgeboard.shared.board.StrokeColor
 
 fun CardColor.toComposeColor(): Color = when (this) {
-    CardColor.YELLOW -> Color(0xFFFFF59D)
-    CardColor.PINK -> Color(0xFFF8BBD0)
-    CardColor.BLUE -> Color(0xFFBBDEFB)
-    CardColor.GREEN -> Color(0xFFC8E6C9)
+    CardColor.YELLOW -> Color(0xFFFFE9A6)
+    CardColor.PINK -> Color(0xFFF3CDCF)
+    CardColor.BLUE -> Color(0xFFCEE3EE)
+    CardColor.GREEN -> Color(0xFFD8E8C9)
 }
 
 @StringRes
