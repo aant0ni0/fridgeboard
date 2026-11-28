@@ -7,16 +7,22 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectTransformGestures
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.wrapContentSize
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilledTonalButton
@@ -39,6 +45,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
@@ -56,6 +63,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
@@ -72,9 +80,8 @@ import com.fridgeboard.shared.board.CardType
 import com.fridgeboard.shared.board.Stroke
 import com.fridgeboard.sync.SyncStatus
 
-private val FridgeBackground = Color(0xFF9E9E9E)
-private val BoardBackground = Color(0xFFF5F5F5)
-private val CardUserColor = Color(0xFF1565C0)
+private val CardUserColor = Color(0xFF315C4C)
+private val NoteShape = RoundedCornerShape(8.dp)
 private const val EMPTY_CARD_ICON_ALPHA = 0.25f
 private const val JOINABLE_BORDER_ALPHA = 0.5f
 private const val CARD_OVER_TRASH_SCALE = 0.5f
@@ -108,7 +115,40 @@ fun BoardScreen(inviteCode: String, viewModel: BoardViewModel = hiltViewModel())
 
     Scaffold(
         snackbarHost = { SnackbarHost(snackbarHostState) },
-        containerColor = FridgeBackground,
+        containerColor = MaterialTheme.colorScheme.secondaryContainer,
+        topBar = {
+            BoardHeader(
+                onInvite = { isInviteShown = true },
+                onLeaveHouse = { isLeaveConfirmationShown = true },
+            )
+        },
+        bottomBar = {
+            Column(
+                modifier = Modifier.fillMaxWidth().navigationBarsPadding().padding(
+                    horizontal = 20.dp,
+                    vertical = 12.dp,
+                ),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                if (uiState.isReadOnly) {
+                    Text(
+                        text = stringResource(R.string.view_only_without_connection),
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.onSecondaryContainer,
+                    )
+                } else if (uiState.onlineNames.isNotEmpty()) {
+                    Text(
+                        text = stringResource(R.string.online_members, uiState.onlineNames.joinToString()),
+                        style = MaterialTheme.typography.labelLarge,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                if (BuildConfig.DEBUG) {
+                    DiagnosticsPanel(uiState.connectionState, uiState.syncStatus)
+                }
+            }
+        },
     ) { innerPadding ->
         Box(modifier = Modifier.padding(innerPadding)) {
             Board(
@@ -124,48 +164,6 @@ fun BoardScreen(inviteCode: String, viewModel: BoardViewModel = hiltViewModel())
                 onDeleteCard = viewModel::deleteCard,
                 onOpenCard = viewModel::openCard,
             )
-            if (BuildConfig.DEBUG) {
-                DiagnosticsPanel(
-                    connectionState = uiState.connectionState,
-                    syncStatus = uiState.syncStatus,
-                    modifier = Modifier
-                        .align(Alignment.TopStart)
-                        .padding(16.dp),
-                )
-            }
-            if (uiState.onlineNames.isNotEmpty()) {
-                Text(
-                    text = stringResource(R.string.online_members, uiState.onlineNames.joinToString()),
-                    style = MaterialTheme.typography.labelLarge,
-                    modifier = Modifier
-                        .align(Alignment.BottomStart)
-                        .padding(24.dp),
-                )
-            }
-            if (uiState.isReadOnly) {
-                Text(
-                    text = stringResource(R.string.view_only_without_connection),
-                    style = MaterialTheme.typography.labelLarge,
-                    color = MaterialTheme.colorScheme.onErrorContainer,
-                    // At the bottom, where the list of people online and the add button are empty without a connection.
-                    modifier = Modifier
-                        .align(Alignment.BottomCenter)
-                        .padding(bottom = 32.dp)
-                        .background(MaterialTheme.colorScheme.errorContainer)
-                        .padding(horizontal = 16.dp, vertical = 8.dp),
-                )
-            }
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier
-                    .align(Alignment.TopEnd)
-                    .padding(16.dp),
-            ) {
-                FilledTonalButton(onClick = { isInviteShown = true }) {
-                    Text(stringResource(R.string.invite))
-                }
-                HouseMenu(onLeaveHouse = { isLeaveConfirmationShown = true })
-            }
         }
     }
 
@@ -202,6 +200,34 @@ fun BoardScreen(inviteCode: String, viewModel: BoardViewModel = hiltViewModel())
             onColorChange = viewModel::changeOpenCardColor,
             onDelete = viewModel::deleteOpenCard,
         )
+    }
+}
+
+@Composable
+private fun BoardHeader(onInvite: () -> Unit, onLeaveHouse: () -> Unit) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .background(MaterialTheme.colorScheme.background)
+            .statusBarsPadding()
+            .padding(horizontal = 20.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(16.dp),
+    ) {
+        Column(modifier = Modifier.weight(1f)) {
+            Text(stringResource(R.string.app_name), style = MaterialTheme.typography.titleLarge)
+            Text(
+                stringResource(R.string.board_subtitle),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            FilledTonalButton(onClick = onInvite) {
+                Text(stringResource(R.string.invite))
+            }
+            HouseMenu(onLeaveHouse = onLeaveHouse)
+        }
     }
 }
 
@@ -334,8 +360,20 @@ private fun BoardSurface(
                 translationY = viewport.offset.y
             }
             .requiredSize(BoardRules.BOARD_WIDTH.dp, BoardRules.BOARD_HEIGHT.dp)
-            .background(BoardBackground),
+            .shadow(2.dp, RoundedCornerShape(24.dp))
+            .clip(RoundedCornerShape(24.dp))
+            .background(MaterialTheme.colorScheme.surface),
     ) {
+        if (cards.isEmpty()) {
+            Column(
+                modifier = Modifier.align(Alignment.Center).padding(80.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(16.dp),
+            ) {
+                Text(stringResource(R.string.empty_board_title), style = MaterialTheme.typography.displaySmall)
+                Text(stringResource(R.string.empty_board_hint), style = MaterialTheme.typography.headlineSmall)
+            }
+        }
         cards.forEach { card ->
             key(card.id) {
                 val userNames = cardUserNames[card.id].orEmpty()
@@ -445,15 +483,18 @@ private fun CardNote(
                 scaleY = trashScale
                 alpha = trashScale
             }
-            .shadow(elevation = if (isDragged) 12.dp else 4.dp)
+            .shadow(elevation = if (isDragged) 12.dp else 2.dp, shape = NoteShape)
+            .clip(NoteShape)
             .background(card.color.toComposeColor())
             .then(usersBorder(isUsed = userNames.isNotEmpty(), canBeJoined = canOpen)),
     ) {
         when (card.type) {
             CardType.TEXT -> Text(
                 text = card.text,
-                style = MaterialTheme.typography.headlineSmall,
-                color = Color.Black,
+                style = MaterialTheme.typography.titleLarge,
+                color = Color(0xFF242824),
+                maxLines = 6,
+                overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.padding(16.dp),
             )
 
@@ -483,7 +524,7 @@ private fun CardNote(
                 modifier = Modifier
                     .align(Alignment.BottomEnd)
                     .padding(16.dp)
-                    .background(CardUserColor)
+                    .background(CardUserColor, RoundedCornerShape(8.dp))
                     .padding(horizontal = 6.dp, vertical = 2.dp),
             )
         }
@@ -492,8 +533,8 @@ private fun CardNote(
 
 private fun usersBorder(isUsed: Boolean, canBeJoined: Boolean): Modifier {
     if (!isUsed) return Modifier
-    if (canBeJoined) return Modifier.border(2.dp, CardUserColor.copy(alpha = JOINABLE_BORDER_ALPHA))
-    return Modifier.border(3.dp, CardUserColor)
+    if (canBeJoined) return Modifier.border(2.dp, CardUserColor.copy(alpha = JOINABLE_BORDER_ALPHA), NoteShape)
+    return Modifier.border(3.dp, CardUserColor, NoteShape)
 }
 
 @Composable

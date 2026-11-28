@@ -90,6 +90,7 @@ This document records every significant technical decision made for Fridgeboard:
 | [D57](#d57) | The second level of the convergence test is an integration test; an end-to-end test goes through the app's screens | Accepted |
 | [D58](#d58) | Leaving a house revokes the phone's token on the server; the phone forgets its data only after that | Accepted |
 | [D59](#d59) | Undo after deleting a card sends `card.restore` with the card's ID; the server restores the card from its database | Accepted |
+| [D60](#d60) | Warm, minimal fridge-door UI with unchanged board behavior | Accepted |
 
 ---
 
@@ -918,3 +919,13 @@ Server repositories sit behind interfaces (e.g. `OperationRepository`) with a Po
 - Only the phone that deleted the card offers Undo, and only while the snackbar is shown. A refused deletion hides the snackbar, because its message replaces it.
 - **Why:** On a shared board a deletion must be visible to everyone at once. The usual Material pattern is to act at once and offer Undo in a snackbar instead of asking first ([Material snackbars](https://material.io/components/snackbars), [Android](https://developer.android.com/training/snackbar/action)). A message from a phone may have at most 16 KB ([D35](#d35)), but a drawing card can have hundreds of kilobytes, so the phone cannot send the card back; the database still holds it.
 - **Rejected:** sending the whole card from the phone (does not fit in one message for drawings; raising the limit would weaken [D35](#d35)); keeping recently deleted cards in the server's memory (lost on a restart, and the database already holds them); sending the deletion only after the snackbar is gone (the others keep seeing the card and may open it, and the late deletion may be refused, so the card "comes back" with an error); keeping deleted cards on the board with a flag (changes the board model everywhere, and the board grows with deleted cards).
+
+### D60
+
+**The UI uses a warm, minimal fridge-door style, with cream surfaces, a green accent and four pastel paper colors.**
+
+- Keep the existing board geometry, gestures, card types and synchronization behavior.
+- Use Material 3 components with an app color scheme. Put the header and connection information outside the board viewport so they do not cover cards.
+- Start with the theme and board, then polish editors, then house entry and invitations. Launcher icons and the splash screen are a separate step.
+- The first pass is a light theme; dark and dynamic color remain part of the later theme polish in roadmap step 5.11.
+- Why: make the shared fridge recognizable while keeping notes and drawings easy to read.

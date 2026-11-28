@@ -1,4 +1,9 @@
 <resources>
+    <string name="app_name">Fridgeboard</string>
+    <string name="board_subtitle">A little space for your home</string>
+    <string name="empty_board_title">Your fridge, together</string>
+    <string name="empty_board_hint">Tap + to add a note, list or drawing.
+Hold a card to move it. Pinch to zoom.</string>
     <string name="add_card">Add a card</string>
     <string name="close_card_menu">Close the menu</string>
     <string name="card_type_text">Text</string>
