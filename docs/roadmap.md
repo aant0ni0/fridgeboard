@@ -130,7 +130,7 @@ Logic first (2.1 – 2.3), then plumbing (2.4 – 2.7b), then resilience (2.8 �
 - [x] **4.3 Eraser** – removes whole strokes
 - [x] **4.4 List card** – title; add, edit, check, delete items ([S5](decisions.md#s5)); limits on items and on the title ([D50](decisions.md#d50))
 - [x] **4.5 List reordering** with fractional indexing, ties broken by ID ([D20](decisions.md#d20))
-- [ ] **4.6 Convergence test** extended with strokes and list items
+- [x] **4.6 Convergence test** extended with strokes and list items
 
 **Outcome:** all three card types work, including concurrent editing.
 

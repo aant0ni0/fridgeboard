@@ -8,6 +8,11 @@ import com.fridgeboard.shared.board.BoardState
 import com.fridgeboard.shared.board.Card
 import com.fridgeboard.shared.board.CardColor
 import com.fridgeboard.shared.board.CardType
+import com.fridgeboard.shared.board.ListItem
+import com.fridgeboard.shared.board.StrokeColor
+import com.fridgeboard.shared.board.StrokePoint
+import com.fridgeboard.shared.board.sortKeyAfter
+import com.fridgeboard.shared.board.sortKeyBetween
 import com.fridgeboard.shared.protocol.ClientMessage
 import com.fridgeboard.shared.protocol.ServerMessage
 import com.fridgeboard.shared.protocol.requiredLockPurpose
@@ -24,9 +29,17 @@ private const val SEED_COUNT = 50
 private const val ROUND_COUNT = 500
 private const val PHONE_COUNT = 3
 
+// Every kind of change, so a new kind of operation fails this test until the simulation makes it too.
+private val ALL_OPERATION_KINDS = setOf(
+    "AddCard", "MoveCard", "SetCardText", "SetCardColor", "SetCardTitle", "DeleteCard",
+    "AddStroke", "DeleteStroke",
+    "AddListItem", "SetListItemText", "CheckListItem", "MoveListItem", "DeleteListItem",
+)
+
 class ConvergenceTest {
     @Test
     fun `every phone ends with the server board after random changes and disconnects`() = runTest {
+        val madeOperationKinds = mutableSetOf<String>()
         for (seed in 1..SEED_COUNT) {
             val houseRoom = HouseRoom.load("house-$seed", FakeBoardRepository())
             val simulation = HouseSimulation(houseRoom, Random(seed))
@@ -39,7 +52,10 @@ class ConvergenceTest {
                 assertEquals(serverBoard, phone.engine.visibleBoard.value, "seed $seed, ${phone.clientId}")
                 assertEquals(0, phone.engine.status.value.pendingMutationCount, "seed $seed, ${phone.clientId}")
             }
+            madeOperationKinds += simulation.madeOperationKinds
         }
+
+        assertEquals(ALL_OPERATION_KINDS, madeOperationKinds)
     }
 }
 
@@ -59,7 +75,8 @@ private class Phone(val clientId: String) : Transport {
 
 private class HouseSimulation(private val houseRoom: HouseRoom, private val random: Random) {
     val phones = List(PHONE_COUNT) { phoneNumber -> Phone("phone-$phoneNumber") }
-    private var lastCardNumber = 0
+    val madeOperationKinds = mutableSetOf<String>()
+    private var lastIdNumber = 0
 
     suspend fun playRandomRounds(roundCount: Int) {
         for (phone in phones) {
@@ -165,31 +182,95 @@ private class HouseSimulation(private val houseRoom: HouseRoom, private val rand
 
     private suspend fun makeRandomChange(phone: Phone) {
         val cards = phone.engine.visibleBoard.value.cards
-        if (cards.isEmpty() || random.nextInt(5) == 0) {
-            phone.engine.submit(newCard())
-            return
+        val change = if (cards.isEmpty() || random.nextInt(5) == 0) {
+            newCard()
+        } else {
+            randomChangeOf(cards.random(random))
         }
-
-        val card = cards.random(random)
-        phone.engine.submit(randomChangeOf(card))
+        phone.engine.submit(change)
+        madeOperationKinds += change::class.simpleName.orEmpty()
     }
 
-    private fun newCard(): BoardOperation {
-        lastCardNumber++
-        return BoardOperation.AddCard(
-            cardId = "card-$lastCardNumber",
-            cardType = CardType.TEXT,
-            x = randomX(),
-            y = randomY(),
-            color = CardColor.entries.random(random),
+    private fun newCard(): BoardOperation = BoardOperation.AddCard(
+        cardId = newId("card"),
+        cardType = CardType.entries.random(random),
+        x = randomX(),
+        y = randomY(),
+        color = CardColor.entries.random(random),
+    )
+
+    // Every card may be moved, recoloured or deleted; the other changes depend on its type.
+    private fun randomChangeOf(card: Card): BoardOperation {
+        if (random.nextInt(3) == 0) return randomCardChange(card)
+        return when (card.type) {
+            CardType.TEXT -> BoardOperation.SetCardText(card.id, text = "text ${random.nextInt(100)}")
+            CardType.DRAWING -> randomDrawingChange(card)
+            CardType.LIST -> randomListChange(card)
+        }
+    }
+
+    private fun randomCardChange(card: Card): BoardOperation = when (random.nextInt(3)) {
+        0 -> BoardOperation.MoveCard(card.id, x = randomX(), y = randomY())
+        1 -> BoardOperation.SetCardColor(card.id, color = CardColor.entries.random(random))
+        else -> BoardOperation.DeleteCard(card.id)
+    }
+
+    // Several phones draw and erase on one card at once (S3).
+    private fun randomDrawingChange(card: Card): BoardOperation {
+        if (card.strokes.isEmpty() || random.nextBoolean()) return newStroke(card)
+        val stroke = card.strokes.random(random)
+        return BoardOperation.DeleteStroke(card.id, stroke.id)
+    }
+
+    private fun newStroke(card: Card): BoardOperation {
+        val cardSize = BoardRules.CARD_SIZE.toInt()
+        val points = List(random.nextInt(1, 6)) {
+            StrokePoint(x = random.nextInt(cardSize + 1), y = random.nextInt(cardSize + 1))
+        }
+        return BoardOperation.AddStroke(
+            cardId = card.id,
+            strokeId = newId("stroke"),
+            points = points,
+            color = StrokeColor.entries.random(random),
+            width = BoardRules.MIN_STROKE_WIDTH,
         )
     }
 
-    private fun randomChangeOf(card: Card): BoardOperation = when (random.nextInt(4)) {
-        0 -> BoardOperation.MoveCard(card.id, x = randomX(), y = randomY())
-        1 -> BoardOperation.SetCardText(card.id, text = "text ${random.nextInt(100)}")
-        2 -> BoardOperation.SetCardColor(card.id, color = CardColor.entries.random(random))
-        else -> BoardOperation.DeleteCard(card.id)
+    // Several phones change one list at once, item by item (S5).
+    private fun randomListChange(card: Card): BoardOperation {
+        if (card.items.isEmpty()) return newItem(card)
+        val item = card.items.random(random)
+        return when (random.nextInt(6)) {
+            0 -> newItem(card)
+            1 -> BoardOperation.SetListItemText(card.id, item.id, text = "item ${random.nextInt(100)}")
+            2 -> BoardOperation.CheckListItem(card.id, item.id, checked = random.nextBoolean())
+            3 -> movedItem(card, item)
+            4 -> BoardOperation.DeleteListItem(card.id, item.id)
+            else -> BoardOperation.SetCardTitle(card.id, title = "title ${random.nextInt(100)}")
+        }
+    }
+
+    // Like the app, a new item goes after the last one. Two phones adding at once give their items the same key.
+    private fun newItem(card: Card): BoardOperation = BoardOperation.AddListItem(
+        cardId = card.id,
+        itemId = newId("item"),
+        text = "item ${random.nextInt(100)}",
+        sortKey = sortKeyAfter(card.items.lastOrNull()?.sortKey),
+    )
+
+    // Like the app: the item goes to a random place, with a key before the next item that has another key.
+    private fun movedItem(card: Card, item: ListItem): BoardOperation {
+        val otherItems = card.items.filterNot { otherItem -> otherItem.id == item.id }
+        val newIndex = random.nextInt(otherItems.size + 1)
+        val previousSortKey = otherItems.getOrNull(newIndex - 1)?.sortKey
+        val nextItem = otherItems.drop(newIndex).firstOrNull { otherItem -> otherItem.sortKey != previousSortKey }
+        val sortKey = sortKeyBetween(previousSortKey, nextItem?.sortKey)
+        return BoardOperation.MoveListItem(card.id, item.id, sortKey)
+    }
+
+    private fun newId(kind: String): String {
+        lastIdNumber++
+        return "$kind-$lastIdNumber"
     }
 
     private fun randomX(): Float = random.nextFloat() * BoardRules.BOARD_WIDTH
