@@ -3,24 +3,37 @@ package com.fridgeboard.board.ui
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.focusable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.input.InputTransformation
 import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.foundation.text.input.maxLength
 import androidx.compose.foundation.text.input.rememberTextFieldState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TextField
@@ -86,61 +99,122 @@ fun CardEditDialog(
 
     val isDrawing = card.type == CardType.DRAWING
     // A tap beside a drawing must not close it by accident; Back and "Done" still do.
-    val dialogProperties = DialogProperties(dismissOnClickOutside = !isDrawing)
-    // A text card keeps the square shape of a note; a drawing needs room for its pens and a list for its items.
-    val sizeModifier = if (card.type == CardType.TEXT) Modifier.aspectRatio(1f) else Modifier
-    // Compose gives the focus to the first field that can take it once a field lets it go. In a list that is
-    // the title, so Enter in an item would move the cursor there; the list itself takes the focus instead.
+    val dialogProperties = DialogProperties(
+        dismissOnClickOutside = !isDrawing,
+        usePlatformDefaultWidth = false,
+        decorFitsSystemWindows = false,
+    )
+    // Keep Enter in a list from moving focus back to its title.
     val focusModifier = if (card.type == CardType.LIST) Modifier.focusable() else Modifier
 
     Dialog(onDismissRequest = { close() }, properties = dialogProperties) {
-        Column(
+        BoxWithConstraints(
             modifier = Modifier
+                .widthIn(max = 560.dp)
                 .fillMaxWidth()
-                .then(sizeModifier)
-                .then(focusModifier)
-                .background(card.color.toComposeColor())
+                .safeDrawingPadding()
+                .imePadding()
                 .padding(16.dp),
         ) {
-            when (card.type) {
-                CardType.TEXT -> TextContent(textState)
+            // On short screens the entire editor scrolls, keeping its tools reachable above the keyboard.
+            val editorHeight = maxHeight.coerceIn(420.dp, 720.dp)
+            val editorSize = if (isDrawing) Modifier else Modifier.height(editorHeight)
+            val paperColor = if (isDrawing) Color.Transparent else card.color.toComposeColor()
+            Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
+                Surface(shape = RoundedCornerShape(28.dp), color = MaterialTheme.colorScheme.surface) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .then(editorSize)
+                            .then(focusModifier)
+                            .padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        val contentSize = if (isDrawing) Modifier else Modifier.weight(1f)
+                        EditorHeader(card.type, onClose = { close() })
+                        Column(
+                            modifier = Modifier
+                                .then(contentSize)
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(16.dp))
+                                .background(paperColor)
+                                .padding(8.dp),
+                        ) {
+                            when (card.type) {
+                                CardType.TEXT -> TextContent(textState)
 
-                CardType.LIST -> ListContent(
-                    card = card,
-                    onTitleChange = onTitleChange,
-                    onItemAdd = onItemAdd,
-                    onItemTextChange = onItemTextChange,
-                    onItemCheck = onItemCheck,
-                    onItemMove = onItemMove,
-                    onItemDelete = onItemDelete,
-                )
+                                CardType.LIST -> ListContent(
+                                    card = card,
+                                    onTitleChange = onTitleChange,
+                                    onItemAdd = onItemAdd,
+                                    onItemTextChange = onItemTextChange,
+                                    onItemCheck = onItemCheck,
+                                    onItemMove = onItemMove,
+                                    onItemDelete = onItemDelete,
+                                )
 
-                CardType.DRAWING -> DrawingContent(
-                    strokes = card.strokes,
-                    strokesBeingDrawn = strokesBeingDrawn,
-                    onStrokeChanged = onStrokeChanged,
-                    onStrokeFinished = onStrokeFinished,
-                    onStrokeErased = onStrokeErased,
-                )
-            }
-            ColorPicker(
-                options = CardColor.entries,
-                selectedOption = card.color,
-                colorOf = { color -> color.toComposeColor() },
-                nameOf = { color -> color.nameId() },
-                onSelect = onColorChange,
-            )
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-            ) {
-                TextButton(onClick = onDelete) {
-                    Text(stringResource(R.string.delete_card))
+                                CardType.DRAWING -> DrawingContent(
+                                    paperColor = card.color.toComposeColor(),
+                                    strokes = card.strokes,
+                                    strokesBeingDrawn = strokesBeingDrawn,
+                                    onStrokeChanged = onStrokeChanged,
+                                    onStrokeFinished = onStrokeFinished,
+                                    onStrokeErased = onStrokeErased,
+                                )
+                            }
+                        }
+                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                PickerLabel(stringResource(R.string.card_color))
+                                ColorPicker(
+                                    options = CardColor.entries,
+                                    selectedOption = card.color,
+                                    colorOf = { color -> color.toComposeColor() },
+                                    nameOf = { color -> color.nameId() },
+                                    onSelect = onColorChange,
+                                )
+                            }
+                            TextButton(
+                                onClick = onDelete,
+                                colors = ButtonDefaults.textButtonColors(
+                                    contentColor = MaterialTheme.colorScheme.error,
+                                ),
+                            ) {
+                                Text(stringResource(R.string.delete_card))
+                            }
+                        }
+                    }
                 }
-                TextButton(onClick = { close() }) {
-                    Text(stringResource(R.string.done))
-                }
             }
+        }
+    }
+}
+
+@Composable
+private fun EditorHeader(cardType: CardType, onClose: () -> Unit) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Icon(painter = painterResource(cardType.iconId()), contentDescription = null)
+        val titleId = when (cardType) {
+            CardType.TEXT -> R.string.card_type_text
+            CardType.LIST -> R.string.card_type_list
+            CardType.DRAWING -> R.string.card_type_drawing
+        }
+        Text(
+            text = stringResource(titleId),
+            style = MaterialTheme.typography.titleLarge,
+            modifier = Modifier.weight(1f),
+        )
+        Button(onClick = onClose) {
+            Text(stringResource(R.string.done))
         }
     }
 }
@@ -151,10 +225,12 @@ private fun ColumnScope.TextContent(textState: TextFieldState) {
         state = textState,
         inputTransformation = InputTransformation.maxLength(BoardRules.MAX_TEXT_LENGTH),
         placeholder = { Text(stringResource(R.string.card_text_placeholder)) },
-        textStyle = MaterialTheme.typography.headlineSmall,
+        textStyle = MaterialTheme.typography.bodyLarge,
         colors = TextFieldDefaults.colors(
             focusedContainerColor = Color.Transparent,
             unfocusedContainerColor = Color.Transparent,
+            focusedIndicatorColor = Color.Transparent,
+            unfocusedIndicatorColor = Color.Transparent,
         ),
         modifier = Modifier
             .fillMaxWidth()
@@ -162,10 +238,9 @@ private fun ColumnScope.TextContent(textState: TextFieldState) {
     )
 }
 
-// The drawing area takes the room left after the pens, colors and buttons, so on a wide or short screen
-// it shrinks instead of pushing "Done" off the screen. A drawing has two rows of colors, so each gets a name.
 @Composable
 private fun ColumnScope.DrawingContent(
+    paperColor: Color,
     strokes: List<Stroke>,
     strokesBeingDrawn: List<Stroke>,
     onStrokeChanged: (strokeId: String, points: List<StrokePoint>, penColor: StrokeColor) -> Unit,
@@ -184,10 +259,11 @@ private fun ColumnScope.DrawingContent(
         onStrokeFinished = { strokeId, points -> onStrokeFinished(strokeId, points, penColor) },
         onStrokeErased = onStrokeErased,
         modifier = Modifier
-            .weight(1f, fill = false)
-            .align(Alignment.CenterHorizontally)
-            .border(1.dp, Color.Black.copy(alpha = 0.2f)),
+            .fillMaxWidth()
+            .background(paperColor)
+            .border(1.dp, MaterialTheme.colorScheme.outlineVariant),
     )
+    Spacer(Modifier.height(20.dp))
     PickerLabel(stringResource(R.string.pen))
     // The eraser sits beside the pens, and choosing a pen puts it away.
     ColorPicker(
@@ -210,12 +286,11 @@ private fun ColumnScope.DrawingContent(
             }
         },
     )
-    PickerLabel(stringResource(R.string.card_color))
 }
 
 @Composable
 private fun PickerLabel(text: String) {
-    Text(text = text, style = MaterialTheme.typography.labelLarge, modifier = Modifier.padding(top = 8.dp))
+    Text(text = text, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
 }
 
 // One row of round color buttons, used for the card color and for the pen color. No option is selected
@@ -232,9 +307,10 @@ private fun <Option> ColorPicker(
     Row(
         modifier = Modifier
             .fillMaxWidth()
+            .horizontalScroll(rememberScrollState())
             .selectableGroup()
             .padding(vertical = 8.dp),
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
     ) {
         for (option in options) {
             RoundOption(
@@ -256,13 +332,12 @@ private fun RoundOption(
     onSelect: () -> Unit,
     content: @Composable () -> Unit = {},
 ) {
+    val borderColor = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant
     Box(
         contentAlignment = Alignment.Center,
         modifier = Modifier
             .size(48.dp)
             .clip(CircleShape)
-            .background(background)
-            .border(if (isSelected) 3.dp else 1.dp, Color.Black, CircleShape)
             .selectable(
                 selected = isSelected,
                 onClick = onSelect,
@@ -270,6 +345,20 @@ private fun RoundOption(
             )
             .semantics { contentDescription = name },
     ) {
-        content()
+        Box(
+            modifier = Modifier
+                .size(36.dp)
+                .border(
+                    width = if (isSelected) 2.dp else 1.dp,
+                    color = borderColor,
+                    shape = CircleShape,
+                )
+                .padding(4.dp)
+                .clip(CircleShape)
+                .background(background),
+            contentAlignment = Alignment.Center,
+        ) {
+            content()
+        }
     }
 }
