@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -98,7 +99,7 @@ fun ColumnScope.ListContent(
         placeholder = stringResource(R.string.list_title_placeholder),
         modifier = Modifier.fillMaxWidth(),
     )
-    LazyColumn(state = listState, modifier = Modifier.weight(1f, fill = false)) {
+    LazyColumn(state = listState, modifier = Modifier.weight(1f)) {
         // Each item slides to its new place when the order changes, also when someone else moved it (D55).
         items(shownItems, key = { item -> item.id }) { item ->
             ReorderableItem(reorderableListState, key = item.id) {
@@ -171,7 +172,8 @@ private fun ListItemRow(
         Icon(
             painter = painterResource(R.drawable.ic_drag_handle),
             contentDescription = stringResource(R.string.move_list_item),
-            modifier = handleModifier.padding(12.dp),
+            modifier = handleModifier.size(48.dp).padding(12.dp),
+            tint = MaterialTheme.colorScheme.onSurfaceVariant,
         )
         Checkbox(checked = item.checked, onCheckedChange = onCheck)
         TextFieldSentWhenDone(
@@ -310,6 +312,8 @@ private fun TextFieldSentWhenDone(
 private fun transparentTextFieldColors() = TextFieldDefaults.colors(
     focusedContainerColor = Color.Transparent,
     unfocusedContainerColor = Color.Transparent,
+    focusedIndicatorColor = Color.Transparent,
+    unfocusedIndicatorColor = Color.Transparent,
 )
 
 private fun ListItem.textDecoration(): TextDecoration = if (checked) TextDecoration.LineThrough else TextDecoration.None

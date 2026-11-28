@@ -91,6 +91,7 @@ This document records every significant technical decision made for Fridgeboard:
 | [D58](#d58) | Leaving a house revokes the phone's token on the server; the phone forgets its data only after that | Accepted |
 | [D59](#d59) | Undo after deleting a card sends `card.restore` with the card's ID; the server restores the card from its database | Accepted |
 | [D60](#d60) | Warm, minimal fridge-door UI with unchanged board behavior | Accepted |
+| [D61](#d61) | Compact drawing editor, member initials and debug-only connection details | Accepted |
 
 ---
 
@@ -929,3 +930,13 @@ Server repositories sit behind interfaces (e.g. `OperationRepository`) with a Po
 - Start with the theme and board, then polish editors, then house entry and invitations. Launcher icons and the splash screen are a separate step.
 - The first pass is a light theme; dark and dynamic color remain part of the later theme polish in roadmap step 5.11.
 - Why: make the shared fridge recognizable while keeping notes and drawings easy to read.
+
+
+### D61
+
+**The drawing editor fits its content; connected members appear as initials and names, and diagnostics open only on request.**
+
+- Only the square drawing canvas has the card color. Its pen toolbar sits below it on the neutral editor surface, with a 20 dp gap.
+- Member magnets use existing display names, with a stable background color derived from the name. Photos and avatar uploads are outside this change.
+- A small Debug button opens connection details in a dialog. Both are available only in debug builds.
+- Why: remove unused space and keep technical information from competing with the shared board.

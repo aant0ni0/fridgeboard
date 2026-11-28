@@ -1,4 +1,11 @@
 <resources>
+    <string name="debug">Debug</string>
+    <string name="diagnostics_title">Connection details</string>
+    <string name="connection_label">Connection</string>
+    <string name="sequence_label">Last change</string>
+    <string name="pending_label">Pending changes</string>
+    <string name="latency_label">Latency</string>
+    <string name="member_online">%1$s is online</string>
     <string name="app_name">Fridgeboard</string>
     <string name="board_subtitle">A little space for your home</string>
     <string name="empty_board_title">Your fridge, together</string>
@@ -35,7 +42,6 @@ Hold a card to move it. Pinch to zoom.</string>
     <string name="change_not_allowed">This change is not allowed</string>
     <string name="card_locked">Someone else is using this card</string>
     <string name="card_used_by">%1$s is using this card</string>
-    <string name="online_members">Online: %1$s</string>
     <string name="view_only_without_connection">No connection – view only</string>
     <string name="house_title">Your shared fridge door</string>
     <string name="tab_join">Join</string>
@@ -63,7 +69,6 @@ Hold a card to move it. Pinch to zoom.</string>
     <string name="card_deleted">Card deleted</string>
     <string name="undo">Undo</string>
     <string name="trash">Drop here to delete</string>
-    <string name="diagnostics">%1$s · seq %2$d · pending %3$d · %4$s</string>
     <string name="latency_milliseconds">%1$d ms</string>
     <string name="latency_unknown">—</string>
 </resources>

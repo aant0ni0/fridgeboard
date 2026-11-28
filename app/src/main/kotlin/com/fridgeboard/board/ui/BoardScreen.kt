@@ -14,7 +14,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.requiredSize
@@ -69,16 +68,13 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.fridgeboard.BuildConfig
 import com.fridgeboard.R
-import com.fridgeboard.board.data.ConnectionState
 import com.fridgeboard.house.ui.InviteDialog
 import com.fridgeboard.house.ui.LeaveHouseDialog
 import com.fridgeboard.shared.board.BoardRules
 import com.fridgeboard.shared.board.Card
 import com.fridgeboard.shared.board.CardType
 import com.fridgeboard.shared.board.Stroke
-import com.fridgeboard.sync.SyncStatus
 
 private val CardUserColor = Color(0xFF315C4C)
 private val NoteShape = RoundedCornerShape(8.dp)
@@ -123,31 +119,12 @@ fun BoardScreen(inviteCode: String, viewModel: BoardViewModel = hiltViewModel())
             )
         },
         bottomBar = {
-            Column(
-                modifier = Modifier.fillMaxWidth().navigationBarsPadding().padding(
-                    horizontal = 20.dp,
-                    vertical = 12.dp,
-                ),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                if (uiState.isReadOnly) {
-                    Text(
-                        text = stringResource(R.string.view_only_without_connection),
-                        style = MaterialTheme.typography.labelLarge,
-                        color = MaterialTheme.colorScheme.onSecondaryContainer,
-                    )
-                } else if (uiState.onlineNames.isNotEmpty()) {
-                    Text(
-                        text = stringResource(R.string.online_members, uiState.onlineNames.joinToString()),
-                        style = MaterialTheme.typography.labelLarge,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-                if (BuildConfig.DEBUG) {
-                    DiagnosticsPanel(uiState.connectionState, uiState.syncStatus)
-                }
-            }
+            BoardStatusBar(
+                onlineNames = uiState.onlineNames,
+                isReadOnly = uiState.isReadOnly,
+                connectionState = uiState.connectionState,
+                syncStatus = uiState.syncStatus,
+            )
         },
     ) { innerPadding ->
         Box(modifier = Modifier.padding(innerPadding)) {
@@ -545,31 +522,6 @@ private fun BoardMessage.toText(): String {
 
 // One board unit is 1 dp.
 private fun Offset.toBoardUnits(density: Density) = with(density) { Offset(x.toDp().value, y.toDp().value) }
-
-@Composable
-private fun DiagnosticsPanel(connectionState: ConnectionState, syncStatus: SyncStatus, modifier: Modifier = Modifier) {
-    val latency = syncStatus.latency
-    val latencyText = if (latency == null) {
-        stringResource(R.string.latency_unknown)
-    } else {
-        stringResource(R.string.latency_milliseconds, latency.inWholeMilliseconds)
-    }
-    val text = stringResource(
-        R.string.diagnostics,
-        connectionState.name,
-        syncStatus.lastSequenceNumber,
-        syncStatus.pendingMutationCount,
-        latencyText,
-    )
-    Text(
-        text = text,
-        style = MaterialTheme.typography.labelSmall,
-        color = Color.White,
-        modifier = modifier
-            .background(Color.Black.copy(alpha = 0.5f))
-            .padding(horizontal = 8.dp, vertical = 4.dp),
-    )
-}
 
 private fun Card.isEmpty(): Boolean = when (type) {
     CardType.TEXT -> text.isEmpty()
