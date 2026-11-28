@@ -128,6 +128,21 @@ class BoardRulesTest {
     }
 
     @Test
+    fun `moved card goes to the end of the list, so the list stays from the bottom to the top`() {
+        val board = boardWithCards(count = 3)
+        val bottomCard = board.cards.first()
+
+        val afterMove = BoardRules.applyOperation(
+            board,
+            BoardOperation.MoveCard(bottomCard.id, x = 0f, y = 0f),
+            sequenceNumber = 100,
+        )
+
+        assertEquals(bottomCard.id, afterMove.cards.last().id)
+        assertEquals(afterMove.cards.sortedBy { card -> card.z }, afterMove.cards)
+    }
+
+    @Test
     fun `new text changes only the chosen card`() {
         val board = boardWithCards(count = 2)
         val chosenCard = board.cards.first()

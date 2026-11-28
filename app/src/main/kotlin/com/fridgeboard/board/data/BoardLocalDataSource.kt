@@ -30,7 +30,9 @@ class BoardLocalDataSource @Inject constructor(private val boardDao: BoardDao) {
             return ConfirmedSnapshot()
         }
         savedCardsById = cards.associateBy { card -> card.id }
-        return ConfirmedSnapshot(BoardState(cards), syncMeta.lastSequenceNumber)
+        // Room keeps no order, and the board keeps its cards from the bottom to the top.
+        val cardsFromBottomToTop = cards.sortedBy { card -> card.z }
+        return ConfirmedSnapshot(BoardState(cardsFromBottomToTop), syncMeta.lastSequenceNumber)
     }
 
     suspend fun save(snapshot: ConfirmedSnapshot, houseId: String) {
