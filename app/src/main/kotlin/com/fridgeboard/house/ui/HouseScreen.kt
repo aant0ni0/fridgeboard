@@ -1,11 +1,9 @@
 package com.fridgeboard.house.ui
 
-import androidx.annotation.DrawableRes
 import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -23,7 +21,6 @@ import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.PrimaryTabRow
@@ -38,15 +35,13 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.fridgeboard.R
-import com.fridgeboard.board.ui.toComposeColor
-import com.fridgeboard.shared.board.CardColor
+import com.fridgeboard.ui.FridgeIllustration
 
 private enum class HouseTab { JOIN, CREATE }
 
@@ -133,11 +128,7 @@ fun HouseScreen(viewModel: HouseViewModel = hiltViewModel()) {
 @Composable
 private fun HouseWelcome() {
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            WelcomeNote(R.drawable.ic_notes, CardColor.YELLOW)
-            WelcomeNote(R.drawable.ic_checklist, CardColor.GREEN)
-            WelcomeNote(R.drawable.ic_draw, CardColor.PINK)
-        }
+        FridgeIllustration(Modifier.size(96.dp, 128.dp))
         Text(stringResource(R.string.app_name), style = MaterialTheme.typography.labelLarge)
         Text(stringResource(R.string.house_title), style = MaterialTheme.typography.headlineLarge)
         Text(
@@ -145,15 +136,6 @@ private fun HouseWelcome() {
             style = MaterialTheme.typography.bodyLarge,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
-    }
-}
-
-@Composable
-private fun WelcomeNote(@DrawableRes iconId: Int, color: CardColor) {
-    Surface(shape = RoundedCornerShape(12.dp), color = color.toComposeColor()) {
-        Box(modifier = Modifier.size(56.dp), contentAlignment = Alignment.Center) {
-            Icon(painter = painterResource(iconId), contentDescription = null, modifier = Modifier.size(24.dp))
-        }
     }
 }
 
