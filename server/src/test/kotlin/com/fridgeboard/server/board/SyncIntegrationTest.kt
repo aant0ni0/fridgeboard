@@ -4,7 +4,14 @@ import com.fridgeboard.server.TestDatabase
 import com.fridgeboard.server.board.data.PostgresBoardRepository
 import com.fridgeboard.server.module
 import com.fridgeboard.shared.board.BoardOperation
+import com.fridgeboard.shared.board.BoardRules
 import com.fridgeboard.shared.board.BoardState
+import com.fridgeboard.shared.board.CardColor
+import com.fridgeboard.shared.board.CardType
+import com.fridgeboard.shared.board.StrokeColor
+import com.fridgeboard.shared.board.StrokePoint
+import com.fridgeboard.shared.board.sortKeyAfter
+import com.fridgeboard.shared.board.sortKeyBetween
 import com.fridgeboard.shared.protocol.ClientMessage
 import com.fridgeboard.shared.protocol.CreateHouseRequest
 import com.fridgeboard.shared.protocol.CreateHouseResponse
@@ -76,6 +83,11 @@ class SyncIntegrationTest {
                 phone.connect(this)
             }
 
+            val steadyPhone = phones.last()
+            for (change in everyKindOfChange()) {
+                steadyPhone.make(change)
+            }
+
             for (changeNumber in 1..CHANGE_COUNT) {
                 // The phone is offline for the middle third, so its changes wait and are sent after the reconnect.
                 if (changeNumber == CHANGE_COUNT / 3) reconnectingPhone.disconnect()
@@ -98,12 +110,47 @@ class SyncIntegrationTest {
                 assertEquals(0, phone.engine.status.value.pendingMutationCount, phone.clientId)
             }
             // Equal boards alone would also pass if the server refused some kind of change every time.
+            // The fixed changes at the start make sure every kind reaches the server in every run.
             assertEquals(ALL_OPERATION_KINDS, savedOperationKinds(house.houseId))
 
             for (phone in phones) {
                 phone.disconnect()
             }
         }
+    }
+
+    // One change of every kind, made on an empty board, so each of them is accepted whatever the random part does.
+    private fun everyKindOfChange(): List<BoardOperation> {
+        val textCardId = Uuid.random().toString()
+        val listCardId = Uuid.random().toString()
+        val itemId = Uuid.random().toString()
+        val drawingCardId = Uuid.random().toString()
+        val strokeId = Uuid.random().toString()
+        val itemSortKey = sortKeyAfter(null)
+        return listOf(
+            BoardOperation.AddCard(textCardId, CardType.TEXT, x = 0f, y = 0f, color = CardColor.YELLOW),
+            BoardOperation.SetCardText(textCardId, text = "milk"),
+            BoardOperation.SetCardColor(textCardId, color = CardColor.BLUE),
+            BoardOperation.MoveCard(textCardId, x = 100f, y = 100f),
+            BoardOperation.DeleteCard(textCardId),
+            BoardOperation.RestoreCard(textCardId),
+            BoardOperation.AddCard(listCardId, CardType.LIST, x = 300f, y = 0f, color = CardColor.GREEN),
+            BoardOperation.SetCardTitle(listCardId, title = "Shopping"),
+            BoardOperation.AddListItem(listCardId, itemId, text = "eggs", sortKey = itemSortKey),
+            BoardOperation.SetListItemText(listCardId, itemId, text = "bread"),
+            BoardOperation.CheckListItem(listCardId, itemId, checked = true),
+            BoardOperation.MoveListItem(listCardId, itemId, sortKey = sortKeyBetween(null, itemSortKey)),
+            BoardOperation.DeleteListItem(listCardId, itemId),
+            BoardOperation.AddCard(drawingCardId, CardType.DRAWING, x = 600f, y = 0f, color = CardColor.PINK),
+            BoardOperation.AddStroke(
+                drawingCardId,
+                strokeId,
+                points = listOf(StrokePoint(x = 10, y = 10), StrokePoint(x = 20, y = 20)),
+                color = StrokeColor.BLACK,
+                width = BoardRules.MIN_STROKE_WIDTH,
+            ),
+            BoardOperation.DeleteStroke(drawingCardId, strokeId),
+        )
     }
 
     // When the time runs out the assertions after it show what is different.
