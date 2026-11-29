@@ -92,6 +92,11 @@ This document records every significant technical decision made for Fridgeboard:
 | [D59](#d59) | Undo after deleting a card sends `card.restore` with the card's ID; the server restores the card from its database | Accepted |
 | [D60](#d60) | Warm, minimal fridge-door UI with unchanged board behavior | Accepted |
 | [D61](#d61) | Compact drawing editor, member initials and debug-only connection details | Accepted |
+| [D62](#d62) | Shared enamel-door decoration across the board, entry and invitations | Amended by D64 |
+| [D63](#d63) | Paper cards pinned with a small red magnet | Accepted |
+| [D64](#d64) | Fridge door fills the viewport with equal margins | Accepted |
+| [D65](#d65) | Adaptive launcher icon and system splash share the same artwork and green background | Accepted |
+| [D66](#d66) | Offline status uses an accessible amber badge | Accepted |
 
 ---
 
@@ -940,3 +945,54 @@ Server repositories sit behind interfaces (e.g. `OperationRepository`) with a Po
 - Member magnets use existing display names, with a stable background color derived from the name. Photos and avatar uploads are outside this change.
 - A small Debug button opens connection details in a dialog. Both are available only in debug builds.
 - Why: remove unused space and keep technical information from competing with the shared board.
+
+
+### D62
+
+**Amended by [D64](#d64): the decorative door fills the viewport independently of board geometry.**
+
+**A shared fridge-door illustration and enamel finish connect the board, house entry and invitation screens.**
+
+- Draw a light enamel surface, a fine rim and a slim handle behind the board content. They have no gestures or actions.
+- Reuse the same door artwork in the welcome screen, invitation and empty board. Member initials look like small pastel magnets.
+- Board dimensions, card coordinates, content, gesture handling and synchronization stay unchanged. Launcher icons and the splash screen remain a separate step.
+- Why: make the fridge metaphor recognizable throughout the existing flow without adding visual noise or new product behavior.
+
+
+### D63
+
+**Every board card looks like paper pinned with a small red magnet.**
+
+- The magnet has a shaded edge, a soft cast shadow and a small highlight. The same red magnet appears on the fridge illustration.
+- Reserve room above text and list previews. Fit the drawing preview into a smaller square below the magnet, preserving its proportions and stored coordinates.
+- The magnet is decorative and belongs to the card; it has no separate gesture or accessibility action. Card dimensions and editing behavior stay unchanged.
+- Why: make the paper-on-a-fridge metaphor clear without covering the content.
+
+
+### D64
+
+**The fridge door fills the available viewport between the header and footer, with an 8 dp margin on every side.** Amends [D62](#d62).
+
+- The enamel finish, rim and handle belong to the viewport background, outside the board transform.
+- The logical board still fits without stretching. Pan, zoom, card coordinates and square drawing previews keep their existing behavior.
+- Why: avoid large gaps above and below the door on tall phones while keeping the board geometry consistent across devices.
+
+
+### D65
+
+**Use the approved fridge artwork as an adaptive launcher icon and on the system splash screen.**
+
+- Keep the cream fridge, yellow note and red magnet. The foreground has transparency; both the icon background and splash use the same `launcher_background` color, #315C4C.
+- Inset the foreground to keep the fridge inside launcher masks. The splash uses the same foreground drawable.
+- Use AndroidX core-splashscreen 1.2.0 for the supported Android versions. Keep it visible only while the local membership state is loading, with no artificial delay and no wait for a network connection.
+- Why: consistent branding from the launcher to the first app screen, using the platform launch flow.
+
+
+### D66
+
+**Show read-only offline mode as a compact amber badge in the board footer.**
+
+- Combine a crossed-out Wi-Fi icon with the text "Offline · View only". The icon is decorative; the text carries the meaning.
+- Fade between the badge and connected members. Keep a minimum footer height so ordinary connection changes do not move the board.
+- Announce the status politely to accessibility services. Reconnect and read-only rules are unchanged.
+- Why: keep a persistent connection warning clear without making it compete with the shared fridge.

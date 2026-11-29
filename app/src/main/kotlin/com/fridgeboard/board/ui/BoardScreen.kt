@@ -62,9 +62,11 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -75,6 +77,9 @@ import com.fridgeboard.shared.board.BoardRules
 import com.fridgeboard.shared.board.Card
 import com.fridgeboard.shared.board.CardType
 import com.fridgeboard.shared.board.Stroke
+import com.fridgeboard.ui.FridgeIllustration
+import com.fridgeboard.ui.NoteMagnet
+import com.fridgeboard.ui.fridgeDoorFinish
 
 private val CardUserColor = Color(0xFF315C4C)
 private val NoteShape = RoundedCornerShape(8.dp)
@@ -127,7 +132,14 @@ fun BoardScreen(inviteCode: String, viewModel: BoardViewModel = hiltViewModel())
             )
         },
     ) { innerPadding ->
-        Box(modifier = Modifier.padding(innerPadding)) {
+        Box(
+            modifier = Modifier
+                .padding(innerPadding)
+                .padding(8.dp)
+                .shadow(3.dp, RoundedCornerShape(20.dp))
+                .clip(RoundedCornerShape(20.dp))
+                .fridgeDoorFinish(),
+        ) {
             Board(
                 cards = uiState.cards,
                 cardUserNames = uiState.cardUserNames,
@@ -192,7 +204,12 @@ private fun BoardHeader(onInvite: () -> Unit, onLeaveHouse: () -> Unit) {
         horizontalArrangement = Arrangement.spacedBy(16.dp),
     ) {
         Column(modifier = Modifier.weight(1f)) {
-            Text(stringResource(R.string.app_name), style = MaterialTheme.typography.titleLarge)
+            Text(
+                stringResource(R.string.app_name),
+                style = MaterialTheme.typography.titleLarge,
+                fontWeight = FontWeight.SemiBold,
+                letterSpacing = 0.5.sp,
+            )
             Text(
                 stringResource(R.string.board_subtitle),
                 style = MaterialTheme.typography.bodySmall,
@@ -337,9 +354,7 @@ private fun BoardSurface(
                 translationY = viewport.offset.y
             }
             .requiredSize(BoardRules.BOARD_WIDTH.dp, BoardRules.BOARD_HEIGHT.dp)
-            .shadow(2.dp, RoundedCornerShape(24.dp))
-            .clip(RoundedCornerShape(24.dp))
-            .background(MaterialTheme.colorScheme.surface),
+            .clipToBounds(),
     ) {
         if (cards.isEmpty()) {
             Column(
@@ -347,6 +362,7 @@ private fun BoardSurface(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(16.dp),
             ) {
+                FridgeIllustration(Modifier.size(240.dp, 320.dp))
                 Text(stringResource(R.string.empty_board_title), style = MaterialTheme.typography.displaySmall)
                 Text(stringResource(R.string.empty_board_hint), style = MaterialTheme.typography.headlineSmall)
             }
@@ -465,23 +481,28 @@ private fun CardNote(
             .background(card.color.toComposeColor())
             .then(usersBorder(isUsed = userNames.isNotEmpty(), canBeJoined = canOpen)),
     ) {
-        when (card.type) {
-            CardType.TEXT -> Text(
-                text = card.text,
-                style = MaterialTheme.typography.titleLarge,
-                color = Color(0xFF242824),
-                maxLines = 6,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.padding(16.dp),
-            )
+        Box(modifier = Modifier.fillMaxSize().padding(top = 16.dp)) {
+            when (card.type) {
+                CardType.TEXT -> Text(
+                    text = card.text,
+                    style = MaterialTheme.typography.titleLarge,
+                    color = Color(0xFF242824),
+                    maxLines = 6,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.padding(16.dp),
+                )
 
-            CardType.LIST -> ListPreview(card)
+                CardType.LIST -> ListPreview(card)
 
-            CardType.DRAWING -> Canvas(modifier = Modifier.fillMaxSize()) {
-                drawStrokes(card.strokes)
-                drawStrokes(strokesBeingDrawn)
+                CardType.DRAWING -> Canvas(modifier = Modifier.size(160.dp).align(Alignment.Center)) {
+                    drawStrokes(card.strokes)
+                    drawStrokes(strokesBeingDrawn)
+                }
             }
         }
+        NoteMagnet(
+            modifier = Modifier.align(Alignment.TopCenter).padding(top = 3.dp).size(28.dp),
+        )
         // Empty cards of different types look the same, so a faint icon tells which one this is.
         if (card.isEmpty() && strokesBeingDrawn.isEmpty()) {
             Icon(
