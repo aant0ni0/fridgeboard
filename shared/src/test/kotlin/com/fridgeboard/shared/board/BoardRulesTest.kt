@@ -143,6 +143,58 @@ class BoardRulesTest {
     }
 
     @Test
+    fun `restored card comes back with its content on top of the others`() {
+        val board = boardWithCards(count = 2)
+        val deletedCard = Card(
+            id = "milk",
+            type = CardType.TEXT,
+            x = 100f,
+            y = 200f,
+            z = 1,
+            color = CardColor.BLUE,
+            text = "Buy milk",
+        )
+
+        val afterRestore = BoardRules.applyOperation(
+            board,
+            BoardOperation.RestoreCard("milk", deletedCard),
+            sequenceNumber = 100,
+        )
+
+        assertEquals(deletedCard.copy(z = 100), afterRestore.cards.last())
+    }
+
+    @Test
+    fun `restore without the card waits for the server and changes nothing yet`() {
+        val board = boardWithCards(count = 2)
+
+        val reason = BoardRules.validate(board, BoardOperation.RestoreCard("milk"))
+        val afterRestore = BoardRules.applyOperation(board, BoardOperation.RestoreCard("milk"), sequenceNumber = 100)
+
+        assertNull(reason)
+        assertEquals(board, afterRestore)
+    }
+
+    @Test
+    fun `card that is still on the board cannot be restored`() {
+        val board = boardWithCards(count = 2)
+        val cardOnBoard = board.cards.first()
+
+        val reason = BoardRules.validate(board, BoardOperation.RestoreCard(cardOnBoard.id, cardOnBoard))
+
+        assertEquals(RejectionReason.INVALID, reason)
+    }
+
+    @Test
+    fun `card cannot be restored on a full board`() {
+        val fullBoard = boardWithCards(count = BoardRules.MAX_CARDS)
+
+        val reason = BoardRules.validate(fullBoard, BoardOperation.RestoreCard("one-too-many"))
+
+        assertEquals(RejectionReason.CARD_LIMIT, reason)
+    }
+
+    @Test
     fun `new text changes only the chosen card`() {
         val board = boardWithCards(count = 2)
         val chosenCard = board.cards.first()

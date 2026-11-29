@@ -82,8 +82,10 @@ class HouseRoom private constructor(
             val lastMutationId = lastMutationIdByClient[clientId] ?: 0
             if (mutation.mutationId <= lastMutationId) return
 
-            val rejectionReason =
-                BoardRules.validate(board, mutation.operation) ?: lockRejectionReason(clientId, mutation)
+            val operation = withDeletedCardFilledIn(mutation.operation)
+            val rejectionReason = missingRestoredCardReason(operation)
+                ?: BoardRules.validate(board, operation)
+                ?: lockRejectionReason(clientId, mutation)
             if (rejectionReason != null) {
                 lastMutationIdByClient[clientId] = mutation.mutationId
                 sendTo(clientId, ServerMessage.MutationRejected(mutation.mutationId, rejectionReason))
@@ -94,9 +96,9 @@ class HouseRoom private constructor(
                 sequenceNumber = lastSequenceNumber + 1,
                 clientId = clientId,
                 mutationId = mutation.mutationId,
-                operation = mutation.operation,
+                operation = operation,
             )
-            val updatedBoard = BoardRules.applyOperation(board, mutation.operation, loggedOperation.sequenceNumber)
+            val updatedBoard = BoardRules.applyOperation(board, operation, loggedOperation.sequenceNumber)
             // Once saving starts, it must finish even if this phone disconnects meanwhile.
             // Otherwise the database would have a change that this room does not remember.
             withContext(NonCancellable) {
@@ -110,11 +112,25 @@ class HouseRoom private constructor(
                         sequenceNumber = loggedOperation.sequenceNumber,
                         clientId = clientId,
                         mutationId = mutation.mutationId,
-                        operation = mutation.operation,
+                        operation = operation,
                     ),
                 )
             }
         }
+    }
+
+    // A restore names only the card; the card itself always comes from the database, never from the phone,
+    // so a phone cannot slip in content that breaks the limits (D59).
+    private suspend fun withDeletedCardFilledIn(operation: BoardOperation): BoardOperation {
+        if (operation !is BoardOperation.RestoreCard) return operation
+        val deletedCard = boardRepository.loadDeletedCard(houseId, operation.cardId)
+        return operation.copy(card = deletedCard)
+    }
+
+    private fun missingRestoredCardReason(operation: BoardOperation): RejectionReason? {
+        if (operation !is BoardOperation.RestoreCard) return null
+        if (operation.card == null) return RejectionReason.NOT_FOUND
+        return null
     }
 
     suspend fun acquireLock(clientId: String, member: Member, request: ClientMessage.AcquireLock) {

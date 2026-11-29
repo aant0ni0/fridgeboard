@@ -316,6 +316,7 @@ class SyncEngine(
             }
 
             is BoardOperation.AddCard,
+            is BoardOperation.RestoreCard,
             is BoardOperation.SetCardText,
             is BoardOperation.SetCardColor,
             is BoardOperation.DeleteStroke,

@@ -41,6 +41,12 @@ sealed interface BoardOperation {
     @SerialName("card.delete")
     data class DeleteCard(override val cardId: String) : BoardOperation
 
+    // Undo of a deletion. The phone sends only the ID, because a drawing is too large for one message;
+    // the server takes the card from its database and sends it to everyone in `card` (D59).
+    @Serializable
+    @SerialName("card.restore")
+    data class RestoreCard(override val cardId: String, val card: Card? = null) : BoardOperation
+
     @Serializable
     @SerialName("stroke.add")
     data class AddStroke(

@@ -38,6 +38,18 @@ class PostgresBoardRepository(private val database: Database) : BoardRepository 
         }
     }
 
+    // The strokes and items of a deleted card stay in their tables, so the card comes back whole.
+    override suspend fun loadDeletedCard(houseId: String, cardId: String): Card? {
+        val houseUuid = Uuid.parse(houseId)
+        return database.inTransaction {
+            val boardId = findBoardId(houseUuid) ?: return@inTransaction null
+            val card = CardDao.loadDeletedCard(boardId, cardId) ?: return@inTransaction null
+            val strokes = StrokeDao.loadStrokesByCardId(boardId)[cardId] ?: emptyList()
+            val items = ListItemDao.loadItemsByCardId(boardId)[cardId] ?: emptyList()
+            card.copy(strokes = strokes, items = items)
+        }
+    }
+
     private fun loadCardsWithContent(houseUuid: Uuid): List<Card> {
         val boardId = findBoardId(houseUuid) ?: return emptyList()
         val cards = CardDao.loadCards(boardId)
@@ -77,6 +89,7 @@ class PostgresBoardRepository(private val database: Database) : BoardRepository 
             is BoardOperation.SetCardColor,
             is BoardOperation.SetCardTitle,
             is BoardOperation.DeleteCard,
+            is BoardOperation.RestoreCard,
             -> saveChangedCard(boardId, operation.cardId, updatedBoard)
         }
     }

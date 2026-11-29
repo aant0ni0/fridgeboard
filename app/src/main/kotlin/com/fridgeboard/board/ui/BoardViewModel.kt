@@ -39,7 +39,12 @@ import kotlinx.coroutines.launch
 
 private const val NEW_CARD_SHIFT = 30f
 
-data class BoardMessage(@StringRes val textId: Int, val holderName: String? = null)
+// A message about a deleted card offers Undo, which brings the card back (D59).
+data class BoardMessage(
+    @StringRes val textId: Int,
+    val holderName: String? = null,
+    val deletedCardId: String? = null,
+)
 
 data class BoardUiState(
     val cards: List<Card>,
@@ -297,10 +302,32 @@ class BoardViewModel @Inject constructor(private val boardRepository: BoardRepos
         val cardId = openCardId.value ?: return
         openCardId.value = null
         textSaving?.cancel()
+        deleteCard(cardId)
+    }
+
+    // Also called when a moved card is dropped on the trash; the lock taken for opening or moving is given back.
+    // A card dropped just after the connection was lost stays, because nothing may change offline (S6).
+    fun deleteCard(cardId: String) {
         viewModelScope.launch {
-            submitAndShowRejection(BoardOperation.DeleteCard(cardId))
+            if (!isReadOnly(boardRepository.syncStatus.value)) {
+                deleteAndOfferUndo(cardId)
+            }
             boardRepository.releaseLock(cardId)
         }
+    }
+
+    private suspend fun deleteAndOfferUndo(cardId: String) {
+        val rejectionReason = boardRepository.submit(BoardOperation.DeleteCard(cardId))
+        if (rejectionReason != null) {
+            showRejection(rejectionReason, cardId)
+            return
+        }
+        message.value = BoardMessage(R.string.card_deleted, deletedCardId = cardId)
+    }
+
+    fun undoDelete(cardId: String) {
+        if (isReadOnly(boardRepository.syncStatus.value)) return
+        submit(BoardOperation.RestoreCard(cardId))
     }
 
     // Allowed even when the board is view only: a phone the server has already removed can no longer connect,

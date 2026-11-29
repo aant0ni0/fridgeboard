@@ -64,7 +64,11 @@ fun BoardOperation.requiredLockPurpose(): LockPurpose? = when (this) {
 
     is BoardOperation.SetCardText -> LockPurpose.EDIT_TEXT
 
-    is BoardOperation.AddCard, is BoardOperation.SetCardColor, is BoardOperation.DeleteCard -> null
+    is BoardOperation.AddCard,
+    is BoardOperation.SetCardColor,
+    is BoardOperation.DeleteCard,
+    is BoardOperation.RestoreCard,
+    -> null
 
     // Strokes never conflict (S3), so drawing and erasing need no lock of their own.
     is BoardOperation.AddStroke, is BoardOperation.DeleteStroke -> null

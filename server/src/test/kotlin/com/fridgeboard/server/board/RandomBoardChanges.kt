@@ -16,14 +16,17 @@ import kotlin.uuid.Uuid
 
 // Every kind of change, so a new kind of operation fails the convergence tests until RandomBoardChanges makes it too.
 val ALL_OPERATION_KINDS = setOf(
-    "AddCard", "MoveCard", "SetCardText", "SetCardColor", "SetCardTitle", "DeleteCard",
+    "AddCard", "MoveCard", "SetCardText", "SetCardColor", "SetCardTitle", "DeleteCard", "RestoreCard",
     "AddStroke", "DeleteStroke",
     "AddListItem", "SetListItemText", "CheckListItem", "MoveListItem", "DeleteListItem",
 )
 
 // Makes random changes like a person using the app would, for the convergence tests.
 class RandomBoardChanges(private val random: Random) {
+    private val deletedCardIds = mutableListOf<String>()
+
     fun changeOf(board: BoardState): BoardOperation {
+        if (deletedCardIds.isNotEmpty() && random.nextInt(10) == 0) return restoredCard()
         if (board.cards.isEmpty() || random.nextInt(5) == 0) return newCard()
         val card = board.cards.random(random)
         return randomChangeOf(card)
@@ -50,7 +53,19 @@ class RandomBoardChanges(private val random: Random) {
     private fun randomCardChange(card: Card): BoardOperation = when (random.nextInt(3)) {
         0 -> BoardOperation.MoveCard(card.id, x = randomX(), y = randomY())
         1 -> BoardOperation.SetCardColor(card.id, color = CardColor.entries.random(random))
-        else -> BoardOperation.DeleteCard(card.id)
+        else -> deletedCard(card)
+    }
+
+    private fun deletedCard(card: Card): BoardOperation {
+        deletedCardIds.add(card.id)
+        return BoardOperation.DeleteCard(card.id)
+    }
+
+    // Like Undo after deleting: the phone sends only the ID (D59). The card may already be back or still on
+    // the board, if the deletion was refused; the server then refuses the restore.
+    private fun restoredCard(): BoardOperation {
+        val cardId = deletedCardIds.random(random)
+        return BoardOperation.RestoreCard(cardId)
     }
 
     // Several phones draw and erase on one card at once (S3).
