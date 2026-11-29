@@ -344,6 +344,50 @@ class BoardViewModelTest {
     }
 
     @Test
+    fun `deleted card offers undo, which asks the server to bring it back`() = runTest {
+        val viewModel = startedViewModel()
+        viewModel.addCard(visibleCenter, CardType.TEXT)
+        val card = viewModel.uiState.value.cards.first()
+        openCardWithLock(viewModel, card.id)
+
+        viewModel.deleteOpenCard()
+        val message = viewModel.uiState.value.message
+        viewModel.undoDelete(card.id)
+
+        assertEquals(BoardMessage(R.string.card_deleted, deletedCardId = card.id), message)
+        val lastOperation = transport.sentMessages.filterIsInstance<ClientMessage.Mutation>().last().operation
+        assertEquals(BoardOperation.RestoreCard(card.id), lastOperation)
+    }
+
+    @Test
+    fun `card dropped on the trash is deleted and its lock given back`() = runTest {
+        val viewModel = startedViewModel()
+        viewModel.addCard(visibleCenter, CardType.TEXT)
+        val card = viewModel.uiState.value.cards.first()
+        viewModel.startMovingCard(card.id)
+
+        viewModel.deleteCard(card.id)
+
+        assertEquals(emptyList(), viewModel.uiState.value.cards)
+        assertEquals(ClientMessage.ReleaseLock(card.id), transport.sentMessages.last())
+    }
+
+    @Test
+    fun `card dropped on the trash just after the connection was lost stays`() = runTest {
+        val viewModel = startedViewModel()
+        viewModel.addCard(visibleCenter, CardType.TEXT)
+        val card = viewModel.uiState.value.cards.first()
+        viewModel.startMovingCard(card.id)
+        syncEngine.onDisconnected()
+        transport.sentMessages.clear()
+
+        viewModel.deleteCard(card.id)
+
+        assertEquals(listOf(card.id), viewModel.uiState.value.cards.map { boardCard -> boardCard.id })
+        assertEquals(emptyList(), transport.sentMessages.filterIsInstance<ClientMessage.Mutation>())
+    }
+
+    @Test
     fun `delete refused because someone else took the card says who has it`() = runTest {
         val viewModel = startedViewModel()
         viewModel.addCard(visibleCenter, CardType.TEXT)
@@ -591,7 +635,7 @@ class BoardViewModelTest {
     }
 
     @Test
-    fun `list title changed after the list was deleted is not sent and shows no message`() = runTest {
+    fun `list title changed after the list was deleted is not sent and shows no other message`() = runTest {
         val viewModel = startedViewModel()
         viewModel.addCard(visibleCenter, CardType.LIST)
         val list = viewModel.uiState.value.cards.first()
@@ -607,7 +651,7 @@ class BoardViewModelTest {
             mutation.operation
         }
         assertEquals(emptyList(), sentOperations.filterIsInstance<BoardOperation.SetCardTitle>())
-        assertNull(viewModel.uiState.value.message)
+        assertEquals(BoardMessage(R.string.card_deleted, deletedCardId = list.id), viewModel.uiState.value.message)
     }
 
     @Test

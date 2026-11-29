@@ -311,6 +311,7 @@ Operations are the only way to change the board. They are sent inside `mutation`
 | `card.setColor` | `cardId`, `color` (`YELLOW` / `PINK` / `BLUE` / `GREEN`) | Any card type; no lock, last write wins ([D29](decisions.md#d29)) |
 | `card.setTitle` | `cardId`, `title` | List cards only; at most 100 characters ([D50](decisions.md#d50)); no lock needed, last write wins ([D51](decisions.md#d51)) |
 | `card.delete` | `cardId` | Refused with `LOCKED` while another phone holds a valid lock on the card, for editing or moving ([S4](decisions.md#s4), [D45](decisions.md#d45)); soft delete |
+| `card.restore` | `cardId`; `card` is added by the server | Undo of a deletion ([D59](decisions.md#d59)). The phone sends only `cardId`; the server takes the deleted card with its strokes and items from the database and broadcasts it in `card`. Refused with `NOT_FOUND` when no deleted card has this ID (also when the card is on the board), `CARD_LIMIT` or `BOARD_STROKE_LIMIT` when there is no room; no lock needed |
 | `stroke.add` | `cardId`, `strokeId`, `points`, `color`, `width` | Drawing cards only; points are `[x, y]` pairs of whole numbers in card coordinates (0–200); width 1–20; no lock needed ([S3](decisions.md#s3)); limits in [D50](decisions.md#d50) |
 | `stroke.delete` | `cardId`, `strokeId` | Deleting an already deleted stroke is ignored ([S3](decisions.md#s3)) |
 | `item.add` | `cardId`, `itemId`, `text`, `sortKey` | List cards only; at most 50 items and 200 characters ([D50](decisions.md#d50)); the sort key must be valid for the fractional indexing library ([D53](decisions.md#d53)) and at most 100 characters long ([D54](decisions.md#d54)); no lock needed |
@@ -319,7 +320,7 @@ Operations are the only way to change the board. They are sent inside `mutation`
 | `item.move` | `cardId`, `itemId`, `sortKey` | New fractional key between the new neighbours ([D20](decisions.md#d20)), sent once when the item is dropped ([D55](decisions.md#d55)); the key must be valid and at most 100 characters long ([D53](decisions.md#d53), [D54](decisions.md#d54)); no lock needed; last write wins; moving an already deleted item is ignored |
 | `item.delete` | `cardId`, `itemId` | Soft delete; deleting an already deleted item is ignored |
 
-**z-order:** a card's `z` is set by the server to the `seq` of its last `card.add` or `card.move` ([D7](decisions.md#d7)).
+**z-order:** a card's `z` is set by the server to the `seq` of its last `card.add`, `card.move` or `card.restore` ([D7](decisions.md#d7)).
 
 Example – adding a stroke:
 

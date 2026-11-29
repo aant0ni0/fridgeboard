@@ -38,6 +38,8 @@ object BoardRules {
 
         is BoardOperation.DeleteCard -> rejectIfMissing(board, operation.cardId)
 
+        is BoardOperation.RestoreCard -> restoreRejectionReason(board, operation)
+
         is BoardOperation.AddStroke -> strokeRejectionReason(board, operation)
 
         is BoardOperation.DeleteStroke -> strokeDeletionRejectionReason(board, operation)
@@ -90,6 +92,8 @@ object BoardRules {
             is BoardOperation.SetCardColor -> board.updateCard(operation.cardId) { card ->
                 card.copy(color = operation.color)
             }
+
+            is BoardOperation.RestoreCard -> restoreCard(board, operation, sequenceNumber)
 
             is BoardOperation.DeleteCard -> board.copy(
                 cards = board.cards.filterNot { card -> card.id == operation.cardId },
@@ -201,6 +205,28 @@ object BoardRules {
     private fun isOnCard(point: StrokePoint): Boolean {
         val cardSize = CARD_SIZE.toInt()
         return point.x in 0..cardSize && point.y in 0..cardSize
+    }
+
+    // Without the card (on the phone, before the server sends it) only the free place on the board is checked.
+    private fun restoreRejectionReason(board: BoardState, operation: BoardOperation.RestoreCard): RejectionReason? {
+        if (board.hasCard(operation.cardId)) return RejectionReason.INVALID
+        if (board.cards.size >= MAX_CARDS) return RejectionReason.CARD_LIMIT
+
+        val card = operation.card ?: return null
+        if (card.id != operation.cardId) return RejectionReason.INVALID
+        if (board.strokeCount() + card.strokes.size > MAX_STROKES_PER_BOARD) return RejectionReason.BOARD_STROKE_LIMIT
+        return null
+    }
+
+    // The card comes back on top, like a moved card, so it goes to the end of the list (D7, D59).
+    private fun restoreCard(
+        board: BoardState,
+        operation: BoardOperation.RestoreCard,
+        sequenceNumber: Long,
+    ): BoardState {
+        val card = operation.card ?: return board
+        val cardOnTop = card.copy(z = sequenceNumber)
+        return board.copy(cards = board.cards + cardOnTop)
     }
 
     private fun BoardState.hasStroke(strokeId: String): Boolean =

@@ -145,7 +145,7 @@ Stage 4 finished early, so stage 5 is larger. It is split into one branch and Pu
 ### Part B – Leaving the house, undo and fixes (`feat/house-and-undo`)
 
 - [x] **5.1a Leave the house** – "Leave house" with a confirmation; the server revokes the phone's token, and the app forgets the token and the saved board and goes back to Join / Create ([D58](decisions.md#d58))
-- [ ] **5.1b Undo and a trash bin for deleting** – "Card deleted · Undo" in a snackbar (deletes are soft, [S4](decisions.md#s4)); while a card is dragged a trash icon appears, and dropping the card on it deletes it. The server rule from 3.5 stays the same
+- [x] **5.1b Undo and a trash bin for deleting** – "Card deleted · Undo" in a snackbar (deletes are soft, [S4](decisions.md#s4); `card.restore`, [D59](decisions.md#d59)); while a card is dragged a trash icon appears, and dropping the card on it deletes it. The server rule from 3.5 stays the same
 - [ ] **5.2 Bug fixes** – a live stroke preview left behind when a full drawing refuses the stroke; moving the lock rules out of `HouseRoom` into their own class, as it has grown large
 
 ### Part C – Cloud (`feat/cloud`)

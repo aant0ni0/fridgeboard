@@ -16,6 +16,7 @@ import com.fridgeboard.shared.board.sortKeyBetween
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFails
+import kotlin.test.assertNull
 import kotlin.uuid.Uuid
 import kotlinx.coroutines.test.runTest
 import org.jetbrains.exposed.v1.jdbc.insert
@@ -188,6 +189,28 @@ class PostgresBoardRepositoryTest {
         val savedBoard = repository.loadBoard(houseId)
 
         assertEquals(board, savedBoard.board)
+    }
+
+    @Test
+    fun `restored drawing comes back with its strokes`() = runTest {
+        val drawingId = Uuid.random().toString()
+        save(sequenceNumber = 1, annaId, mutationId = 1, addCard(drawingId, CardType.DRAWING))
+        save(sequenceNumber = 2, annaId, mutationId = 2, addStroke(drawingId))
+        val drawingBeforeDeleting = board.cards.single()
+        save(sequenceNumber = 3, annaId, mutationId = 3, BoardOperation.DeleteCard(drawingId))
+
+        val deletedCard = repository.loadDeletedCard(houseId, drawingId)
+        save(sequenceNumber = 4, annaId, mutationId = 4, BoardOperation.RestoreCard(drawingId, deletedCard))
+
+        assertEquals(drawingBeforeDeleting, deletedCard)
+        assertEquals(board, repository.loadBoard(houseId).board)
+    }
+
+    @Test
+    fun `card on the board is not a deleted card`() = runTest {
+        save(sequenceNumber = 1, annaId, mutationId = 1, addCard(milkId))
+
+        assertNull(repository.loadDeletedCard(houseId, milkId))
     }
 
     @Test

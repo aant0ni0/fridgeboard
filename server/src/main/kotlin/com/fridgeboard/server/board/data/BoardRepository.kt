@@ -2,6 +2,7 @@ package com.fridgeboard.server.board.data
 
 import com.fridgeboard.shared.board.BoardOperation
 import com.fridgeboard.shared.board.BoardState
+import com.fridgeboard.shared.board.Card
 
 data class LoggedOperation(
     val sequenceNumber: Long,
@@ -22,4 +23,7 @@ interface BoardRepository {
     suspend fun save(houseId: String, loggedOperation: LoggedOperation, updatedBoard: BoardState)
 
     suspend fun loadOperationsAfter(houseId: String, sequenceNumber: Long): List<LoggedOperation>
+
+    // A deleted card is only marked as deleted, so it can be restored with its strokes and items (S4, D59).
+    suspend fun loadDeletedCard(houseId: String, cardId: String): Card?
 }

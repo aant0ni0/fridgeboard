@@ -459,6 +459,34 @@ class HouseRoomTest {
     }
 
     @Test
+    fun `restored card is taken from the database and sent to everyone`() = runTest {
+        val room = roomWithMilkCard()
+        val annaOutbox = joinedOutbox(room, clientId = "anna")
+        val benOutbox = joinedOutbox(room, clientId = "ben")
+        room.receive("anna", ClientMessage.Mutation(1, BoardOperation.SetCardColor("milk", CardColor.BLUE)))
+        room.receive("anna", ClientMessage.Mutation(2, BoardOperation.DeleteCard("milk")))
+        benOutbox.receivedMessages()
+
+        room.receive("anna", ClientMessage.Mutation(3, BoardOperation.RestoreCard("milk")))
+
+        val accepted = assertIs<ServerMessage.OperationAccepted>(benOutbox.receivedMessages().single())
+        val restore = assertIs<BoardOperation.RestoreCard>(accepted.operation)
+        assertEquals(CardColor.BLUE, restore.card?.color)
+        assertIs<ServerMessage.OperationAccepted>(annaOutbox.receivedMessages().last())
+    }
+
+    @Test
+    fun `card that was never deleted cannot be restored`() = runTest {
+        val room = HouseRoom.load(HOUSE_ID, boardRepository)
+        val annaOutbox = joinedOutbox(room, clientId = "anna")
+
+        room.receive("anna", ClientMessage.Mutation(1, BoardOperation.RestoreCard("missing")))
+
+        val rejected = assertIs<ServerMessage.MutationRejected>(annaOutbox.receivedMessages().single())
+        assertEquals(RejectionReason.NOT_FOUND, rejected.reason)
+    }
+
+    @Test
     fun `dragged card position reaches the other phones but not the one dragging it`() = runTest {
         val room = roomWithMilkCard()
         val annaOutbox = joinedOutbox(room, clientId = "anna")

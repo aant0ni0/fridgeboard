@@ -18,6 +18,16 @@ object CardDao {
         .orderBy(CardTable.z)
         .map { row -> row.toCard() }
 
+    fun loadDeletedCard(boardId: Uuid, cardId: String): Card? {
+        val row = CardTable
+            .selectAll()
+            .where {
+                (CardTable.boardId eq boardId) and (CardTable.id eq Uuid.parse(cardId)) and (CardTable.deleted eq true)
+            }
+            .singleOrNull()
+        return row?.toCard()
+    }
+
     fun upsertCard(boardId: Uuid, card: Card) {
         CardTable.upsert { row ->
             row[CardTable.id] = Uuid.parse(card.id)

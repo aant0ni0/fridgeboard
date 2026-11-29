@@ -89,6 +89,7 @@ This document records every significant technical decision made for Fridgeboard:
 | [D56](#d56) | A large stage is split into parts, with one branch and one Pull Request per part | Accepted |
 | [D57](#d57) | The second level of the convergence test is an integration test; an end-to-end test goes through the app's screens | Accepted |
 | [D58](#d58) | Leaving a house revokes the phone's token on the server; the phone forgets its data only after that | Accepted |
+| [D59](#d59) | Undo after deleting a card sends `card.restore` with the card's ID; the server restores the card from its database | Accepted |
 
 ---
 
@@ -905,3 +906,15 @@ Server repositories sit behind interfaces (e.g. `OperationRepository`) with a Po
 - **Why:** Clearing only the app would leave a valid token on the server. Revoking a token on the server right away is the standard for logging out ([RFC 7009](https://www.rfc-editor.org/info/rfc7009)), and here it is simple, because the server checks every token in the database ([D34](#d34)). `POST` matches the revocation endpoint of RFC 7009 and the existing `POST /api/houses/join`.
 - **Rejected:** leaving only on the phone (the token stays valid and the member stays in the house); leaving offline and revoking the token later (a stored token to send after the reconnect, more code and state for a rare action); deleting the house with its last member (deletes a board someone may come back to).
 - **Revisit when:** user accounts are added, or one person can be a member of several houses.
+
+### D59
+
+**Deleting a card happens at once for everyone, and a snackbar "Card deleted · Undo" lets the person who deleted it bring it back. Undo sends a new operation, `card.restore`, with only the card's ID. The server takes the card from its database, where it was only marked as deleted ([S4](#s4)), checks it and sends the whole card to everyone.**
+
+- A card can also be deleted by dropping it on a trash bin that shows at the bottom of the screen while a card is dragged. It gives the same Undo.
+- The card comes back with the same ID, its strokes and its list items, on top of the others (its `z` is the `seq` of the restore, like a move, [D7](#d7)).
+- The server refuses the restore when no deleted card has this ID (`NOT_FOUND`, also for a card that is on the board, because the database holds it as not deleted), or when the board has no room for the card or its strokes (`CARD_LIMIT`, `BOARD_STROKE_LIMIT`). The app then shows the reason.
+- The phone's `card.restore` has no card in it, so it changes nothing on the phone until the server answers; the card shows up a moment later. The server always takes the card from the database, never from the phone, so a phone cannot slip in content that breaks the limits.
+- Only the phone that deleted the card offers Undo, and only while the snackbar is shown. A refused deletion hides the snackbar, because its message replaces it.
+- **Why:** On a shared board a deletion must be visible to everyone at once. The usual Material pattern is to act at once and offer Undo in a snackbar instead of asking first ([Material snackbars](https://material.io/components/snackbars), [Android](https://developer.android.com/training/snackbar/action)). A message from a phone may have at most 16 KB ([D35](#d35)), but a drawing card can have hundreds of kilobytes, so the phone cannot send the card back; the database still holds it.
+- **Rejected:** sending the whole card from the phone (does not fit in one message for drawings; raising the limit would weaken [D35](#d35)); keeping recently deleted cards in the server's memory (lost on a restart, and the database already holds them); sending the deletion only after the snackbar is gone (the others keep seeing the card and may open it, and the late deletion may be refused, so the card "comes back" with an error); keeping deleted cards on the board with a flag (changes the board model everywhere, and the board grows with deleted cards).
