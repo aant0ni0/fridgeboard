@@ -22,8 +22,10 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.wrapContentSize
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.ContainedLoadingIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -62,6 +64,9 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Density
@@ -140,19 +145,23 @@ fun BoardScreen(inviteCode: String, viewModel: BoardViewModel = hiltViewModel())
                 .clip(RoundedCornerShape(20.dp))
                 .fridgeDoorFinish(),
         ) {
-            Board(
-                cards = uiState.cards,
-                cardUserNames = uiState.cardUserNames,
-                strokesBeingDrawn = uiState.strokesBeingDrawn,
-                isReadOnly = uiState.isReadOnly,
-                onAddCard = viewModel::addCard,
-                onStartMovingCard = viewModel::startMovingCard,
-                onDragCard = viewModel::dragCard,
-                onMoveCard = viewModel::moveCard,
-                onCancelMovingCard = viewModel::cancelMovingCard,
-                onDeleteCard = viewModel::deleteCard,
-                onOpenCard = viewModel::openCard,
-            )
+            if (uiState.isLoading) {
+                BoardLoading()
+            } else {
+                Board(
+                    cards = uiState.cards,
+                    cardUserNames = uiState.cardUserNames,
+                    strokesBeingDrawn = uiState.strokesBeingDrawn,
+                    isReadOnly = uiState.isReadOnly,
+                    onAddCard = viewModel::addCard,
+                    onStartMovingCard = viewModel::startMovingCard,
+                    onDragCard = viewModel::dragCard,
+                    onMoveCard = viewModel::moveCard,
+                    onCancelMovingCard = viewModel::cancelMovingCard,
+                    onDeleteCard = viewModel::deleteCard,
+                    onOpenCard = viewModel::openCard,
+                )
+            }
         }
     }
 
@@ -222,6 +231,26 @@ private fun BoardHeader(onInvite: () -> Unit, onLeaveHouse: () -> Unit) {
             }
             HouseMenu(onLeaveHouse = onLeaveHouse)
         }
+    }
+}
+
+// Shown only while the phone has no board of the house at all (D68).
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun BoardLoading() {
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite },
+        verticalArrangement = Arrangement.spacedBy(16.dp, Alignment.CenterVertically),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        ContainedLoadingIndicator()
+        Text(
+            stringResource(R.string.loading_board),
+            style = MaterialTheme.typography.bodyLarge,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
     }
 }
 

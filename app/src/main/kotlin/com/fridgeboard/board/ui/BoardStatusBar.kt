@@ -23,6 +23,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -77,16 +78,26 @@ fun BoardStatusBar(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
+        val content = when {
+            !isReadOnly -> StatusBarContent.MEMBERS
+
+            // Also right after the connection opens, before the sync engine counts it as connected.
+            connectionState == ConnectionState.DISCONNECTED -> StatusBarContent.OFFLINE
+
+            else -> StatusBarContent.CONNECTING
+        }
         AnimatedContent(
-            targetState = isReadOnly,
+            targetState = content,
             modifier = Modifier.weight(1f),
             transitionSpec = { fadeIn(tween(180)) togetherWith fadeOut(tween(120)) },
             label = "connection status",
-        ) { showOffline ->
-            if (showOffline) {
-                OfflineBadge()
-            } else {
-                Row(
+        ) { shownContent ->
+            when (shownContent) {
+                StatusBarContent.CONNECTING -> ConnectingBadge()
+
+                StatusBarContent.OFFLINE -> OfflineBadge()
+
+                StatusBarContent.MEMBERS -> Row(
                     modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
                     horizontalArrangement = Arrangement.spacedBy(16.dp),
                     verticalAlignment = Alignment.CenterVertically,
@@ -105,6 +116,25 @@ fun BoardStatusBar(
     }
     if (BuildConfig.DEBUG && isDiagnosticsShown) {
         DiagnosticsDialog(connectionState, syncStatus, onClose = { isDiagnosticsShown = false })
+    }
+}
+
+private enum class StatusBarContent { MEMBERS, CONNECTING, OFFLINE }
+
+@Composable
+private fun ConnectingBadge() {
+    // Not announced: without a network it alternates with the offline badge on every attempt.
+    Row(
+        modifier = Modifier.semantics(mergeDescendants = true) {},
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
+        Text(
+            text = stringResource(R.string.connecting),
+            style = MaterialTheme.typography.labelLarge,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
     }
 }
 

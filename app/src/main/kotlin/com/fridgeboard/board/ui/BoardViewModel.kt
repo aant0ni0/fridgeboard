@@ -54,6 +54,7 @@ data class BoardUiState(
     val strokesBeingDrawn: Map<String, List<Stroke>> = emptyMap(),
     val onlineNames: List<String> = emptyList(),
     val isReadOnly: Boolean = true,
+    val isLoading: Boolean = true,
     val connectionState: ConnectionState = ConnectionState.DISCONNECTED,
     val syncStatus: SyncStatus = SyncStatus(),
 )
@@ -514,6 +515,7 @@ class BoardViewModel @Inject constructor(private val boardRepository: BoardRepos
             strokesBeingDrawn = presence.strokesBeingDrawn,
             onlineNames = presence.onlineNames,
             isReadOnly = isReadOnly(diagnostics.syncStatus),
+            isLoading = !diagnostics.syncStatus.isBoardLoaded,
             connectionState = diagnostics.connectionState,
             syncStatus = diagnostics.syncStatus,
         )
