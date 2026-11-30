@@ -14,6 +14,7 @@ import com.fridgeboard.shared.protocol.CreateHouseResponse
 import com.fridgeboard.shared.protocol.JoinHouseRequest
 import com.fridgeboard.shared.protocol.JoinHouseResponse
 import com.fridgeboard.shared.protocol.LockPurpose
+import com.fridgeboard.shared.protocol.PROTOCOL_VERSION
 import com.fridgeboard.shared.protocol.ProtocolErrorCode
 import com.fridgeboard.shared.protocol.ServerMessage
 import io.ktor.client.HttpClient
@@ -165,10 +166,24 @@ class BoardSocketRoutesTest {
         val house = createHouse(client)
 
         client.webSocket("/ws", request = { bearerAuth(house.token) }) {
-            sendMessage(ClientMessage.Hello(clientId = "phone-1", lastSequenceNumber = 0))
+            sendMessage(ClientMessage.Hello(clientId = "phone-1", lastSequenceNumber = 0, PROTOCOL_VERSION))
 
             val error = assertIs<ServerMessage.Error>(receiveMessage())
             assertEquals(ProtocolErrorCode.INVALID_MESSAGE, error.code)
+            assertTrue(incoming.receiveCatching().isClosed)
+        }
+    }
+
+    @Test
+    fun `app older than the oldest supported protocol version is told to update`() = testApplication {
+        val client = startServer()
+        val house = createHouse(client)
+
+        client.webSocket("/ws", request = { bearerAuth(house.token) }) {
+            sendMessage(ClientMessage.Hello(clientId = Uuid.random().toString(), lastSequenceNumber = 0))
+
+            val error = assertIs<ServerMessage.Error>(receiveMessage())
+            assertEquals(ProtocolErrorCode.UPDATE_REQUIRED, error.code)
             assertTrue(incoming.receiveCatching().isClosed)
         }
     }
@@ -319,7 +334,7 @@ private suspend fun DefaultClientWebSocketSession.sayHello(
     clientId: String = Uuid.random().toString(),
     lastSequenceNumber: Long = 0,
 ) {
-    val hello = ClientMessage.Hello(clientId, lastSequenceNumber)
+    val hello = ClientMessage.Hello(clientId, lastSequenceNumber, PROTOCOL_VERSION)
     sendMessage(hello)
 }
 

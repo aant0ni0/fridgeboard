@@ -47,6 +47,8 @@ Hold a card to move it. Pinch to zoom.</string>
     <string name="view_only_without_connection">Offline · View only</string>
     <string name="connecting">Connecting…</string>
     <string name="loading_board">Loading your fridge…</string>
+    <string name="update_required_title">Update Fridgeboard</string>
+    <string name="update_required_message">This version no longer works. Install the latest one to get back to your fridge.</string>
     <string name="house_title">Your shared fridge door</string>
     <string name="tab_join">Join</string>
     <string name="tab_create">Create</string>

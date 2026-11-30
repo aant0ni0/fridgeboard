@@ -19,11 +19,13 @@ import kotlinx.coroutines.launch
 @Singleton
 class BoardConnectionKeeper(
     private val connectAndWaitUntilClosed: suspend () -> Unit,
+    private val isUpdateRequired: () -> Boolean = { false },
     private val timeSource: TimeSource = TimeSource.Monotonic,
 ) {
     @Inject
     constructor(boardRepository: BoardRepository) : this(
         connectAndWaitUntilClosed = { boardRepository.connectAndWaitUntilClosed() },
+        isUpdateRequired = { boardRepository.isUpdateRequired.value },
     )
 
     fun start(app: LifecycleOwner) {
@@ -51,7 +53,8 @@ class BoardConnectionKeeper(
 
     private suspend fun reconnectForever() {
         val backoff = ReconnectBackoff()
-        while (true) {
+        // Every next try would be refused the same way, so only an updated app connects again (D72).
+        while (!isUpdateRequired()) {
             val connectionStart = timeSource.markNow()
             connectAndWaitUntilClosed()
             if (connectionStart.elapsedNow() >= SyncTimings.STABLE_CONNECTION_TIME) {

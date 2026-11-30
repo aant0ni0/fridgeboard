@@ -6,9 +6,12 @@ import com.fridgeboard.shared.board.BoardOperation
 import com.fridgeboard.shared.board.CardColor
 import com.fridgeboard.shared.board.CardType
 import com.fridgeboard.shared.board.RejectionReason
+import com.fridgeboard.shared.protocol.ProtocolErrorCode
 import io.ktor.http.HttpStatusCode
+import io.ktor.server.testing.testApplication
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlinx.coroutines.launch
@@ -60,6 +63,24 @@ class BoardRepositoryTest {
         assertTrue(boardRepository.state.value.cards.isEmpty())
         assertEquals(0, boardRepository.syncStatus.value.pendingMutationCount)
         assertTrue(boardDao.getCards().isEmpty())
+    }
+
+    @Test
+    fun `server refusing this version of the app makes it ask for an update`() = testApplication {
+        val boardRepository = boardRepositoryRefusedWith(ProtocolErrorCode.UPDATE_REQUIRED)
+
+        boardRepository.connectAndWaitUntilClosed()
+
+        assertTrue(boardRepository.isUpdateRequired.value)
+    }
+
+    @Test
+    fun `other protocol error does not ask for an update`() = testApplication {
+        val boardRepository = boardRepositoryRefusedWith(ProtocolErrorCode.INVALID_MESSAGE)
+
+        boardRepository.connectAndWaitUntilClosed()
+
+        assertFalse(boardRepository.isUpdateRequired.value)
     }
 
     @Test

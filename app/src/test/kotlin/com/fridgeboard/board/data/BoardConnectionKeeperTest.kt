@@ -46,6 +46,30 @@ class BoardConnectionKeeperTest {
     }
 
     @Test
+    fun `app the server refuses as too old stops connecting, also after coming back`() = runTest {
+        var attemptCount = 0
+        var isUpdateRequired = false
+        val keeper = BoardConnectionKeeper(
+            connectAndWaitUntilClosed = {
+                attemptCount++
+                isUpdateRequired = true
+            },
+            isUpdateRequired = { isUpdateRequired },
+            timeSource = testScheduler.timeSource,
+        )
+        val app = appShowing(keeper)
+
+        advanceTimeBy(30.seconds)
+        app.currentState = Lifecycle.State.CREATED
+        advanceTimeBy(6.seconds)
+        app.currentState = Lifecycle.State.STARTED
+        advanceTimeBy(30.seconds)
+
+        assertEquals(1, attemptCount)
+        app.currentState = Lifecycle.State.DESTROYED
+    }
+
+    @Test
     fun `connection that closes at once makes the waits grow`() = runTest {
         var attemptCount = 0
         val keeper = keeper { attemptCount++ }

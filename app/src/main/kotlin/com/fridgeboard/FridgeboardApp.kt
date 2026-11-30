@@ -14,5 +14,6 @@ fun FridgeboardApp(viewModel: MainViewModel = hiltViewModel()) {
         MainUiState.Loading -> Unit
         MainUiState.NoHouse -> HouseScreen()
         MainUiState.InHouse -> BoardScreen()
+        MainUiState.UpdateRequired -> UpdateRequiredScreen()
     }
 }

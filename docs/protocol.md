@@ -129,10 +129,10 @@ sequenceDiagram
 The first message after the connection opens.
 
 ```json
-{ "type": "hello", "clientId": "e5f6…", "lastSeq": 120 }
+{ "type": "hello", "clientId": "e5f6…", "lastSeq": 120, "protocolVersion": 1 }
 ```
 
-`lastSeq` is `0` for a device that has never synced.
+`lastSeq` is `0` for a device that has never synced. `protocolVersion` is the version of this protocol the app speaks; a missing value counts as `0`. An app older than the oldest version the server supports gets the `UPDATE_REQUIRED` [error](#error) ([D72](decisions.md#d72)).
 
 ### `mutation`
 
@@ -294,10 +294,16 @@ Forwarded to everyone except the sender, with the sender's `memberId` added. `st
 
 ### `error`
 
-A protocol violation: a message that cannot be read, a first message that is not `hello`, or a `clientId` or `cardId` that is not a UUID. The server sends this and closes the connection; the app reconnects and starts over with `hello`. A gap in `mutationId` is not an error ([D31](decisions.md#d31)).
+`INVALID_MESSAGE` means a protocol violation: a message that cannot be read, a first message that is not `hello`, or a `clientId` or `cardId` that is not a UUID. The server sends this and closes the connection; the app reconnects and starts over with `hello`. A gap in `mutationId` is not an error ([D31](decisions.md#d31)).
 
 ```json
 { "type": "error", "code": "INVALID_MESSAGE" }
+```
+
+`UPDATE_REQUIRED` means the `protocolVersion` in `hello` is older than the oldest version the server supports. The server sends this and closes the connection; the app does not reconnect and asks the user to install a newer version ([D72](decisions.md#d72)).
+
+```json
+{ "type": "error", "code": "UPDATE_REQUIRED" }
 ```
 
 ## 6. Operations

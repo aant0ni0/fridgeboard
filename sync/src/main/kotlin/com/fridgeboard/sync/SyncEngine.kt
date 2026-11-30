@@ -11,6 +11,7 @@ import com.fridgeboard.shared.protocol.ClientMessage
 import com.fridgeboard.shared.protocol.HeldLock
 import com.fridgeboard.shared.protocol.LockPurpose
 import com.fridgeboard.shared.protocol.OnlineMember
+import com.fridgeboard.shared.protocol.PROTOCOL_VERSION
 import com.fridgeboard.shared.protocol.ServerMessage
 import com.fridgeboard.shared.protocol.SyncTimings
 import com.fridgeboard.shared.protocol.requiredLockPurpose
@@ -187,7 +188,7 @@ class SyncEngine(
     suspend fun onConnected() {
         mutex.withLock {
             isConnected = true
-            transport.send(ClientMessage.Hello(clientId, lastSequenceNumber))
+            transport.send(ClientMessage.Hello(clientId, lastSequenceNumber, PROTOCOL_VERSION))
             // The server released this phone's locks when it disconnected, so they are taken again before the changes.
             for ((cardId, purpose) in requestedLockPurposeByCardId) {
                 transport.send(ClientMessage.AcquireLock(cardId, purpose))

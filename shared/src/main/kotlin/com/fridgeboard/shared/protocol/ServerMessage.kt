@@ -89,6 +89,7 @@ sealed interface ServerMessage {
 @Serializable
 enum class ProtocolErrorCode {
     INVALID_MESSAGE,
+    UPDATE_REQUIRED,
 }
 
 @Serializable
