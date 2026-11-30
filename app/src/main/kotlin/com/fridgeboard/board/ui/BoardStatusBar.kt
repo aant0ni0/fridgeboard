@@ -47,6 +47,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.fridgeboard.BuildConfig
@@ -99,7 +100,7 @@ fun BoardStatusBar(
 
                 StatusBarContent.MEMBERS -> Row(
                     modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(16.dp),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     for (name in onlineNames) {
@@ -175,10 +176,11 @@ private fun MemberMagnet(name: String) {
     }.uppercase()
     val color = MagnetColors[name.hashCode().mod(MagnetColors.size)]
     val description = stringResource(R.string.member_online, name)
-    Row(
+    // The name sits under the magnet, so many members fit in one row.
+    Column(
         modifier = Modifier.clearAndSetSemantics { contentDescription = description },
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(2.dp),
     ) {
         Box(
             contentAlignment = Alignment.Center,
@@ -192,10 +194,11 @@ private fun MemberMagnet(name: String) {
         }
         Text(
             text = name,
-            style = MaterialTheme.typography.labelMedium,
+            style = MaterialTheme.typography.labelSmall,
+            textAlign = TextAlign.Center,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.widthIn(max = 120.dp),
+            modifier = Modifier.widthIn(max = 64.dp),
         )
     }
 }
