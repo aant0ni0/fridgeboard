@@ -13,6 +13,7 @@ import com.fridgeboard.shared.protocol.ClientMessage
 import com.fridgeboard.shared.protocol.HeldLock
 import com.fridgeboard.shared.protocol.LockPurpose
 import com.fridgeboard.shared.protocol.OnlineMember
+import com.fridgeboard.shared.protocol.PROTOCOL_VERSION
 import com.fridgeboard.shared.protocol.SequencedOperation
 import com.fridgeboard.shared.protocol.ServerMessage
 import kotlin.test.Test
@@ -52,7 +53,10 @@ class SyncEngineTest {
 
         engine.onConnected()
 
-        val expected = listOf(ClientMessage.Hello(CLIENT_ID, 0), ClientMessage.Mutation(1, addCard("milk")))
+        val expected = listOf(
+            ClientMessage.Hello(CLIENT_ID, 0, PROTOCOL_VERSION),
+            ClientMessage.Mutation(1, addCard("milk")),
+        )
         assertEquals(expected, transport.sentMessages)
     }
 
@@ -80,7 +84,7 @@ class SyncEngineTest {
             SyncStatus(lastSequenceNumber = 0, pendingMutationCount = 0, isConnected = true),
             engine.status.value,
         )
-        assertEquals(listOf<ClientMessage>(ClientMessage.Hello(CLIENT_ID, 0)), transport.sentMessages)
+        assertEquals(listOf<ClientMessage>(ClientMessage.Hello(CLIENT_ID, 0, PROTOCOL_VERSION)), transport.sentMessages)
     }
 
     @Test
@@ -166,7 +170,7 @@ class SyncEngineTest {
         engine.onConnected()
 
         assertEquals(
-            listOf<ClientMessage>(ClientMessage.Hello(CLIENT_ID, lastSequenceNumber = 1)),
+            listOf<ClientMessage>(ClientMessage.Hello(CLIENT_ID, lastSequenceNumber = 1, PROTOCOL_VERSION)),
             transport.sentMessages,
         )
     }
@@ -180,7 +184,7 @@ class SyncEngineTest {
         engine.onConnected()
 
         val expected = listOf(
-            ClientMessage.Hello(CLIENT_ID, lastSequenceNumber = 0),
+            ClientMessage.Hello(CLIENT_ID, lastSequenceNumber = 0, PROTOCOL_VERSION),
             ClientMessage.Mutation(1, addCard("milk")),
             ClientMessage.Mutation(2, addCard("eggs")),
         )
@@ -198,7 +202,7 @@ class SyncEngineTest {
         engine.onConnected()
 
         val expected = listOf(
-            ClientMessage.Hello(CLIENT_ID, lastSequenceNumber = 1),
+            ClientMessage.Hello(CLIENT_ID, lastSequenceNumber = 1, PROTOCOL_VERSION),
             ClientMessage.Mutation(2, addCard("eggs")),
         )
         assertEquals(expected, transport.sentMessages)
@@ -216,7 +220,7 @@ class SyncEngineTest {
 
         assertEquals(listOf("new"), visibleCardIds())
         assertEquals(
-            listOf<ClientMessage>(ClientMessage.Hello(CLIENT_ID, lastSequenceNumber = 7)),
+            listOf<ClientMessage>(ClientMessage.Hello(CLIENT_ID, lastSequenceNumber = 7, PROTOCOL_VERSION)),
             transport.sentMessages,
         )
     }
@@ -230,7 +234,7 @@ class SyncEngineTest {
 
         assertEquals(listOf("eggs"), visibleCardIds())
         assertEquals(
-            listOf<ClientMessage>(ClientMessage.Hello(CLIENT_ID, lastSequenceNumber = 7)),
+            listOf<ClientMessage>(ClientMessage.Hello(CLIENT_ID, lastSequenceNumber = 7, PROTOCOL_VERSION)),
             transport.sentMessages,
         )
     }
@@ -315,7 +319,7 @@ class SyncEngineTest {
         engine.onConnected()
 
         val expected = listOf(
-            ClientMessage.Hello(CLIENT_ID, 0),
+            ClientMessage.Hello(CLIENT_ID, 0, PROTOCOL_VERSION),
             ClientMessage.AcquireLock("milk", LockPurpose.EDIT_TEXT),
             ClientMessage.Mutation(1, addCard("milk")),
             ClientMessage.Mutation(2, BoardOperation.SetCardText("milk", "2 l")),
@@ -333,7 +337,7 @@ class SyncEngineTest {
         engine.onConnected()
 
         val expected = listOf(
-            ClientMessage.Hello(CLIENT_ID, 0),
+            ClientMessage.Hello(CLIENT_ID, 0, PROTOCOL_VERSION),
             ClientMessage.Mutation(1, addCard("milk")),
             ClientMessage.AcquireLock("milk", LockPurpose.MOVE),
             ClientMessage.Mutation(2, BoardOperation.MoveCard("milk", x = 10f, y = 20f)),
@@ -365,7 +369,7 @@ class SyncEngineTest {
 
         engine.onConnected()
 
-        assertEquals(listOf<ClientMessage>(ClientMessage.Hello(CLIENT_ID, 0)), transport.sentMessages)
+        assertEquals(listOf<ClientMessage>(ClientMessage.Hello(CLIENT_ID, 0, PROTOCOL_VERSION)), transport.sentMessages)
     }
 
     @Test

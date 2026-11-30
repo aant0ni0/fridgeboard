@@ -1061,3 +1061,16 @@ Server repositories sit behind interfaces (e.g. `OperationRepository`) with a Po
 - WebSocket messages are not changed: an unknown kind of message is skipped, but a known message that cannot be read ends the connection, because skipping a change would leave the phone with a different board.
 - **Why:** the "tolerant reader" rule used for evolving APIs: clients tolerate new response fields, servers stay strict about their input. Without it an app released before `houseName` ([D70](#d70)) could not read the answer, although the server had already added the member.
 - **Accepted risk:** a typo in the name of an optional field passes silently instead of failing.
+
+### D72
+
+**`hello` carries the app's protocol version. The server refuses an app older than the oldest version it supports with the error `UPDATE_REQUIRED`, and the app then stops connecting and shows only an "Update needed" screen.**
+
+- The version is the number `PROTOCOL_VERSION` in `shared`, so the app and the server are built with the same value. A missing version counts as `0`, an app released before this change.
+- The version is raised, together with the server's oldest supported version, for a change older apps cannot read: a new or changed field or value in a WebSocket message they know, or a removed message. A new kind of server message does not raise it, because older apps skip it ([D71](#d71)).
+- The version is sent only in `hello`, so it is checked once per connection, before the phone joins the board.
+- The app remembers the refusal until it is restarted, does not reconnect, also not after coming back from the background, and shows a message without a link: the app is not in a store, so there is nothing to link to yet.
+- **Deploy order:** the server goes first. An older server cannot read the new `hello` and refuses it with `INVALID_MESSAGE`; the app then keeps reconnecting until the server is updated.
+- **Why:** the usual way to evolve a protocol: the client says which version it speaks and the server decides, as in an HTTP API version or a minimum supported app version. The WebSocket close codes have no code for "app too old", so the reason is sent as a message before closing.
+- **Rejected:** checking the version in every message (no gain, the connection is checked once); a link to a store (no store listing).
+- **Accepted risk:** apps built before this change do not know `UPDATE_REQUIRED`, so they stay "Offline" and keep reconnecting instead of showing the screen. They exist only on test phones and are rebuilt. A phone newer than the server is not handled; deploying the server first prevents it.

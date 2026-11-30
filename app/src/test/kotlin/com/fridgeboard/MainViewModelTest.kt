@@ -1,9 +1,13 @@
 package com.fridgeboard
 
+import com.fridgeboard.board.data.boardRepositoryRefusedWith
+import com.fridgeboard.board.data.boardRepositoryWithoutServer
 import com.fridgeboard.house.data.houseRepositoryAnswering
 import com.fridgeboard.house.data.respondJson
 import com.fridgeboard.shared.protocol.JoinHouseResponse
+import com.fridgeboard.shared.protocol.ProtocolErrorCode
 import io.ktor.http.HttpStatusCode
+import io.ktor.server.testing.testApplication
 import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
 import kotlin.test.Test
@@ -34,7 +38,7 @@ class MainViewModelTest {
     @Test
     fun `phone without a house shows the house screen`() = runTest {
         val repository = houseRepositoryAnswering { respondJson(HttpStatusCode.NotFound, "") }
-        val viewModel = MainViewModel(repository)
+        val viewModel = MainViewModel(repository, boardRepositoryWithoutServer(houseRepository = repository))
         backgroundScope.launch { viewModel.uiState.collect() }
 
         val state = viewModel.uiState.first { state -> state != MainUiState.Loading }
@@ -55,12 +59,24 @@ class MainViewModelTest {
         val repository = houseRepositoryAnswering {
             respondJson(HttpStatusCode.OK, Json.encodeToString(joinedHouse))
         }
-        val viewModel = MainViewModel(repository)
+        val viewModel = MainViewModel(repository, boardRepositoryWithoutServer(houseRepository = repository))
         backgroundScope.launch { viewModel.uiState.collect() }
 
         repository.joinHouse(inviteCode = "ABCD2345", displayName = "Ben")
 
         val state = viewModel.uiState.first { state -> state is MainUiState.InHouse }
         assertEquals(MainUiState.InHouse, state)
+    }
+
+    @Test
+    fun `app the server refuses as too old shows only the update screen`() = testApplication {
+        val houseRepository = houseRepositoryAnswering { respondJson(HttpStatusCode.NotFound, "") }
+        val boardRepository = boardRepositoryRefusedWith(ProtocolErrorCode.UPDATE_REQUIRED)
+        val viewModel = MainViewModel(houseRepository, boardRepository)
+
+        boardRepository.connectAndWaitUntilClosed()
+
+        val state = viewModel.uiState.first { state -> state != MainUiState.Loading }
+        assertEquals(MainUiState.UpdateRequired, state)
     }
 }

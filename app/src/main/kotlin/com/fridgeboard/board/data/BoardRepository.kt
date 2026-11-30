@@ -9,6 +9,7 @@ import com.fridgeboard.shared.board.Stroke
 import com.fridgeboard.shared.board.StrokeColor
 import com.fridgeboard.shared.board.StrokePoint
 import com.fridgeboard.shared.protocol.LockPurpose
+import com.fridgeboard.shared.protocol.ProtocolErrorCode
 import com.fridgeboard.shared.protocol.ServerMessage
 import com.fridgeboard.shared.protocol.SyncTimings
 import com.fridgeboard.sync.Rejection
@@ -21,6 +22,7 @@ import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.debounce
@@ -42,6 +44,10 @@ class BoardRepository @Inject constructor(
     // Taken when connecting, not read from the membership flow, which comes from a file and would hold back every
     // update of the board until it is read. Without a connection nobody's locks are known, so null shows no names.
     private val connectedMemberId = MutableStateFlow<String?>(null)
+
+    // Set when the server refuses this version of the app; it stays until the app is updated and restarted (D72).
+    private val mutableIsUpdateRequired = MutableStateFlow(false)
+    val isUpdateRequired: StateFlow<Boolean> = mutableIsUpdateRequired.asStateFlow()
 
     val state: StateFlow<BoardState> = syncEngine.visibleBoard
     val rejections: Flow<Rejection> = syncEngine.rejections
@@ -93,7 +99,10 @@ class BoardRepository @Inject constructor(
             webSocketTransport.connectAndWaitUntilClosed(
                 token = membership.token,
                 onConnected = { syncEngine.onConnected() },
-                onMessage = { message -> syncEngine.receive(message) },
+                onMessage = { message ->
+                    rememberIfUpdateRequired(message)
+                    syncEngine.receive(message)
+                },
             )
         } finally {
             withContext(NonCancellable) {
@@ -128,6 +137,12 @@ class BoardRepository @Inject constructor(
         connectedMemberId.value = null
         isSavedBoardRestored = false
         result
+    }
+
+    private fun rememberIfUpdateRequired(message: ServerMessage) {
+        if (message !is ServerMessage.Error) return
+        if (message.code != ProtocolErrorCode.UPDATE_REQUIRED) return
+        mutableIsUpdateRequired.value = true
     }
 
     private suspend fun restoreSavedBoardOnce(houseId: String) {

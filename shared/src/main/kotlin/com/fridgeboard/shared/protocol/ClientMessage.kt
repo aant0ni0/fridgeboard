@@ -10,7 +10,12 @@ import kotlinx.serialization.Serializable
 sealed interface ClientMessage {
     @Serializable
     @SerialName("hello")
-    data class Hello(val clientId: String, @SerialName("lastSeq") val lastSequenceNumber: Long) : ClientMessage
+    data class Hello(
+        val clientId: String,
+        @SerialName("lastSeq") val lastSequenceNumber: Long,
+        // Missing in the hello of an app released before the version was sent; such an app is too old (D72).
+        val protocolVersion: Int = 0,
+    ) : ClientMessage
 
     @Serializable
     @SerialName("mutation")

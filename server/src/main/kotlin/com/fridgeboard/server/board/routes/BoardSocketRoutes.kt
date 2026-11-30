@@ -28,6 +28,9 @@ import kotlinx.serialization.json.Json
 
 private const val OUTBOX_CAPACITY = 64
 
+// The oldest protocol version this server still understands. Apps sending an older one must be updated (D72).
+private const val MIN_SUPPORTED_PROTOCOL_VERSION = 1
+
 fun Route.boardSocketRoutes(houseRoomRegistry: HouseRoomRegistry) {
     authenticate(DEVICE_TOKEN_AUTHENTICATION) {
         webSocket("/ws") {
@@ -45,6 +48,7 @@ private suspend fun DefaultWebSocketServerSession.runBoardSession(
     val firstFrame = incoming.receiveCatching().getOrNull() ?: return
     val hello = readHello(firstFrame)
     if (hello == null) return closeWithInvalidMessage()
+    if (hello.protocolVersion < MIN_SUPPORTED_PROTOCOL_VERSION) return closeWithUpdateRequired()
 
     val outbox = Channel<ServerMessage>(OUTBOX_CAPACITY)
     val houseRoom = houseRoomRegistry.join(hello.clientId, member, hello.lastSequenceNumber, outbox) {
@@ -91,6 +95,11 @@ private suspend fun DefaultWebSocketServerSession.sendOutbox(outbox: ReceiveChan
 private suspend fun DefaultWebSocketServerSession.closeWithInvalidMessage() {
     sendServerMessage(ServerMessage.Error(ProtocolErrorCode.INVALID_MESSAGE))
     close(CloseReason(CloseReason.Codes.CANNOT_ACCEPT, "Invalid message"))
+}
+
+private suspend fun DefaultWebSocketServerSession.closeWithUpdateRequired() {
+    sendServerMessage(ServerMessage.Error(ProtocolErrorCode.UPDATE_REQUIRED))
+    close(CloseReason(CloseReason.Codes.CANNOT_ACCEPT, "Update required"))
 }
 
 private suspend fun DefaultWebSocketServerSession.sendServerMessage(message: ServerMessage) {
