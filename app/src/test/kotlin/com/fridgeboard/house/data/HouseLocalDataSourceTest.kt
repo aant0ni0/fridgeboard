@@ -35,6 +35,15 @@ class HouseLocalDataSourceTest {
     }
 
     @Test
+    fun `membership saved before the house name was sent is still read`() = runTest {
+        val savedBeforeHouseNames = """{"houseId":"house","memberId":"anna","inviteCode":"ABCD2345","token":"secret"}"""
+
+        val readMembership = MembershipSerializer.readFrom(savedBeforeHouseNames.byteInputStream())
+
+        assertEquals(membership.copy(houseName = null), readMembership)
+    }
+
+    @Test
     fun `file that cannot be read is reported as corrupted`() = runTest {
         val unreadableFile = "not a membership".byteInputStream()
 

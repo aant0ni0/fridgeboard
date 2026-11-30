@@ -8,6 +8,7 @@ import com.fridgeboard.R
 import com.fridgeboard.board.data.BoardRepository
 import com.fridgeboard.board.data.ConnectionState
 import com.fridgeboard.house.data.HouseFailure
+import com.fridgeboard.house.data.HouseRepository
 import com.fridgeboard.house.data.HouseResult
 import com.fridgeboard.shared.board.BoardOperation
 import com.fridgeboard.shared.board.BoardRules
@@ -34,6 +35,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
@@ -57,6 +59,9 @@ data class BoardUiState(
     val isLoading: Boolean = true,
     val connectionState: ConnectionState = ConnectionState.DISCONNECTED,
     val syncStatus: SyncStatus = SyncStatus(),
+    // Null until the membership is read, and on phones that joined before the server sent the name (D70).
+    val houseName: String? = null,
+    val inviteCode: String = "",
 )
 
 // What the others are doing right now: who uses which card, who is online and what they are drawing.
@@ -69,7 +74,10 @@ private data class BoardPresence(
 private data class Diagnostics(val connectionState: ConnectionState, val syncStatus: SyncStatus)
 
 @HiltViewModel
-class BoardViewModel @Inject constructor(private val boardRepository: BoardRepository) : ViewModel() {
+class BoardViewModel @Inject constructor(
+    private val boardRepository: BoardRepository,
+    houseRepository: HouseRepository,
+) : ViewModel() {
     private val openCardId = MutableStateFlow<String?>(null)
     private val message = MutableStateFlow<BoardMessage?>(null)
     private var cardIdWaitingForLock: String? = null
@@ -89,7 +97,7 @@ class BoardViewModel @Inject constructor(private val boardRepository: BoardRepos
         ::Diagnostics,
     )
 
-    val uiState: StateFlow<BoardUiState> = combine(
+    private val boardUiState = combine(
         boardRepository.state,
         openCardId,
         message,
@@ -97,6 +105,18 @@ class BoardViewModel @Inject constructor(private val boardRepository: BoardRepos
         diagnostics,
     ) { board, currentOpenCardId, currentMessage, currentPresence, currentDiagnostics ->
         toUiState(board, currentOpenCardId, currentMessage, currentPresence, currentDiagnostics)
+    }
+
+    // The house details come from the membership saved on the phone (D70).
+    val uiState: StateFlow<BoardUiState> = combine(
+        boardUiState,
+        // The board must not wait until the membership file is read.
+        houseRepository.membership.onStart { emit(null) },
+    ) { currentBoardUiState, membership ->
+        currentBoardUiState.copy(
+            houseName = membership?.houseName,
+            inviteCode = membership?.inviteCode.orEmpty(),
+        )
     }.stateIn(
         scope = viewModelScope,
         started = SharingStarted.WhileSubscribed(stopTimeoutMillis = 5_000),

@@ -68,7 +68,7 @@ This document records every significant technical decision made for Fridgeboard:
 | [D35](#d35) | Request body limit and per-address rate limits, IPv6 risk accepted | Amended by D36 |
 | [D36](#d36) | WebSocket message limit, `clientId` not tied to a member | Accepted |
 | [D37](#d37) | Server address from `local.properties`, emulator address by default | Accepted |
-| [D38](#d38) | Stable `datastore-tink`, keyset excluded from backups, invite code in the join response | Accepted |
+| [D38](#d38) | Stable `datastore-tink`, keyset excluded from backups, invite code in the join response | Amended by D70 |
 | [D39](#d39) | Invite code shown only on request, behind an "Invite" button | Amended by D69 |
 | [D40](#d40) | A new `clientId` for every launch of the app | Accepted |
 | [D41](#d41) | Reconnect wait shortens only after a stable connection | Accepted |
@@ -100,6 +100,8 @@ This document records every significant technical decision made for Fridgeboard:
 | [D67](#d67) | Lock rules live in `CardLocks`, owned by `HouseRoom` | Accepted |
 | [D68](#d68) | Loading indicator only until the phone has a board; saved board shows at once | Accepted |
 | [D69](#d69) | "Invite" in the house menu and on the empty fridge | Accepted |
+| [D70](#d70) | House name in the create and join responses, saved with the membership; the board screen reads it itself | Accepted |
+| [D71](#d71) | The app ignores unknown fields in HTTP answers; the server stays strict | Accepted |
 
 ---
 
@@ -676,6 +678,7 @@ Server repositories sit behind interfaces (e.g. `OperationRepository`) with a Po
 - `POST /api/houses/join` returns `inviteCode` (cleaned), so every member can show the code and invite others, not only the person who created the house.
 - **Why:** one source for the code on every phone; the server already knows the cleaned code, so the app does not repeat the cleaning rules.
 - **Rejected:** keeping the code only on the creator's phone (other members could not invite anyone).
+- **Amended by [D70](#d70):** the membership also stores the house name, which the create and join responses return.
 
 ### D39
 
@@ -1036,3 +1039,25 @@ Server repositories sit behind interfaces (e.g. `OperationRepository`) with a Po
 - The dialog with the code is the same as before; only the way to open it changes.
 - **Why:** Material keeps only frequently used actions visible in the top app bar and puts the rest in the overflow menu, most used first. Inviting is rare: when the house is new and when someone moves in. A new house has an empty fridge, so the button there is where inviting is needed most.
 - **Rejected:** a visible "Invite" button in the header (it would leave little room for the house name); an icon-only button (less clear than a label).
+
+### D70
+
+**The board header shows the name of the house. The server returns `houseName` in the create and join responses, and the phone saves it with the membership, like the invite code ([D38](#d38)).** Amends [D38](#d38).
+
+- The name is read from the server once, when the phone creates or joins the house. Every later start reads it from the phone, also without a network.
+- Phones that joined before this change have no saved name, so it is optional in the saved membership and the header then shows "Fridgeboard".
+- The board screen gets the name and the invite code from its own `BoardViewModel`, which reads the membership from `HouseRepository`. `MainViewModel` only chooses the screen and passes no data to it.
+- A long name is cut with "…" in the header.
+- **Why:** the same pattern as the invite code, so nothing new to learn. Google's architecture guidance gives each screen its own UI state from the data layer and passes only the minimum between screens.
+- **Rejected:** sending the name over the WebSocket with the board (it mixes house details with board sync and needs a connection); passing it through `MainViewModel` as a screen parameter (the screen router would carry data of the board header).
+- **Accepted risk:** the name cannot change; if renaming a house is added one day, phones need a way to refresh it.
+
+### D71
+
+**The app ignores fields it does not know in the server's HTTP answers (create, join). The server still refuses unknown fields in what it receives.**
+
+- Set once for the app's HTTP client: Ktor's default JSON settings with `ignoreUnknownKeys = true`.
+- Adding a field to an answer is then a backwards-compatible change: an older app keeps working without it. A field that is removed or changes its meaning is still a breaking change, handled by the protocol version (roadmap 5.1c).
+- WebSocket messages are not changed: an unknown kind of message is skipped, but a known message that cannot be read ends the connection, because skipping a change would leave the phone with a different board.
+- **Why:** the "tolerant reader" rule used for evolving APIs: clients tolerate new response fields, servers stay strict about their input. Without it an app released before `houseName` ([D70](#d70)) could not read the answer, although the server had already added the member.
+- **Accepted risk:** a typo in the name of an optional field passes silently instead of failing.

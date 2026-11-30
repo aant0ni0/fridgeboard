@@ -10,9 +10,9 @@ import com.fridgeboard.house.ui.HouseScreen
 @Composable
 fun FridgeboardApp(viewModel: MainViewModel = hiltViewModel()) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
-    when (val currentState = uiState) {
+    when (uiState) {
         MainUiState.Loading -> Unit
         MainUiState.NoHouse -> HouseScreen()
-        is MainUiState.InHouse -> BoardScreen(inviteCode = currentState.inviteCode)
+        MainUiState.InHouse -> BoardScreen()
     }
 }

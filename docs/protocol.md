@@ -44,6 +44,7 @@ All endpoints are under `/api`. Endpoints that need a member identity use `Autho
 ```json
 {
   "houseId": "5f0c…",
+  "houseName": "Flat on Main Street",
   "memberId": "a1b2…",
   "inviteCode": "K7Q2XMPA",
   "token": "x9Fq…"
@@ -61,10 +62,10 @@ All endpoints are under `/api`. Endpoints that need a member identity use `Autho
 `200 OK`
 
 ```json
-{ "houseId": "5f0c…", "memberId": "c3d4…", "inviteCode": "K7Q2XMPA", "token": "p0Lm…" }
+{ "houseId": "5f0c…", "houseName": "Flat on Main Street", "memberId": "c3d4…", "inviteCode": "K7Q2XMPA", "token": "p0Lm…" }
 ```
 
-`inviteCode` comes back cleaned (upper case, no spaces), so every member can show it and invite others.
+`inviteCode` comes back cleaned (upper case, no spaces), so every member can show it and invite others. `houseName` is the trimmed name the house was created with; the app shows it in the board header ([D70](decisions.md#d70)).
 
 The token is returned **only once**. The server stores only its hash ([T10](decisions.md#t10)); the app stores it encrypted ([D18](decisions.md#d18)).
 

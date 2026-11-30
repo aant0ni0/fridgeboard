@@ -56,6 +56,7 @@ class HouseMembershipTest {
 
         val benMembership = assertIs<MembershipResult.Joined>(joinResult).membership
         assertEquals(annaMembership.houseId, benMembership.houseId)
+        assertEquals("Flat", benMembership.houseName)
         assertNotEquals(annaMembership.token, benMembership.token)
     }
 

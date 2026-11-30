@@ -16,7 +16,7 @@ sealed interface MainUiState {
 
     data object NoHouse : MainUiState
 
-    data class InHouse(val inviteCode: String) : MainUiState
+    data object InHouse : MainUiState
 }
 
 @HiltViewModel
@@ -31,6 +31,6 @@ class MainViewModel @Inject constructor(houseRepository: HouseRepository) : View
 
     private fun toUiState(membership: Membership?): MainUiState {
         if (membership == null) return MainUiState.NoHouse
-        return MainUiState.InHouse(membership.inviteCode)
+        return MainUiState.InHouse
     }
 }

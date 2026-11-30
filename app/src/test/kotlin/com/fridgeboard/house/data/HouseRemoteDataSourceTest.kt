@@ -1,5 +1,6 @@
 package com.fridgeboard.house.data
 
+import com.fridgeboard.di.ServerAnswerJson
 import com.fridgeboard.shared.protocol.CreateHouseResponse
 import com.fridgeboard.shared.protocol.JoinHouseResponse
 import io.ktor.client.HttpClient
@@ -26,7 +27,13 @@ class HouseRemoteDataSourceTest {
     @Test
     fun `created house comes back with its invite code`() = runTest {
         val createdHouse =
-            CreateHouseResponse(houseId = "house", memberId = "anna", inviteCode = "ABCD2345", token = "t")
+            CreateHouseResponse(
+                houseId = "house",
+                houseName = "Flat",
+                memberId = "anna",
+                inviteCode = "ABCD2345",
+                token = "t",
+            )
         var sentRequest: HttpRequestData? = null
         val dataSource = dataSourceAnswering { request ->
             sentRequest = request
@@ -44,7 +51,14 @@ class HouseRemoteDataSourceTest {
 
     @Test
     fun `joined house comes back with a token`() = runTest {
-        val joinedHouse = JoinHouseResponse(houseId = "house", memberId = "ben", inviteCode = "ABCD2345", token = "t")
+        val joinedHouse =
+            JoinHouseResponse(
+                houseId = "house",
+                houseName = "Flat",
+                memberId = "ben",
+                inviteCode = "ABCD2345",
+                token = "t",
+            )
         val dataSource = dataSourceAnswering {
             respondJson(HttpStatusCode.OK, Json.encodeToString(joinedHouse))
         }
@@ -52,6 +66,27 @@ class HouseRemoteDataSourceTest {
         val result = dataSource.joinHouse(inviteCode = "ABCD2345", displayName = "Ben")
 
         assertEquals(HouseResult.Success(joinedHouse), result)
+    }
+
+    @Test
+    fun `field added by a newer server is ignored`() = runTest {
+        val answerWithNewField =
+            """{"houseId":"house","houseName":"Flat","memberId":"ben","inviteCode":"ABCD2345","token":"t","newField":1}"""
+        val dataSource = dataSourceAnswering {
+            respondJson(HttpStatusCode.OK, answerWithNewField)
+        }
+
+        val result = dataSource.joinHouse(inviteCode = "ABCD2345", displayName = "Ben")
+
+        val expectedHouse =
+            JoinHouseResponse(
+                houseId = "house",
+                houseName = "Flat",
+                memberId = "ben",
+                inviteCode = "ABCD2345",
+                token = "t",
+            )
+        assertEquals(HouseResult.Success(expectedHouse), result)
     }
 
     @Test
@@ -115,7 +150,7 @@ class HouseRemoteDataSourceTest {
     ): HouseRemoteDataSource {
         val httpClient = HttpClient(MockEngine(answer)) {
             install(ContentNegotiation) {
-                json()
+                json(ServerAnswerJson)
             }
         }
         return HouseRemoteDataSource(httpClient)
