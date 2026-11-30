@@ -27,6 +27,8 @@ data class Member(
     val displayName: String,
 )
 
+data class House(val id: String, val name: String)
+
 class HouseRepository(private val database: Database) {
     suspend fun createHouse(houseId: String, houseName: String, inviteCode: String, firstMember: NewMember) {
         database.inTransaction {
@@ -42,17 +44,17 @@ class HouseRepository(private val database: Database) {
         }
     }
 
-    suspend fun findHouseIdByInviteCode(inviteCode: String): String? = database.inTransaction {
+    suspend fun findHouseByInviteCode(inviteCode: String): House? = database.inTransaction {
         val row = HouseTable
             .selectAll()
             .where { HouseTable.inviteCode eq inviteCode }
             .singleOrNull()
-        row?.get(HouseTable.id)?.toString()
+        row?.toHouse()
     }
 
     suspend fun isInviteCodeTaken(inviteCode: String): Boolean {
-        val houseId = findHouseIdByInviteCode(inviteCode)
-        return houseId != null
+        val house = findHouseByInviteCode(inviteCode)
+        return house != null
     }
 
     suspend fun findMemberByTokenHash(tokenHash: String): Member? = database.inTransaction {
@@ -93,6 +95,11 @@ class HouseRepository(private val database: Database) {
             row[MemberTable.tokenHash] = member.tokenHash
         }
     }
+
+    private fun ResultRow.toHouse(): House = House(
+        id = this[HouseTable.id].toString(),
+        name = this[HouseTable.name],
+    )
 
     private fun ResultRow.toMember(): Member = Member(
         id = this[MemberTable.id].toString(),

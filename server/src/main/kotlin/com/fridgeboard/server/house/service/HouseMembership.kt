@@ -10,6 +10,7 @@ private const val NULL_CHARACTER = '\u0000'
 
 data class Membership(
     val houseId: String,
+    val houseName: String,
     val memberId: String,
     val inviteCode: String,
     val token: String,
@@ -38,20 +39,32 @@ class HouseMembership(private val houseRepository: HouseRepository) {
         val firstMember = newMember(houseId, cleanDisplayName, token)
         houseRepository.createHouse(houseId, cleanHouseName, inviteCode, firstMember)
 
-        val membership = Membership(houseId, firstMember.id, inviteCode, token)
+        val membership = Membership(
+            houseId = houseId,
+            houseName = cleanHouseName,
+            memberId = firstMember.id,
+            inviteCode = inviteCode,
+            token = token,
+        )
         return MembershipResult.Joined(membership)
     }
 
     suspend fun joinHouse(inviteCode: String, displayName: String): MembershipResult {
         val cleanDisplayName = cleanName(displayName) ?: return MembershipResult.InvalidName
         val cleanCode = cleanInviteCode(inviteCode)
-        val houseId = houseRepository.findHouseIdByInviteCode(cleanCode) ?: return MembershipResult.InviteCodeNotFound
+        val house = houseRepository.findHouseByInviteCode(cleanCode) ?: return MembershipResult.InviteCodeNotFound
 
         val token = newDeviceToken()
-        val member = newMember(houseId, cleanDisplayName, token)
+        val member = newMember(house.id, cleanDisplayName, token)
         houseRepository.addMember(member)
 
-        val membership = Membership(houseId, member.id, cleanCode, token)
+        val membership = Membership(
+            houseId = house.id,
+            houseName = house.name,
+            memberId = member.id,
+            inviteCode = cleanCode,
+            token = token,
+        )
         return MembershipResult.Joined(membership)
     }
 

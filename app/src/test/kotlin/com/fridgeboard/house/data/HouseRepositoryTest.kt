@@ -14,14 +14,27 @@ import kotlinx.serialization.json.Json
 class HouseRepositoryTest {
     @Test
     fun `joining a house remembers the membership`() = runTest {
-        val joinedHouse = JoinHouseResponse(houseId = "house", memberId = "ben", inviteCode = "ABCD2345", token = "t")
+        val joinedHouse =
+            JoinHouseResponse(
+                houseId = "house",
+                houseName = "Flat",
+                memberId = "ben",
+                inviteCode = "ABCD2345",
+                token = "t",
+            )
         val repository = houseRepositoryAnswering {
             respondJson(HttpStatusCode.OK, Json.encodeToString(joinedHouse))
         }
 
         val result = repository.joinHouse(inviteCode = "abcd 2345", displayName = "Ben")
 
-        val expectedMembership = Membership(houseId = "house", memberId = "ben", inviteCode = "ABCD2345", token = "t")
+        val expectedMembership = Membership(
+            houseId = "house",
+            memberId = "ben",
+            inviteCode = "ABCD2345",
+            token = "t",
+            houseName = "Flat",
+        )
         assertEquals(HouseResult.Success(expectedMembership), result)
         assertEquals(expectedMembership, repository.membership.first())
     }
@@ -93,5 +106,5 @@ class HouseRepositoryTest {
     }
 
     private val joinedHouse =
-        JoinHouseResponse(houseId = "house", memberId = "ben", inviteCode = "ABCD2345", token = "t")
+        JoinHouseResponse(houseId = "house", houseName = "Flat", memberId = "ben", inviteCode = "ABCD2345", token = "t")
 }

@@ -19,12 +19,14 @@ class HouseRepository @Inject constructor(
             is HouseResult.Failure -> return result
         }
 
-        return rememberMembership(
+        val membership = Membership(
             houseId = createdHouse.houseId,
             memberId = createdHouse.memberId,
             inviteCode = createdHouse.inviteCode,
             token = createdHouse.token,
+            houseName = createdHouse.houseName,
         )
+        return rememberMembership(membership)
     }
 
     suspend fun joinHouse(inviteCode: String, displayName: String): HouseResult<Membership> {
@@ -34,12 +36,14 @@ class HouseRepository @Inject constructor(
             is HouseResult.Failure -> return result
         }
 
-        return rememberMembership(
+        val membership = Membership(
             houseId = joinedHouse.houseId,
             memberId = joinedHouse.memberId,
             inviteCode = joinedHouse.inviteCode,
             token = joinedHouse.token,
+            houseName = joinedHouse.houseName,
         )
+        return rememberMembership(membership)
     }
 
     // The server revokes the token first, so the phone forgets it only once it no longer works (D58).
@@ -52,13 +56,7 @@ class HouseRepository @Inject constructor(
         return result
     }
 
-    private suspend fun rememberMembership(
-        houseId: String,
-        memberId: String,
-        inviteCode: String,
-        token: String,
-    ): HouseResult<Membership> {
-        val membership = Membership(houseId, memberId, inviteCode, token)
+    private suspend fun rememberMembership(membership: Membership): HouseResult<Membership> {
         houseLocalDataSource.saveMembership(membership)
         return HouseResult.Success(membership)
     }

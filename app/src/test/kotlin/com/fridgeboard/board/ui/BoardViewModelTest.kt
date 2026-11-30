@@ -7,7 +7,10 @@ import com.fridgeboard.board.data.BoardRepository
 import com.fridgeboard.board.data.ConnectionState
 import com.fridgeboard.board.data.RecordingTransport
 import com.fridgeboard.board.data.boardRepositoryWithoutServer
+import com.fridgeboard.house.data.HouseRepository
+import com.fridgeboard.house.data.houseRepositoryAnswering
 import com.fridgeboard.house.data.joinedHouseRepository
+import com.fridgeboard.house.data.respondJson
 import com.fridgeboard.shared.board.BoardOperation
 import com.fridgeboard.shared.board.BoardRules
 import com.fridgeboard.shared.board.CardColor
@@ -700,6 +703,17 @@ class BoardViewModelTest {
         assertEquals(1, viewModel.uiState.value.syncStatus.pendingMutationCount)
     }
 
+    @Test
+    fun `header shows the name and the invite code of the joined house`() = runTest {
+        val houseRepository = joinedHouseRepository(leaveStatus = HttpStatusCode.NoContent)
+
+        val viewModel = startedViewModel(houseRepository = houseRepository)
+
+        val uiState = viewModel.uiState.first { state -> state.houseName != null }
+        assertEquals("Flat", uiState.houseName)
+        assertEquals("ABCD2345", uiState.inviteCode)
+    }
+
     private suspend fun openCardWithLock(viewModel: BoardViewModel, cardId: String) {
         viewModel.openCard(cardId)
         syncEngine.receive(ServerMessage.LockGranted(cardId, expiresInMilliseconds = 15_000))
@@ -709,9 +723,10 @@ class BoardViewModelTest {
     // The phone starts connected, because cards open only with a lock from the server.
     private suspend fun TestScope.startedViewModel(
         boardRepository: BoardRepository = boardRepositoryWithoutServer(syncEngine),
+        houseRepository: HouseRepository = houseRepositoryAnswering { respondJson(HttpStatusCode.NotFound, "") },
     ): BoardViewModel {
         syncEngine.onConnected()
-        val viewModel = BoardViewModel(boardRepository)
+        val viewModel = BoardViewModel(boardRepository, houseRepository)
         backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
             try {
                 viewModel.uiState.collect()

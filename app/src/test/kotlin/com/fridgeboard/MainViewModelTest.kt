@@ -43,8 +43,15 @@ class MainViewModelTest {
     }
 
     @Test
-    fun `phone in a house shows the board with the invite code`() = runTest {
-        val joinedHouse = JoinHouseResponse(houseId = "house", memberId = "ben", inviteCode = "ABCD2345", token = "t")
+    fun `phone in a house shows the board`() = runTest {
+        val joinedHouse =
+            JoinHouseResponse(
+                houseId = "house",
+                houseName = "Flat",
+                memberId = "ben",
+                inviteCode = "ABCD2345",
+                token = "t",
+            )
         val repository = houseRepositoryAnswering {
             respondJson(HttpStatusCode.OK, Json.encodeToString(joinedHouse))
         }
@@ -54,6 +61,6 @@ class MainViewModelTest {
         repository.joinHouse(inviteCode = "ABCD2345", displayName = "Ben")
 
         val state = viewModel.uiState.first { state -> state is MainUiState.InHouse }
-        assertEquals(MainUiState.InHouse(inviteCode = "ABCD2345"), state)
+        assertEquals(MainUiState.InHouse, state)
     }
 }

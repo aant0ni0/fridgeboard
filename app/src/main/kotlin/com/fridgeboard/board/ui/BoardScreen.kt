@@ -94,7 +94,7 @@ private const val JOINABLE_BORDER_ALPHA = 0.5f
 private const val CARD_OVER_TRASH_SCALE = 0.5f
 
 @Composable
-fun BoardScreen(inviteCode: String, viewModel: BoardViewModel = hiltViewModel()) {
+fun BoardScreen(viewModel: BoardViewModel = hiltViewModel()) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val snackbarHostState = remember { SnackbarHostState() }
     var isInviteShown by rememberSaveable { mutableStateOf(false) }
@@ -138,6 +138,7 @@ fun BoardScreen(inviteCode: String, viewModel: BoardViewModel = hiltViewModel())
             containerColor = MaterialTheme.colorScheme.secondaryContainer,
             topBar = {
                 BoardHeader(
+                    houseName = uiState.houseName,
                     onInvite = { isInviteShown = true },
                     onLeaveHouse = { isLeaveConfirmationShown = true },
                 )
@@ -220,7 +221,7 @@ fun BoardScreen(inviteCode: String, viewModel: BoardViewModel = hiltViewModel())
     }
 
     if (isInviteShown) {
-        InviteDialog(inviteCode = inviteCode, onClose = { isInviteShown = false })
+        InviteDialog(inviteCode = uiState.inviteCode, onClose = { isInviteShown = false })
     }
 
     if (isLeaveConfirmationShown) {
@@ -256,7 +257,7 @@ fun BoardScreen(inviteCode: String, viewModel: BoardViewModel = hiltViewModel())
 }
 
 @Composable
-private fun BoardHeader(onInvite: () -> Unit, onLeaveHouse: () -> Unit) {
+private fun BoardHeader(houseName: String?, onInvite: () -> Unit, onLeaveHouse: () -> Unit) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -268,10 +269,12 @@ private fun BoardHeader(onInvite: () -> Unit, onLeaveHouse: () -> Unit) {
     ) {
         Column(modifier = Modifier.weight(1f)) {
             Text(
-                stringResource(R.string.app_name),
+                houseName ?: stringResource(R.string.app_name),
                 style = MaterialTheme.typography.titleLarge,
                 fontWeight = FontWeight.SemiBold,
                 letterSpacing = 0.5.sp,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
             )
             Text(
                 stringResource(R.string.board_subtitle),

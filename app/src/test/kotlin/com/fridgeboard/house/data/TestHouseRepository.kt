@@ -1,6 +1,7 @@
 package com.fridgeboard.house.data
 
 import androidx.datastore.core.DataStore
+import com.fridgeboard.di.ServerAnswerJson
 import com.fridgeboard.shared.protocol.JoinHouseResponse
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.mock.MockEngine
@@ -22,7 +23,7 @@ fun houseRepositoryAnswering(
 ): HouseRepository {
     val httpClient = HttpClient(MockEngine(answer)) {
         install(ContentNegotiation) {
-            json()
+            json(ServerAnswerJson)
         }
     }
     val dataStore = InMemoryDataStore<Membership?>(null)
@@ -37,7 +38,8 @@ fun MockRequestHandleScope.respondJson(status: HttpStatusCode, json: String): Ht
 
 // A house the phone has joined; leaving it gets the given answer from the server.
 suspend fun joinedHouseRepository(leaveStatus: HttpStatusCode): HouseRepository {
-    val joinedHouse = JoinHouseResponse(houseId = "house", memberId = "ben", inviteCode = "ABCD2345", token = "t")
+    val joinedHouse =
+        JoinHouseResponse(houseId = "house", houseName = "Flat", memberId = "ben", inviteCode = "ABCD2345", token = "t")
     val houseRepository = houseRepositoryAnswering { request ->
         if (request.url.encodedPath == "/api/houses/leave") {
             respondJson(leaveStatus, "")

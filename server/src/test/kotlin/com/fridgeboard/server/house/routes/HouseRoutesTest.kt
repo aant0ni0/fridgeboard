@@ -35,6 +35,7 @@ class HouseRoutesTest {
 
         assertEquals(HttpStatusCode.Created, response.status)
         val createdHouse = response.body<CreateHouseResponse>()
+        assertEquals("Flat", createdHouse.houseName)
         assertEquals(8, createdHouse.inviteCode.length)
         assertEquals(43, createdHouse.token.length)
     }
@@ -55,6 +56,7 @@ class HouseRoutesTest {
         assertEquals(HttpStatusCode.OK, response.status)
         val joinedHouse = response.body<JoinHouseResponse>()
         assertEquals(createdHouse.houseId, joinedHouse.houseId)
+        assertEquals("Flat", joinedHouse.houseName)
         assertEquals(createdHouse.inviteCode, joinedHouse.inviteCode)
     }
 

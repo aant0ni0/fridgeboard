@@ -42,6 +42,7 @@ private fun Route.createHouseRoute(houseMembership: HouseMembership) {
 
         val response = CreateHouseResponse(
             houseId = membership.houseId,
+            houseName = membership.houseName,
             memberId = membership.memberId,
             inviteCode = membership.inviteCode,
             token = membership.token,
@@ -61,6 +62,7 @@ private fun Route.joinHouseRoute(houseMembership: HouseMembership) {
 
         val response = JoinHouseResponse(
             houseId = membership.houseId,
+            houseName = membership.houseName,
             memberId = membership.memberId,
             inviteCode = membership.inviteCode,
             token = membership.token,

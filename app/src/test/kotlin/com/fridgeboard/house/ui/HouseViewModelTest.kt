@@ -26,7 +26,7 @@ import kotlinx.serialization.json.Json
 @OptIn(ExperimentalCoroutinesApi::class)
 class HouseViewModelTest {
     private val joinedHouse =
-        JoinHouseResponse(houseId = "house", memberId = "ben", inviteCode = "ABCD2345", token = "t")
+        JoinHouseResponse(houseId = "house", houseName = "Flat", memberId = "ben", inviteCode = "ABCD2345", token = "t")
 
     @BeforeTest
     fun useTestMainDispatcher() {

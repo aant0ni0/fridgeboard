@@ -8,6 +8,7 @@ data class CreateHouseRequest(val houseName: String, val displayName: String)
 @Serializable
 data class CreateHouseResponse(
     val houseId: String,
+    val houseName: String,
     val memberId: String,
     val inviteCode: String,
     val token: String,
@@ -19,6 +20,7 @@ data class JoinHouseRequest(val inviteCode: String, val displayName: String)
 @Serializable
 data class JoinHouseResponse(
     val houseId: String,
+    val houseName: String,
     val memberId: String,
     val inviteCode: String,
     val token: String,
