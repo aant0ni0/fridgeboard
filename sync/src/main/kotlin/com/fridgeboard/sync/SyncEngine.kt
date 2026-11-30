@@ -238,6 +238,7 @@ class SyncEngine(
 
                 is ServerMessage.LockGranted -> lockGrantChannel.trySend(message.cardId)
             }
+            forgetStrokesTheBoardWouldRefuse()
             showCurrentState()
         }
     }
@@ -327,6 +328,21 @@ class SyncEngine(
             is BoardOperation.MoveListItem,
             is BoardOperation.DeleteListItem,
             -> Unit
+        }
+    }
+
+    // A stroke the board would now refuse, for example because the drawing filled up meanwhile,
+    // will never be saved, so nothing would ever replace what is shown of it.
+    private fun forgetStrokesTheBoardWouldRefuse() {
+        strokeBeingDrawnByMemberId.values.removeAll { strokeBeingDrawn ->
+            val finishedStroke = BoardOperation.AddStroke(
+                cardId = strokeBeingDrawn.cardId,
+                strokeId = strokeBeingDrawn.strokeId,
+                points = strokeBeingDrawn.points,
+                color = strokeBeingDrawn.color,
+                width = strokeBeingDrawn.width,
+            )
+            BoardRules.validate(confirmedBoard, finishedStroke) != null
         }
     }
 
