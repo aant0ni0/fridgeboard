@@ -1,6 +1,7 @@
 package com.fridgeboard.sync
 
 import com.fridgeboard.shared.board.BoardOperation
+import com.fridgeboard.shared.board.BoardRules
 import com.fridgeboard.shared.board.BoardState
 import com.fridgeboard.shared.board.Card
 import com.fridgeboard.shared.board.CardColor
@@ -509,11 +510,11 @@ class SyncEngineTest {
     @Test
     fun `stroke someone is drawing is shown until it is saved`() = runTest {
         engine.onConnected()
+        receiveDrawing()
         engine.receive(strokeBeingDrawn(memberId = "ben-member"))
         assertEquals(listOf("stroke"), strokesBeingDrawnOnDrawing())
 
         val savedStroke = BoardOperation.AddStroke("drawing", "stroke", listOf(StrokePoint(1, 1)), StrokeColor.RED, 4f)
-        engine.receive(accepted(sequenceNumber = 1, OTHER_CLIENT_ID, mutationId = 1, addDrawing()))
         engine.receive(accepted(sequenceNumber = 2, OTHER_CLIENT_ID, mutationId = 2, savedStroke))
 
         assertEquals(emptyList(), strokesBeingDrawnOnDrawing())
@@ -522,6 +523,7 @@ class SyncEngineTest {
     @Test
     fun `stroke of someone who left or of a lost connection is forgotten`() = runTest {
         engine.onConnected()
+        receiveDrawing()
         engine.receive(strokeBeingDrawn(memberId = "ben-member"))
         engine.receive(ServerMessage.Presence(listOf(OnlineMember("anna-member", "Anna"))))
         assertEquals(emptyList(), strokesBeingDrawnOnDrawing())
@@ -534,6 +536,7 @@ class SyncEngineTest {
     @Test
     fun `stroke stopped half way is forgotten when its card is closed`() = runTest {
         engine.onConnected()
+        receiveDrawing()
         engine.receive(strokeBeingDrawn(memberId = "ben-member"))
 
         engine.receive(ServerMessage.LockChanged("drawing", emptyList()))
@@ -544,6 +547,7 @@ class SyncEngineTest {
     @Test
     fun `stroke of someone still drawing stays when another person joins the card`() = runTest {
         engine.onConnected()
+        receiveDrawing()
         engine.receive(ServerMessage.LockChanged("drawing", listOf("ben-member")))
         engine.receive(strokeBeingDrawn(memberId = "ben-member"))
 
@@ -555,11 +559,41 @@ class SyncEngineTest {
     @Test
     fun `each person has one stroke being drawn at a time`() = runTest {
         engine.onConnected()
+        receiveDrawing()
         engine.receive(strokeBeingDrawn(memberId = "ben-member"))
 
         engine.receive(strokeBeingDrawn(memberId = "ben-member").copy(strokeId = "next-stroke"))
 
         assertEquals(listOf("next-stroke"), strokesBeingDrawnOnDrawing())
+    }
+
+    @Test
+    fun `stroke someone is drawing is forgotten when the drawing fills up meanwhile`() = runTest {
+        engine.onConnected()
+        receiveDrawing()
+        for (strokeNumber in 1 until BoardRules.MAX_STROKES_PER_CARD) {
+            val savedStroke = BoardOperation.AddStroke(
+                "drawing",
+                "saved-$strokeNumber",
+                listOf(StrokePoint(1, 1)),
+                StrokeColor.RED,
+                4f,
+            )
+            engine.receive(
+                accepted(sequenceNumber = strokeNumber + 1L, OTHER_CLIENT_ID, strokeNumber + 1L, savedStroke),
+            )
+        }
+        engine.receive(strokeBeingDrawn(memberId = "ben-member"))
+        assertEquals(listOf("stroke"), strokesBeingDrawnOnDrawing())
+
+        val lastStroke = BoardOperation.AddStroke("drawing", "last", listOf(StrokePoint(1, 1)), StrokeColor.RED, 4f)
+        engine.receive(accepted(sequenceNumber = 1000, OTHER_CLIENT_ID, mutationId = 1000, lastStroke))
+
+        assertEquals(emptyList(), strokesBeingDrawnOnDrawing())
+    }
+
+    private suspend fun receiveDrawing() {
+        engine.receive(accepted(sequenceNumber = 1, OTHER_CLIENT_ID, mutationId = 1, addDrawing()))
     }
 
     private fun strokesBeingDrawnOnDrawing(): List<String> =
