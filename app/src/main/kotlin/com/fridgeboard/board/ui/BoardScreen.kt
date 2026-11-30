@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.requiredSize
@@ -99,6 +100,18 @@ fun BoardScreen(inviteCode: String, viewModel: BoardViewModel = hiltViewModel())
     var isInviteShown by rememberSaveable { mutableStateOf(false) }
     var isLeaveConfirmationShown by rememberSaveable { mutableStateOf(false) }
 
+    // While a card is dragged, the trash replaces the footer below the fridge. The card on the fridge hides,
+    // and a copy of it follows the finger above the whole screen, so it can reach the trash while the fridge
+    // still clips everything else. Dropped over the trash the card is deleted, anywhere else it stays.
+    var draggedCard by remember { mutableStateOf<DraggedCard?>(null) }
+    var isFingerOverTrash by remember { mutableStateOf(false) }
+    var trashBounds by remember { mutableStateOf(Rect.Zero) }
+
+    fun stopDragging() {
+        draggedCard = null
+        isFingerOverTrash = false
+    }
+
     val message = uiState.message
     if (message != null) {
         val text = message.toText()
@@ -119,49 +132,89 @@ fun BoardScreen(inviteCode: String, viewModel: BoardViewModel = hiltViewModel())
         }
     }
 
-    Scaffold(
-        snackbarHost = { SnackbarHost(snackbarHostState) },
-        containerColor = MaterialTheme.colorScheme.secondaryContainer,
-        topBar = {
-            BoardHeader(
-                onInvite = { isInviteShown = true },
-                onLeaveHouse = { isLeaveConfirmationShown = true },
-            )
-        },
-        bottomBar = {
-            BoardStatusBar(
-                onlineNames = uiState.onlineNames,
-                isReadOnly = uiState.isReadOnly,
-                connectionState = uiState.connectionState,
-                syncStatus = uiState.syncStatus,
-            )
-        },
-    ) { innerPadding ->
-        Box(
-            modifier = Modifier
-                .padding(innerPadding)
-                .padding(8.dp)
-                .shadow(3.dp, RoundedCornerShape(20.dp))
-                .clip(RoundedCornerShape(20.dp))
-                .fridgeDoorFinish(),
-        ) {
-            if (uiState.isLoading) {
-                BoardLoading()
-            } else {
-                Board(
-                    cards = uiState.cards,
-                    cardUserNames = uiState.cardUserNames,
-                    strokesBeingDrawn = uiState.strokesBeingDrawn,
-                    isReadOnly = uiState.isReadOnly,
-                    onAddCard = viewModel::addCard,
-                    onStartMovingCard = viewModel::startMovingCard,
-                    onDragCard = viewModel::dragCard,
-                    onMoveCard = viewModel::moveCard,
-                    onCancelMovingCard = viewModel::cancelMovingCard,
-                    onDeleteCard = viewModel::deleteCard,
-                    onOpenCard = viewModel::openCard,
+    Box {
+        Scaffold(
+            snackbarHost = { SnackbarHost(snackbarHostState) },
+            containerColor = MaterialTheme.colorScheme.secondaryContainer,
+            topBar = {
+                BoardHeader(
+                    onInvite = { isInviteShown = true },
+                    onLeaveHouse = { isLeaveConfirmationShown = true },
                 )
+            },
+            bottomBar = {
+                Box {
+                    BoardStatusBar(
+                        onlineNames = uiState.onlineNames,
+                        isReadOnly = uiState.isReadOnly,
+                        connectionState = uiState.connectionState,
+                        syncStatus = uiState.syncStatus,
+                    )
+                    // Covers the footer without changing its height, so the fridge does not resize mid-drag.
+                    if (draggedCard != null) {
+                        TrashBar(
+                            isFingerOver = isFingerOverTrash,
+                            modifier = Modifier
+                                .matchParentSize()
+                                .onGloballyPositioned { coordinates -> trashBounds = coordinates.boundsInRoot() },
+                        )
+                    }
+                }
+            },
+        ) { innerPadding ->
+            Box(
+                modifier = Modifier
+                    .padding(innerPadding)
+                    .padding(8.dp)
+                    .shadow(3.dp, RoundedCornerShape(20.dp))
+                    .clip(RoundedCornerShape(20.dp))
+                    .fridgeDoorFinish(),
+            ) {
+                if (uiState.isLoading) {
+                    BoardLoading()
+                } else {
+                    Board(
+                        cards = uiState.cards,
+                        cardUserNames = uiState.cardUserNames,
+                        strokesBeingDrawn = uiState.strokesBeingDrawn,
+                        isReadOnly = uiState.isReadOnly,
+                        onAddCard = viewModel::addCard,
+                        onStartMovingCard = { cardId, cardOnScreen ->
+                            draggedCard = DraggedCard(cardId, cardOnScreen)
+                            viewModel.startMovingCard(cardId)
+                        },
+                        onDragCard = { cardId, x, y, fingerOnScreen, cardOnScreen ->
+                            draggedCard = DraggedCard(cardId, cardOnScreen)
+                            isFingerOverTrash = trashBounds.contains(fingerOnScreen)
+                            viewModel.dragCard(cardId, x, y)
+                        },
+                        onMoveCard = { cardId, x, y ->
+                            if (isFingerOverTrash) {
+                                viewModel.deleteCard(cardId)
+                            } else {
+                                viewModel.moveCard(cardId, x, y)
+                            }
+                            stopDragging()
+                        },
+                        onCancelMovingCard = { cardId ->
+                            stopDragging()
+                            viewModel.cancelMovingCard(cardId)
+                        },
+                        onOpenCard = viewModel::openCard,
+                    )
+                }
             }
+        }
+
+        val shownDraggedCard = draggedCard
+        val cardBeingDragged = uiState.cards.find { card -> card.id == shownDraggedCard?.cardId }
+        if (shownDraggedCard != null && cardBeingDragged != null) {
+            DraggedCardCopy(
+                card = cardBeingDragged,
+                strokesBeingDrawn = uiState.strokesBeingDrawn[cardBeingDragged.id].orEmpty(),
+                cardOnScreen = shownDraggedCard.cardOnScreen,
+                isOverTrash = isFingerOverTrash,
+            )
         }
     }
 
@@ -262,11 +315,10 @@ private fun Board(
     strokesBeingDrawn: Map<String, List<Stroke>>,
     isReadOnly: Boolean,
     onAddCard: (visibleCenter: Offset, cardType: CardType) -> Unit,
-    onStartMovingCard: (cardId: String) -> Unit,
-    onDragCard: (cardId: String, x: Float, y: Float) -> Unit,
+    onStartMovingCard: (cardId: String, cardOnScreen: CardOnScreen) -> Unit,
+    onDragCard: (cardId: String, x: Float, y: Float, fingerOnScreen: Offset, cardOnScreen: CardOnScreen) -> Unit,
     onMoveCard: (cardId: String, x: Float, y: Float) -> Unit,
     onCancelMovingCard: (cardId: String) -> Unit,
-    onDeleteCard: (cardId: String) -> Unit,
     onOpenCard: (cardId: String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -283,16 +335,6 @@ private fun Board(
         var viewport by remember(screenSize, boardSize) {
             mutableStateOf(BoardViewport(screenSize, boardSize).fitWholeBoard())
         }
-        // The trash shows only while a card is dragged; a card dropped with the finger over it is deleted.
-        var draggedCardId by remember { mutableStateOf<String?>(null) }
-        var isFingerOverTrash by remember { mutableStateOf(false) }
-        var trashBounds by remember { mutableStateOf(Rect.Zero) }
-
-        fun stopDragging() {
-            draggedCardId = null
-            isFingerOverTrash = false
-        }
-
         Box(
             modifier = Modifier
                 .fillMaxSize()
@@ -312,38 +354,11 @@ private fun Board(
                 strokesBeingDrawn = strokesBeingDrawn,
                 isReadOnly = isReadOnly,
                 currentViewport = { viewport },
-                cardIdOverTrash = draggedCardId.takeIf { isFingerOverTrash },
-                onStartMovingCard = { cardId ->
-                    draggedCardId = cardId
-                    onStartMovingCard(cardId)
-                },
-                onDragCard = { cardId, x, y, fingerOnScreen ->
-                    isFingerOverTrash = trashBounds.contains(fingerOnScreen)
-                    onDragCard(cardId, x, y)
-                },
-                onMoveCard = { cardId, x, y ->
-                    if (isFingerOverTrash) {
-                        onDeleteCard(cardId)
-                    } else {
-                        onMoveCard(cardId, x, y)
-                    }
-                    stopDragging()
-                },
-                onCancelMovingCard = { cardId ->
-                    stopDragging()
-                    onCancelMovingCard(cardId)
-                },
+                onStartMovingCard = onStartMovingCard,
+                onDragCard = onDragCard,
+                onMoveCard = onMoveCard,
+                onCancelMovingCard = onCancelMovingCard,
                 onOpenCard = onOpenCard,
-            )
-        }
-
-        if (draggedCardId != null) {
-            TrashBin(
-                isFingerOver = isFingerOverTrash,
-                modifier = Modifier
-                    .align(Alignment.BottomCenter)
-                    .padding(bottom = 32.dp)
-                    .onGloballyPositioned { coordinates -> trashBounds = coordinates.boundsInRoot() },
             )
         }
 
@@ -363,9 +378,8 @@ private fun BoardSurface(
     strokesBeingDrawn: Map<String, List<Stroke>>,
     isReadOnly: Boolean,
     currentViewport: () -> BoardViewport,
-    cardIdOverTrash: String?,
-    onStartMovingCard: (cardId: String) -> Unit,
-    onDragCard: (cardId: String, x: Float, y: Float, fingerOnScreen: Offset) -> Unit,
+    onStartMovingCard: (cardId: String, cardOnScreen: CardOnScreen) -> Unit,
+    onDragCard: (cardId: String, x: Float, y: Float, fingerOnScreen: Offset, cardOnScreen: CardOnScreen) -> Unit,
     onMoveCard: (cardId: String, x: Float, y: Float) -> Unit,
     onCancelMovingCard: (cardId: String) -> Unit,
     onOpenCard: (cardId: String) -> Unit,
@@ -408,9 +422,10 @@ private fun BoardSurface(
                     strokesBeingDrawn = strokesBeingDrawn[card.id].orEmpty(),
                     canMove = !isReadOnly && !isUsedByOthers,
                     canOpen = !isReadOnly && (!isUsedByOthers || isShared),
-                    isOverTrash = card.id == cardIdOverTrash,
-                    onStartMove = { onStartMovingCard(card.id) },
-                    onDrag = { x, y, fingerOnScreen -> onDragCard(card.id, x, y, fingerOnScreen) },
+                    onStartMove = { cardOnScreen -> onStartMovingCard(card.id, cardOnScreen) },
+                    onDrag = { x, y, fingerOnScreen, cardOnScreen ->
+                        onDragCard(card.id, x, y, fingerOnScreen, cardOnScreen)
+                    },
                     onMove = { x, y -> onMoveCard(card.id, x, y) },
                     onCancelMove = { onCancelMovingCard(card.id) },
                     onOpen = { onOpenCard(card.id) },
@@ -429,9 +444,8 @@ private fun CardNote(
     strokesBeingDrawn: List<Stroke>,
     canMove: Boolean,
     canOpen: Boolean,
-    isOverTrash: Boolean,
-    onStartMove: () -> Unit,
-    onDrag: (x: Float, y: Float, fingerOnScreen: Offset) -> Unit,
+    onStartMove: (cardOnScreen: CardOnScreen) -> Unit,
+    onDrag: (x: Float, y: Float, fingerOnScreen: Offset, cardOnScreen: CardOnScreen) -> Unit,
     onMove: (x: Float, y: Float) -> Unit,
     onCancelMove: () -> Unit,
     onOpen: () -> Unit,
@@ -454,11 +468,9 @@ private fun CardNote(
         finishDrag()
     }
 
-    // A dragged card follows the finger also off the board, so it can reach the trash. Where it lands on the
-    // board, and what the others see, stays inside the board.
+    // A dragged card follows the finger also off the board; what the others see stays inside the board.
     val shownX = card.x + dragDistance.x
     val shownY = card.y + dragDistance.y
-    val trashScale by animateFloatAsState(if (isOverTrash) CARD_OVER_TRASH_SCALE else 1f, label = "card over trash")
 
     Box(
         modifier = Modifier
@@ -474,7 +486,7 @@ private fun CardNote(
                         onDragStart = {
                             haptics.performHapticFeedback(HapticFeedbackType.LongPress)
                             isDragged = true
-                            onStartMove()
+                            onStartMove(cardCoordinates.toCardOnScreen())
                         },
                         onDrag = { change, dragAmount ->
                             change.consume()
@@ -482,7 +494,7 @@ private fun CardNote(
                             val fingerOnScreen = cardCoordinates?.localToRoot(change.position) ?: Offset.Unspecified
                             val boardX = BoardRules.clampX(card.x + dragDistance.x)
                             val boardY = BoardRules.clampY(card.y + dragDistance.y)
-                            onDrag(boardX, boardY, fingerOnScreen)
+                            onDrag(boardX, boardY, fingerOnScreen, cardCoordinates.toCardOnScreen())
                         },
                         onDragEnd = {
                             onMove(card.x + dragDistance.x, card.y + dragDistance.y)
@@ -499,16 +511,29 @@ private fun CardNote(
                 if (!canOpen) return@pointerInput
                 detectTapGestures(onTap = { onOpen() })
             }
-            // Only the look shrinks over the trash: a layer above the gestures would also scale the finger's moves.
-            .graphicsLayer {
-                scaleX = trashScale
-                scaleY = trashScale
-                alpha = trashScale
-            }
-            .shadow(elevation = if (isDragged) 12.dp else 2.dp, shape = NoteShape)
+            // Hidden while dragged: its copy above the screen is shown instead (DraggedCardCopy).
+            .graphicsLayer { alpha = if (isDragged) 0f else 1f },
+    ) {
+        CardNoteLook(card, userNames, strokesBeingDrawn, canBeJoined = canOpen, isLifted = false)
+    }
+}
+
+// What a card looks like, without its place on the board or its gestures.
+@Composable
+private fun CardNoteLook(
+    card: Card,
+    userNames: List<String>,
+    strokesBeingDrawn: List<Stroke>,
+    canBeJoined: Boolean,
+    isLifted: Boolean,
+) {
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .shadow(elevation = if (isLifted) 12.dp else 2.dp, shape = NoteShape)
             .clip(NoteShape)
             .background(card.color.toComposeColor())
-            .then(usersBorder(isUsed = userNames.isNotEmpty(), canBeJoined = canOpen)),
+            .then(usersBorder(isUsed = userNames.isNotEmpty(), canBeJoined = canBeJoined)),
     ) {
         Box(modifier = Modifier.fillMaxSize().padding(top = 16.dp)) {
             when (card.type) {
@@ -602,20 +627,76 @@ private fun HouseMenu(onLeaveHouse: () -> Unit) {
 }
 
 @Composable
-private fun TrashBin(isFingerOver: Boolean, modifier: Modifier = Modifier) {
+private fun TrashBar(isFingerOver: Boolean, modifier: Modifier = Modifier) {
     val colors = MaterialTheme.colorScheme
-    val backgroundColor = if (isFingerOver) colors.error else colors.errorContainer
-    val iconColor = if (isFingerOver) colors.onError else colors.onErrorContainer
+    val barColor = if (isFingerOver) colors.error else colors.errorContainer
+    val contentColor = if (isFingerOver) colors.onError else colors.onErrorContainer
     Box(
-        contentAlignment = Alignment.Center,
         modifier = modifier
-            .size(72.dp)
-            .background(backgroundColor, CircleShape),
+            .background(colors.secondaryContainer)
+            .navigationBarsPadding()
+            .padding(horizontal = 16.dp, vertical = 4.dp),
     ) {
-        Icon(
-            painter = painterResource(R.drawable.ic_delete),
-            contentDescription = stringResource(R.string.trash),
-            tint = iconColor,
-        )
+        Row(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(barColor, RoundedCornerShape(24.dp)),
+            horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(
+                painter = painterResource(R.drawable.ic_delete),
+                contentDescription = null,
+                tint = contentColor,
+            )
+            Text(
+                stringResource(R.string.trash),
+                style = MaterialTheme.typography.labelLarge,
+                color = contentColor,
+            )
+        }
+    }
+}
+
+// Where a card is drawn on the screen: its top left corner and how much the board is zoomed.
+private data class CardOnScreen(val topLeft: Offset, val scale: Float)
+
+private data class DraggedCard(val cardId: String, val cardOnScreen: CardOnScreen)
+
+private fun LayoutCoordinates?.toCardOnScreen(): CardOnScreen {
+    if (this == null) return CardOnScreen(Offset.Zero, 1f)
+    val topLeft = localToRoot(Offset.Zero)
+    val topRight = localToRoot(Offset(size.width.toFloat(), 0f))
+    val scale = (topRight.x - topLeft.x) / size.width
+    return CardOnScreen(topLeft, scale)
+}
+
+// Drawn above the whole screen, so the dragged card can leave the fridge while the fridge clips the other cards.
+@Composable
+private fun DraggedCardCopy(
+    card: Card,
+    strokesBeingDrawn: List<Stroke>,
+    cardOnScreen: CardOnScreen,
+    isOverTrash: Boolean,
+) {
+    val trashScale by animateFloatAsState(if (isOverTrash) CARD_OVER_TRASH_SCALE else 1f, label = "card over trash")
+    Box(
+        modifier = Modifier
+            .wrapContentSize(Alignment.TopStart, unbounded = true)
+            .graphicsLayer {
+                transformOrigin = TransformOrigin(0f, 0f)
+                translationX = cardOnScreen.topLeft.x
+                translationY = cardOnScreen.topLeft.y
+                scaleX = cardOnScreen.scale
+                scaleY = cardOnScreen.scale
+            }
+            .requiredSize(BoardRules.CARD_SIZE.dp)
+            .graphicsLayer {
+                scaleX = trashScale
+                scaleY = trashScale
+                alpha = trashScale
+            },
+    ) {
+        CardNoteLook(card, userNames = emptyList(), strokesBeingDrawn, canBeJoined = false, isLifted = true)
     }
 }
