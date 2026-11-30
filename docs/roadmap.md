@@ -148,7 +148,7 @@ Stage 4 finished early, so stage 5 is larger. It is split into one branch and Pu
 - [x] **5.1b Undo and a trash bin for deleting** – "Card deleted · Undo" in a snackbar (deletes are soft, [S4](decisions.md#s4); `card.restore`, [D59](decisions.md#d59)); while a card is dragged a trash icon appears, and dropping the card on it deletes it. The server rule from 3.5 stays the same
 ### Part C – Finishing touches before the cloud (`feat/finishing-touches`)
 
-- [ ] **5.2 Bug fixes** – a live stroke preview left behind when a full drawing refuses the stroke; moving the lock rules out of `HouseRoom` into their own class, as it has grown large; the flaky `SyncIntegrationTest`, where some runs saved no `SetCardTitle`, gets a fixed change of every kind at the start
+- [x] **5.2 Bug fixes** – a live stroke preview left behind when a full drawing refuses the stroke; moving the lock rules out of `HouseRoom` into their own class, as it has grown large; the flaky `SyncIntegrationTest`, where some runs saved no `SetCardTitle`, gets a fixed change of every kind at the start
 - [ ] **5.2a Loading** – while the board is loading for the first time, the app shows that it is loading instead of an empty fridge. The details are decided and recorded before the step
 - [ ] **5.2b House name** – the header shows the name of the house instead of "Fridgeboard". Where the phone gets the name is decided and recorded before the step
 

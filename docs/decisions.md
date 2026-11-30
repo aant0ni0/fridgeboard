@@ -53,7 +53,7 @@ This document records every significant technical decision made for Fridgeboard:
 | [D20](#d20) | Fractional indexing library | Amended by D53 |
 | [D21](#d21) | Room stores one row per card plus sync metadata | Accepted |
 | [D22](#d22) | Public GitHub repository | Accepted |
-| [D23](#d23) | Board reducer in `shared`, used by the app and the server | Accepted |
+| [D23](#d23) | Board reducer in `shared`, used by the app and the server | Amended by D67 |
 | [D24](#d24) | Spotless with ktlint for code formatting | Accepted |
 | [D25](#d25) | One branch and one Pull Request per roadmap stage; CI on every push | Amended by D56 |
 | [D26](#d26) | Gestures validated on the real board screen, no separate prototype | Accepted |
@@ -97,6 +97,7 @@ This document records every significant technical decision made for Fridgeboard:
 | [D64](#d64) | Fridge door fills the viewport with equal margins | Accepted |
 | [D65](#d65) | Adaptive launcher icon and system splash share the same artwork and green background | Accepted |
 | [D66](#d66) | Offline status uses an accessible amber badge | Accepted |
+| [D67](#d67) | Lock rules live in `CardLocks`, owned by `HouseRoom` | Accepted |
 
 ---
 
@@ -494,6 +495,7 @@ Server repositories sit behind interfaces (e.g. `OperationRepository`) with a Po
 
 - **Why:** The phone shows a change before the server confirms it ([S1](#s1)), and the server decides whether the change is allowed. If both apply the same code, the optimistic view always matches the server's result – no card "jumps" after confirmation. Replicache uses the same pattern: the same mutation code runs on the client and the server. With D1 as written, the server could not see the reducer at all.
 - **Rejected:** the server depending on `sync` (it would pull in the client engine it does not need); separate validation code on the server (the same rules written twice, which can drift apart and cause exactly the divergence the project must avoid).
+- **Amended by [D67](#d67):** the lock checks move from `HouseRoom` into `CardLocks`, which `HouseRoom` owns.
 
 ### D24
 
@@ -996,3 +998,14 @@ Server repositories sit behind interfaces (e.g. `OperationRepository`) with a Po
 - Fade between the badge and connected members. Keep a minimum footer height so ordinary connection changes do not move the board.
 - Announce the status politely to accessibility services. Reconnect and read-only rules are unchanged.
 - Why: keep a persistent connection warning clear without making it compete with the shared fridge.
+
+
+### D67
+
+**The lock rules live in their own class, `CardLocks`, which `HouseRoom` owns.** Amends [D23](#d23).
+
+- `CardLocks` remembers who holds which card and until when, and answers the lock questions: may this phone take the card, does a lock block this change, which locks have expired.
+- It sends no messages. `HouseRoom` tells the phones about granted, denied and changed locks.
+- It has no mutex of its own. `HouseRoom` calls it only while holding its own mutex ([D11](#d11)), so a second lock would protect nothing.
+- **Why:** `HouseRoom` had grown large; the lock rules are a separate topic and are easier to read on their own.
+- **Rejected:** a separate mutex in `CardLocks` (all calls already go through the `HouseRoom` mutex).
