@@ -69,7 +69,7 @@ This document records every significant technical decision made for Fridgeboard:
 | [D36](#d36) | WebSocket message limit, `clientId` not tied to a member | Accepted |
 | [D37](#d37) | Server address from `local.properties`, emulator address by default | Accepted |
 | [D38](#d38) | Stable `datastore-tink`, keyset excluded from backups, invite code in the join response | Accepted |
-| [D39](#d39) | Invite code shown only on request, behind an "Invite" button | Accepted |
+| [D39](#d39) | Invite code shown only on request, behind an "Invite" button | Amended by D69 |
 | [D40](#d40) | A new `clientId` for every launch of the app | Accepted |
 | [D41](#d41) | Reconnect wait shortens only after a stable connection | Accepted |
 | [D42](#d42) | Latency = time from sending a change to the server's confirmation | Accepted |
@@ -88,7 +88,7 @@ This document records every significant technical decision made for Fridgeboard:
 | [D55](#d55) | List items are reordered by a drag handle with the Reorderable library; the others see the item slide to its place | Accepted |
 | [D56](#d56) | A large stage is split into parts, with one branch and one Pull Request per part | Accepted |
 | [D57](#d57) | The second level of the convergence test is an integration test; an end-to-end test goes through the app's screens | Accepted |
-| [D58](#d58) | Leaving a house revokes the phone's token on the server; the phone forgets its data only after that | Accepted |
+| [D58](#d58) | Leaving a house revokes the phone's token on the server; the phone forgets its data only after that | Amended by D69 |
 | [D59](#d59) | Undo after deleting a card sends `card.restore` with the card's ID; the server restores the card from its database | Accepted |
 | [D60](#d60) | Warm, minimal fridge-door UI with unchanged board behavior | Accepted |
 | [D61](#d61) | Compact drawing editor, member initials and debug-only connection details | Accepted |
@@ -99,6 +99,7 @@ This document records every significant technical decision made for Fridgeboard:
 | [D66](#d66) | Offline status uses an accessible amber badge | Accepted |
 | [D67](#d67) | Lock rules live in `CardLocks`, owned by `HouseRoom` | Accepted |
 | [D68](#d68) | Loading indicator only until the phone has a board; saved board shows at once | Accepted |
+| [D69](#d69) | "Invite" in the house menu and on the empty fridge | Accepted |
 
 ---
 
@@ -684,6 +685,7 @@ Server repositories sit behind interfaces (e.g. `OperationRepository`) with a Po
 - The first screen offers "Join" (the default tab, because most members join) and "Create"; after success the app switches to the board by itself, because it watches the saved membership.
 - **Why:** the same pattern as group invite links in messaging apps, behind one tap; one button and one dialog.
 - **Rejected:** a label with the code always visible on the board (easy to leak); a "copy" button (can be added later, not needed to invite someone in person).
+- **Amended by [D69](#d69):** "Invite" moves from a button in the header into the house menu, and also shows on the empty fridge.
 
 ### D40
 
@@ -917,6 +919,8 @@ Server repositories sit behind interfaces (e.g. `OperationRepository`) with a Po
 - **Why:** Clearing only the app would leave a valid token on the server. Revoking a token on the server right away is the standard for logging out ([RFC 7009](https://www.rfc-editor.org/info/rfc7009)), and here it is simple, because the server checks every token in the database ([D34](#d34)). `POST` matches the revocation endpoint of RFC 7009 and the existing `POST /api/houses/join`.
 - **Rejected:** leaving only on the phone (the token stays valid and the member stays in the house); leaving offline and revoking the token later (a stored token to send after the reconnect, more code and state for a rare action); deleting the house with its last member (deletes a board someone may come back to).
 - **Revisit when:** user accounts are added, or one person can be a member of several houses.
+- **Amended by [D69](#d69):** "Invite" is no longer a button next to the menu, but the first item of the same menu.
+
 
 ### D59
 
@@ -1023,3 +1027,12 @@ Server repositories sit behind interfaces (e.g. `OperationRepository`) with a Po
 - The indicator is still an experimental API (`@ExperimentalMaterial3ExpressiveApi`) in the stable Material3 1.5.0, the first release that has it, so `material3` is pinned to 1.5.0 above the Compose BOM (this amends [D47](#d47), which named 1.4). The newest BOM (2026.11.01) would bring Compose 1.13, which needs compileSdk 37.1.
 - **Why:** an empty fridge looks like a house without cards. Offline-first apps show saved data at once and refresh it without blocking the screen (Android "Build an offline-first app"). The expressive loading indicator is meant for short waits, like the first snapshot.
 - **Rejected:** a skeleton of placeholder cards (the board is free-form, so placeholders would show cards that do not exist); a full-screen spinner on every start (it would hide a board the phone already has).
+
+### D69
+
+**"Invite" is the first item of the house menu (the three dots), above "Leave house". The empty fridge also shows an "Invite" button.** Amends [D39](#d39) and [D58](#d58).
+
+- The header keeps only the house menu, which leaves room for the name of the house (roadmap 5.2b).
+- The dialog with the code is the same as before; only the way to open it changes.
+- **Why:** Material keeps only frequently used actions visible in the top app bar and puts the rest in the overflow menu, most used first. Inviting is rare: when the house is new and when someone moves in. A new house has an empty fridge, so the button there is where inviting is needed most.
+- **Rejected:** a visible "Invite" button in the header (it would leave little room for the house name); an icon-only button (less clear than a label).

@@ -201,6 +201,7 @@ fun BoardScreen(inviteCode: String, viewModel: BoardViewModel = hiltViewModel())
                             viewModel.cancelMovingCard(cardId)
                         },
                         onOpenCard = viewModel::openCard,
+                        onInvite = { isInviteShown = true },
                     )
                 }
             }
@@ -278,12 +279,7 @@ private fun BoardHeader(onInvite: () -> Unit, onLeaveHouse: () -> Unit) {
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            FilledTonalButton(onClick = onInvite) {
-                Text(stringResource(R.string.invite))
-            }
-            HouseMenu(onLeaveHouse = onLeaveHouse)
-        }
+        HouseMenu(onInvite = onInvite, onLeaveHouse = onLeaveHouse)
     }
 }
 
@@ -320,6 +316,7 @@ private fun Board(
     onMoveCard: (cardId: String, x: Float, y: Float) -> Unit,
     onCancelMovingCard: (cardId: String) -> Unit,
     onOpenCard: (cardId: String) -> Unit,
+    onInvite: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     BoxWithConstraints(
@@ -362,6 +359,10 @@ private fun Board(
             )
         }
 
+        if (cards.isEmpty()) {
+            EmptyFridge(onInvite = onInvite, modifier = Modifier.align(Alignment.Center))
+        }
+
         if (!isReadOnly) {
             CardTypeMenu(
                 onAddCard = { cardType -> onAddCard(viewport.visibleBoardCenter().toBoardUnits(density), cardType) },
@@ -399,17 +400,6 @@ private fun BoardSurface(
             .requiredSize(BoardRules.BOARD_WIDTH.dp, BoardRules.BOARD_HEIGHT.dp)
             .clipToBounds(),
     ) {
-        if (cards.isEmpty()) {
-            Column(
-                modifier = Modifier.align(Alignment.Center).padding(80.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(16.dp),
-            ) {
-                FridgeIllustration(Modifier.size(240.dp, 320.dp))
-                Text(stringResource(R.string.empty_board_title), style = MaterialTheme.typography.displaySmall)
-                Text(stringResource(R.string.empty_board_hint), style = MaterialTheme.typography.headlineSmall)
-            }
-        }
         cards.forEach { card ->
             key(card.id) {
                 val userNames = cardUserNames[card.id].orEmpty()
@@ -605,7 +595,7 @@ private fun Card.isEmpty(): Boolean = when (type) {
 }
 
 @Composable
-private fun HouseMenu(onLeaveHouse: () -> Unit) {
+private fun HouseMenu(onInvite: () -> Unit, onLeaveHouse: () -> Unit) {
     var isExpanded by remember { mutableStateOf(false) }
     Box {
         IconButton(onClick = { isExpanded = true }) {
@@ -616,12 +606,36 @@ private fun HouseMenu(onLeaveHouse: () -> Unit) {
         }
         DropdownMenu(expanded = isExpanded, onDismissRequest = { isExpanded = false }) {
             DropdownMenuItem(
+                text = { Text(stringResource(R.string.invite)) },
+                onClick = {
+                    isExpanded = false
+                    onInvite()
+                },
+            )
+            DropdownMenuItem(
                 text = { Text(stringResource(R.string.leave_house)) },
                 onClick = {
                     isExpanded = false
                     onLeaveHouse()
                 },
             )
+        }
+    }
+}
+
+// A new house has an empty fridge, so inviting is offered right there (D69).
+@Composable
+private fun EmptyFridge(onInvite: () -> Unit, modifier: Modifier = Modifier) {
+    Column(
+        modifier = modifier.padding(32.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(16.dp),
+    ) {
+        FridgeIllustration(Modifier.size(96.dp, 128.dp))
+        Text(stringResource(R.string.empty_board_title), style = MaterialTheme.typography.titleLarge)
+        Text(stringResource(R.string.empty_board_hint), style = MaterialTheme.typography.bodyLarge)
+        FilledTonalButton(onClick = onInvite) {
+            Text(stringResource(R.string.invite))
         }
     }
 }
