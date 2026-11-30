@@ -46,6 +46,7 @@ class SyncEngine(
     private var lastStrokeProgressSendTime: TimeMark? = null
     private var lastLatency: Duration? = null
     private var isConnected = false
+    private var isBoardLoaded = false
 
     private val mutableVisibleBoard = MutableStateFlow(BoardState())
     val visibleBoard: StateFlow<BoardState> = mutableVisibleBoard.asStateFlow()
@@ -76,6 +77,8 @@ class SyncEngine(
         mutex.withLock {
             confirmedBoard = snapshot.board
             lastSequenceNumber = snapshot.sequenceNumber
+            // Nothing saved means the phone has never had this board.
+            isBoardLoaded = snapshot.sequenceNumber > 0
             showCurrentState()
         }
     }
@@ -86,6 +89,7 @@ class SyncEngine(
         mutex.withLock {
             confirmedBoard = BoardState()
             lastSequenceNumber = 0
+            isBoardLoaded = false
             pendingMutations.clear()
             requestedLockPurposeByCardId.clear()
             sendTimesByMutationId.clear()
@@ -395,6 +399,7 @@ class SyncEngine(
     }
 
     private fun catchUp(message: ServerMessage.CatchUp) {
+        isBoardLoaded = true
         for (sequencedOperation in message.operations) {
             applyConfirmedOperation(sequencedOperation.sequenceNumber, sequencedOperation.operation)
         }
@@ -404,6 +409,7 @@ class SyncEngine(
     private fun replaceBoard(message: ServerMessage.Snapshot) {
         confirmedBoard = message.board
         lastSequenceNumber = message.sequenceNumber
+        isBoardLoaded = true
         dropPendingUpTo(message.lastMutationId)
     }
 
@@ -447,6 +453,7 @@ class SyncEngine(
             pendingMutationCount = pendingMutations.size,
             latency = lastLatency,
             isConnected = isConnected,
+            isBoardLoaded = isBoardLoaded,
         )
         mutableConfirmedSnapshot.value = ConfirmedSnapshot(confirmedBoard, lastSequenceNumber)
         mutableStrokesBeingDrawn.value = strokesBeingDrawnByCardId()

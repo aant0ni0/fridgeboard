@@ -480,6 +480,27 @@ class SyncEngineTest {
     }
 
     @Test
+    fun `board counts as loaded once it is restored or comes from the server, until the house is left`() = runTest {
+        assertFalse(engine.status.value.isBoardLoaded)
+
+        engine.restore(ConfirmedSnapshot())
+        assertFalse(engine.status.value.isBoardLoaded)
+
+        engine.receive(ServerMessage.Snapshot(0, BoardState(), 0, emptyList(), emptyList()))
+        assertTrue(engine.status.value.isBoardLoaded)
+
+        engine.clear()
+        assertFalse(engine.status.value.isBoardLoaded)
+
+        engine.receive(ServerMessage.CatchUp(emptyList(), 0, emptyList(), emptyList()))
+        assertTrue(engine.status.value.isBoardLoaded)
+
+        engine.clear()
+        engine.restore(ConfirmedSnapshot(BoardState(), sequenceNumber = 5))
+        assertTrue(engine.status.value.isBoardLoaded)
+    }
+
+    @Test
     fun `status says whether the phone is connected`() = runTest {
         assertFalse(engine.status.value.isConnected)
 

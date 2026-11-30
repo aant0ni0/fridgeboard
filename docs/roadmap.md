@@ -149,7 +149,7 @@ Stage 4 finished early, so stage 5 is larger. It is split into one branch and Pu
 ### Part C – Finishing touches before the cloud (`feat/finishing-touches`)
 
 - [x] **5.2 Bug fixes** – a live stroke preview left behind when a full drawing refuses the stroke; moving the lock rules out of `HouseRoom` into their own class, as it has grown large; the flaky `SyncIntegrationTest`, where some runs saved no `SetCardTitle`, gets a fixed change of every kind at the start
-- [ ] **5.2a Loading** – while the board is loading for the first time, the app shows that it is loading instead of an empty fridge. The details are decided and recorded before the step
+- [x] **5.2a Loading** – while the phone has no board yet, a loading indicator on the fridge door instead of an empty fridge; a saved board shows at once ([D68](decisions.md#d68))
 - [ ] **5.2b House name** – the header shows the name of the house instead of "Fridgeboard". Where the phone gets the name is decided and recorded before the step
 
 ### Part D – Cloud (`feat/cloud`)

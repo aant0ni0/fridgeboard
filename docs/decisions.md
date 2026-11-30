@@ -98,6 +98,7 @@ This document records every significant technical decision made for Fridgeboard:
 | [D65](#d65) | Adaptive launcher icon and system splash share the same artwork and green background | Accepted |
 | [D66](#d66) | Offline status uses an accessible amber badge | Accepted |
 | [D67](#d67) | Lock rules live in `CardLocks`, owned by `HouseRoom` | Accepted |
+| [D68](#d68) | Loading indicator only until the phone has a board; saved board shows at once | Accepted |
 
 ---
 
@@ -1009,3 +1010,15 @@ Server repositories sit behind interfaces (e.g. `OperationRepository`) with a Po
 - It has no mutex of its own. `HouseRoom` calls it only while holding its own mutex ([D11](#d11)), so a second lock would protect nothing.
 - **Why:** `HouseRoom` had grown large; the lock rules are a separate topic and are easier to read on their own.
 - **Rejected:** a separate mutex in `CardLocks` (all calls already go through the `HouseRoom` mutex).
+
+### D68
+
+**The board shows a loading indicator only while the phone has no board at all. A board saved on the phone is shown at once.**
+
+- No board yet (first entry into a house, or nothing saved): a Material 3 contained `LoadingIndicator` with "Loading your fridge…" in the middle of the fridge door, until the first snapshot or catch-up arrives. Adding cards is not offered meanwhile.
+- A saved board: the cards show at once, while the footer says "Connecting…" during a connection attempt. The "Offline · View only" badge ([D66](#d66)) stays for the time without a connection.
+- The sync engine knows whether a board is loaded: a restored board with a sequence number above 0, or any snapshot or catch-up from the server. Leaving the house forgets it ([D58](#d58)).
+- The indicator uses the default shapes in the theme color. Custom shapes may come with the UI polish (roadmap 5.11).
+- The indicator is still an experimental API (`@ExperimentalMaterial3ExpressiveApi`) in the stable Material3 1.5.0, the first release that has it, so `material3` is pinned to 1.5.0 above the Compose BOM. The newest BOM (2026.11.01) would bring Compose 1.13, which needs compileSdk 37.1.
+- **Why:** an empty fridge looks like a house without cards. Offline-first apps show saved data at once and refresh it without blocking the screen (Android "Build an offline-first app"). The expressive loading indicator is meant for short waits, like the first snapshot.
+- **Rejected:** a skeleton of placeholder cards (the board is free-form, so placeholders would show cards that do not exist); a full-screen spinner on every start (it would hide a board the phone already has).
