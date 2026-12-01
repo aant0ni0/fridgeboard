@@ -1074,3 +1074,26 @@ Server repositories sit behind interfaces (e.g. `OperationRepository`) with a Po
 - **Why:** the usual way to evolve a protocol: the client says which version it speaks and the server decides, as in an HTTP API version or a minimum supported app version. The WebSocket close codes have no code for "app too old", so the reason is sent as a message before closing.
 - **Rejected:** checking the version in every message (no gain, the connection is checked once); a link to a store (no store listing).
 - **Accepted risk:** apps built before this change do not know `UPDATE_REQUIRED`, so they stay "Offline" and keep reconnecting instead of showing the screen. They exist only on test phones and are rebuilt. A phone newer than the server is not handled; deploying the server first prevents it.
+
+### D73
+
+**The release build reads its server address and signing key from environment variables, accepts only an `https` address, and is optimized with R8.** The debug build stays as it is: the address from `local.properties`, cleartext allowed ([T6](#t6)).
+
+- Variables: `FRIDGEBOARD_RELEASE_SERVER_URL`, `FRIDGEBOARD_KEYSTORE_FILE` and `FRIDGEBOARD_KEYSTORE_PASSWORD`. The key alias is `fridgeboard`; the key uses the keystore password.
+- An address that does not start with `https://` stops the build. The WebSocket then uses `wss`, and Android's default blocks cleartext in release anyway.
+- A key without an address stops the build, so a signed app cannot point nowhere. Without a key the release build stays unsigned with a placeholder address: CI still builds it with R8, but it is for no one's phone.
+- R8 is turned on with the `optimization` block of the Android Gradle plugin, which also removes unused resources. The libraries in use bring their own keep rules; the release build is checked by hand on a phone, and a keep rule is added only for what breaks.
+- The keystore and its password stay outside the repository (`*.jks` is ignored). Losing the key means testers must reinstall the app.
+- The password is not stored as a permanent variable; it is set only in the terminal session that builds the release.
+- **Why:** environment variables are the usual way to give a build its secrets, the same locally and in GitHub Actions secrets (roadmap 5.7). Google recommends R8 for every release build: the APK is several times smaller and the app faster.
+- **Rejected:** keeping the release address and passwords in `local.properties` (machine only, no path to CI); release without R8 (larger and slower, against the official guidance).
+- **Accepted risk:** a crash in release shows shortened names; it is read back with the `mapping.txt` the build writes (roadmap 5.9).
+
+### D74
+
+**The debug build has the application ID suffix `.debug`, so the debug and the release app can be installed on one phone side by side.**
+
+- Debug is `com.fridgeboard.debug`, release stays `com.fridgeboard`, the ID a published app keeps for good.
+- **Why:** the two builds are signed with different keys, and Android refuses to install an app over one with the same ID and another key. Without the suffix, trying the release build ([D73](#d73)) means removing the debug app and its saved house. Google's build variants guide suggests this suffix for exactly this case.
+- **Rejected:** one ID for both builds, removing one app before installing the other (loses the phone's data every time).
+- **Accepted risk:** after this change a phone sees debug as a new app and joins the house once more. Both apps have the same name and icon on the launcher.
