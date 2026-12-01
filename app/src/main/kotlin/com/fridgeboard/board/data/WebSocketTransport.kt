@@ -1,6 +1,7 @@
 package com.fridgeboard.board.data
 
 import android.util.Log
+import com.fridgeboard.BuildConfig
 import com.fridgeboard.shared.protocol.ClientMessage
 import com.fridgeboard.shared.protocol.ServerMessage
 import com.fridgeboard.sync.Transport
@@ -8,6 +9,7 @@ import io.ktor.client.HttpClient
 import io.ktor.client.plugins.websocket.DefaultClientWebSocketSession
 import io.ktor.client.plugins.websocket.webSocket
 import io.ktor.client.request.bearerAuth
+import io.ktor.http.URLProtocol
 import io.ktor.websocket.Frame
 import io.ktor.websocket.close
 import io.ktor.websocket.readText
@@ -32,6 +34,11 @@ import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 
 private const val LOG_TAG = "WebSocketTransport"
+
+// Ktor's webSocket(path) always asks for ws://, even when the server address is https://,
+// so an https server is reached with the encrypted wss:// instead (D73).
+private val WEBSOCKET_PROTOCOL: URLProtocol =
+    if (BuildConfig.SERVER_URL.startsWith("https://")) URLProtocol.WSS else URLProtocol.WS
 
 // The "type" names of every server message this version can read, taken from the protocol classes themselves.
 private val KNOWN_MESSAGE_TYPES: Set<String> =
@@ -66,7 +73,13 @@ class WebSocketTransport @Inject constructor(private val httpClient: HttpClient)
     ) {
         mutableConnectionState.value = ConnectionState.CONNECTING
         try {
-            httpClient.webSocket(path = "/ws", request = { bearerAuth(token) }) {
+            httpClient.webSocket(
+                path = "/ws",
+                request = {
+                    url.protocol = WEBSOCKET_PROTOCOL
+                    bearerAuth(token)
+                },
+            ) {
                 val outbox = Channel<ClientMessage>(Channel.UNLIMITED)
                 currentOutbox = outbox
                 currentSession = this

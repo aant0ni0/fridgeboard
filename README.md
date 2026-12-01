@@ -76,6 +76,32 @@ The emulator reaches the server at `http://10.0.2.2:8080` with no setup. For a r
 fridgeboard.serverUrl=http://192.168.1.20:8080
 ```
 
+### Release build
+
+The release build talks only to an `https` server and is signed with your own key. Both come from environment variables (see [D73](docs/decisions.md#d73)). Set the keystore path once:
+
+```powershell
+setx FRIDGEBOARD_KEYSTORE_FILE "$HOME\keys\fridgeboard.jks"
+```
+
+Set the password and the server address only in the terminal you build from, so the password is not saved anywhere:
+
+```powershell
+$env:FRIDGEBOARD_KEYSTORE_PASSWORD = [System.Net.NetworkCredential]::new("", (Read-Host "Keystore password" -AsSecureString)).Password
+$env:FRIDGEBOARD_RELEASE_SERVER_URL = "https://your-server.example.com"
+./gradlew :app:assembleRelease
+```
+
+The signed app is `app/build/outputs/apk/release/app-release.apk`. The address is built into the app, so a new address needs a new build. Debug and release have different application IDs and can be installed on one phone side by side ([D74](docs/decisions.md#d74)).
+
+To try the release build against the local server, give it a temporary `https` address with a [Cloudflare quick tunnel](https://developers.cloudflare.com/cloudflare-one/connections/connect-networks/do-more-with-tunnels/trycloudflare/) and use the printed `https://….trycloudflare.com` address above. Anyone who knows the address can reach the server, so stop the tunnel with Ctrl+C after the test:
+
+```powershell
+cloudflared tunnel --url http://localhost:8080
+```
+
+### Tests
+
 Tests that use the database start PostgreSQL in Docker by themselves (Testcontainers), so Docker must be running:
 
 ```bash

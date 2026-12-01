@@ -155,7 +155,7 @@ Stage 4 finished early, so stage 5 is larger. It is split into one branch and Pu
 ### Part D – Cloud (`feat/cloud`)
 
 - [x] **5.1c Update required** – `hello` carries the protocol version; the server refuses phones older than the oldest supported one, and the app stops reconnecting and shows "A newer version of Fridgeboard is needed – update the app". New optional messages stay skipped by older apps (4.2c)
-- [ ] **5.1d Release build** – the server address depends on the build; the release build uses only `https` and `wss`
+- [x] **5.1d Release build** – the server address depends on the build; the release build uses only `https` and `wss` ([D73](decisions.md#d73), [D74](decisions.md#d74))
 - [ ] **5.5 Cloud hosting decision** – recorded in `decisions.md` before the deployment; amends [T6](decisions.md#t6), where the demo runs on a laptop
 - [ ] **5.6 Manual deployment** – server and PostgreSQL in the cloud, set up by hand in the console first, to learn each piece
 - [ ] **5.7 Continuous deployment** – GitHub Actions builds the server image, pushes it to a registry and deploys it after every merge to `main`
