@@ -1,0 +1,178 @@
+{
+  "title": "Fridgeboard server",
+  "uid": "fridgeboard-server",
+  "schemaVersion": 39,
+  "time": { "from": "now-24h", "to": "now" },
+  "refresh": "1m",
+  "templating": {
+    "list": [
+      {
+        "name": "datasource",
+        "label": "Data source",
+        "type": "datasource",
+        "query": "stackdriver"
+      }
+    ]
+  },
+  "panels": [
+    {
+      "id": 1,
+      "title": "Requests per second",
+      "type": "timeseries",
+      "gridPos": { "x": 0, "y": 0, "w": 12, "h": 8 },
+      "datasource": { "type": "stackdriver", "uid": "${datasource}" },
+      "fieldConfig": { "defaults": { "unit": "reqps" }, "overrides": [] },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": { "type": "stackdriver", "uid": "${datasource}" },
+          "queryType": "timeSeriesList",
+          "timeSeriesList": {
+            "projectName": "fridgeboard-516419",
+            "filters": [
+              "metric.type", "=", "run.googleapis.com/request_count",
+              "AND", "resource.label.service_name", "=", "fridgeboard-server"
+            ],
+            "perSeriesAligner": "ALIGN_RATE",
+            "crossSeriesReducer": "REDUCE_SUM",
+            "alignmentPeriod": "cloud-monitoring-auto",
+            "groupBys": ["metric.label.response_code_class"]
+          }
+        }
+      ]
+    },
+    {
+      "id": 2,
+      "title": "Server errors (5xx)",
+      "type": "timeseries",
+      "gridPos": { "x": 12, "y": 0, "w": 12, "h": 8 },
+      "datasource": { "type": "stackdriver", "uid": "${datasource}" },
+      "fieldConfig": { "defaults": { "unit": "short" }, "overrides": [] },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": { "type": "stackdriver", "uid": "${datasource}" },
+          "queryType": "timeSeriesList",
+          "timeSeriesList": {
+            "projectName": "fridgeboard-516419",
+            "filters": [
+              "metric.type", "=", "run.googleapis.com/request_count",
+              "AND", "resource.label.service_name", "=", "fridgeboard-server",
+              "AND", "metric.label.response_code_class", "=", "5xx"
+            ],
+            "perSeriesAligner": "ALIGN_DELTA",
+            "crossSeriesReducer": "REDUCE_SUM",
+            "alignmentPeriod": "cloud-monitoring-auto",
+            "groupBys": []
+          }
+        }
+      ]
+    },
+    {
+      "id": 3,
+      "title": "HTTP response time (p95)",
+      "description": "Only 2xx answers: WebSocket connections stay open for minutes and would hide the real response time.",
+      "type": "timeseries",
+      "gridPos": { "x": 0, "y": 8, "w": 12, "h": 8 },
+      "datasource": { "type": "stackdriver", "uid": "${datasource}" },
+      "fieldConfig": { "defaults": { "unit": "ms" }, "overrides": [] },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": { "type": "stackdriver", "uid": "${datasource}" },
+          "queryType": "timeSeriesList",
+          "timeSeriesList": {
+            "projectName": "fridgeboard-516419",
+            "filters": [
+              "metric.type", "=", "run.googleapis.com/request_latencies",
+              "AND", "resource.label.service_name", "=", "fridgeboard-server",
+              "AND", "metric.label.response_code_class", "=", "2xx"
+            ],
+            "perSeriesAligner": "ALIGN_PERCENTILE_95",
+            "crossSeriesReducer": "REDUCE_MAX",
+            "alignmentPeriod": "cloud-monitoring-auto",
+            "groupBys": []
+          }
+        }
+      ]
+    },
+    {
+      "id": 4,
+      "title": "Running instances",
+      "type": "timeseries",
+      "gridPos": { "x": 12, "y": 8, "w": 12, "h": 8 },
+      "datasource": { "type": "stackdriver", "uid": "${datasource}" },
+      "fieldConfig": { "defaults": { "unit": "short", "decimals": 0 }, "overrides": [] },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": { "type": "stackdriver", "uid": "${datasource}" },
+          "queryType": "timeSeriesList",
+          "timeSeriesList": {
+            "projectName": "fridgeboard-516419",
+            "filters": [
+              "metric.type", "=", "run.googleapis.com/container/instance_count",
+              "AND", "resource.label.service_name", "=", "fridgeboard-server"
+            ],
+            "perSeriesAligner": "ALIGN_MAX",
+            "crossSeriesReducer": "REDUCE_SUM",
+            "alignmentPeriod": "cloud-monitoring-auto",
+            "groupBys": ["metric.label.state"]
+          }
+        }
+      ]
+    },
+    {
+      "id": 5,
+      "title": "Memory used",
+      "type": "timeseries",
+      "gridPos": { "x": 0, "y": 16, "w": 12, "h": 8 },
+      "datasource": { "type": "stackdriver", "uid": "${datasource}" },
+      "fieldConfig": { "defaults": { "unit": "percentunit", "max": 1 }, "overrides": [] },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": { "type": "stackdriver", "uid": "${datasource}" },
+          "queryType": "timeSeriesList",
+          "timeSeriesList": {
+            "projectName": "fridgeboard-516419",
+            "filters": [
+              "metric.type", "=", "run.googleapis.com/container/memory/utilizations",
+              "AND", "resource.label.service_name", "=", "fridgeboard-server"
+            ],
+            "perSeriesAligner": "ALIGN_PERCENTILE_99",
+            "crossSeriesReducer": "REDUCE_MAX",
+            "alignmentPeriod": "cloud-monitoring-auto",
+            "groupBys": []
+          }
+        }
+      ]
+    },
+    {
+      "id": 6,
+      "title": "CPU used",
+      "type": "timeseries",
+      "gridPos": { "x": 12, "y": 16, "w": 12, "h": 8 },
+      "datasource": { "type": "stackdriver", "uid": "${datasource}" },
+      "fieldConfig": { "defaults": { "unit": "percentunit", "max": 1 }, "overrides": [] },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": { "type": "stackdriver", "uid": "${datasource}" },
+          "queryType": "timeSeriesList",
+          "timeSeriesList": {
+            "projectName": "fridgeboard-516419",
+            "filters": [
+              "metric.type", "=", "run.googleapis.com/container/cpu/utilizations",
+              "AND", "resource.label.service_name", "=", "fridgeboard-server"
+            ],
+            "perSeriesAligner": "ALIGN_PERCENTILE_99",
+            "crossSeriesReducer": "REDUCE_MAX",
+            "alignmentPeriod": "cloud-monitoring-auto",
+            "groupBys": []
+          }
+        }
+      ]
+    }
+  ]
+}
