@@ -18,7 +18,7 @@ This document records every significant technical decision made for Fridgeboard:
 | [T3](#t3) | Shared Kotlin module for models and protocol | Detailed in D1 |
 | [T4](#t4) | PostgreSQL + Exposed, card content as JSONB | Amended by D13 |
 | [T5](#t5) | Room as a local copy of the board | Detailed in D21 |
-| [T6](#t6) | Docker Compose locally, demo over a local network | Accepted |
+| [T6](#t6) | Docker Compose locally, demo over a local network | Amended by D75 |
 | [T7](#t7) | HTTP for one-off actions, WebSocket for live changes | Accepted |
 | [T8](#t8) | WebSocket only while the app is in the foreground | Detailed in D16 |
 | [T9](#t9) | Batched drag and drawing updates, only final state persisted | Accepted |
@@ -102,6 +102,10 @@ This document records every significant technical decision made for Fridgeboard:
 | [D69](#d69) | "Invite" in the house menu and on the empty fridge | Accepted |
 | [D70](#d70) | House name in the create and join responses, saved with the membership; the board screen reads it itself | Accepted |
 | [D71](#d71) | The app ignores unknown fields in HTTP answers; the server stays strict | Accepted |
+| [D72](#d72) | `hello` carries the protocol version; older apps get `UPDATE_REQUIRED` | Accepted |
+| [D73](#d73) | Release build: server address and signing key from environment variables, `https` only, R8 | Accepted |
+| [D74](#d74) | Debug build has the application ID suffix `.debug` | Accepted |
+| [D75](#d75) | Server on Google Cloud Run, database on Neon's free PostgreSQL | Accepted |
 
 ---
 
@@ -147,6 +151,7 @@ This document records every significant technical decision made for Fridgeboard:
 
 - **Why:** Cloud hosting is not required for the course.
 - **Notes:** The Android emulator reaches the host at `10.0.2.2`. Android blocks cleartext HTTP by default, so a `network_security_config` allows it in debug builds only. University Wi-Fi may isolate clients; fallback: Cloudflare Tunnel or ngrok.
+- **Amended by [D75](#d75):** the demo uses the server on Google Cloud. The laptop with a Cloudflare tunnel stays the fallback.
 
 ### T7
 
@@ -1097,3 +1102,16 @@ Server repositories sit behind interfaces (e.g. `OperationRepository`) with a Po
 - **Why:** the two builds are signed with different keys, and Android refuses to install an app over one with the same ID and another key. Without the suffix, trying the release build ([D73](#d73)) means removing the debug app and its saved house. Google's build variants guide suggests this suffix for exactly this case.
 - **Rejected:** one ID for both builds, removing one app before installing the other (loses the phone's data every time).
 - **Accepted risk:** after this change a phone sees debug as a new app and joins the house once more. Both apps have the same name and icon on the launcher.
+
+### D75
+
+**The server runs on Google Cloud Run and the database on Neon's free PostgreSQL plan.** Amends [T6](#t6).
+
+- Cloud Run runs the server image from Artifact Registry and gives it an `https` address. The service has at most one instance and a request timeout of 60 minutes, the longest a WebSocket may stay open; the app reconnects after it anyway ([S7](#s7)).
+- Neon is a regular PostgreSQL, so Exposed and Flyway work without changes; only the database address changes, and it requires an encrypted connection. The database address and password are kept in Secret Manager.
+- Both stay within free plans. Google still needs a billing account with a payment card, so a budget alert is set up first, before any other resource.
+- The next steps build on this: deployment from GitHub Actions without stored keys, through Workload Identity Federation (roadmap 5.7); the same setup in Terraform, with its state in a Cloud Storage bucket (5.8); dashboards and an alert in Grafana Cloud, reading Google Cloud Monitoring (5.9).
+- **Known issue:** while a new version is deployed, Cloud Run briefly runs the old and the new instance together, each with its own locks ([D11](#d11)). This is checked and handled in roadmap 5.6.
+- **Why:** the goal of the cloud part is to learn how a service is deployed and run the way teams do it. Cloud Run is the simplest managed way to run a container with WebSockets. Neon is a managed PostgreSQL that is free for good, while the smallest Cloud SQL instance costs about $9 a month and the Google Cloud free trial credit was already used on this account.
+- **Rejected:** Cloud SQL (all in one provider, but paid every month); a free e2-micro virtual machine with Docker Compose (free and always one instance, but it teaches little about managed cloud services); AWS (App Runner does not support WebSockets and is closed to new customers; ECS Fargate with a load balancer needs more setup and costs money); Render's free plan (the server sleeps after 15 minutes and the free database expires after 30 days); Supabase's free plan (a project is paused after a week without use); Fly.io (unclear free allowance, paid PostgreSQL).
+- **Accepted risk:** Neon suspends the database after 5 minutes without use, so the first query after a pause is slower. Terraform needs two providers, Google and Neon, and Neon's is still in beta.
