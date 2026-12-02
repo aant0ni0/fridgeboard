@@ -103,13 +103,14 @@ This document records every significant technical decision made for Fridgeboard:
 | [D70](#d70) | House name in the create and join responses, saved with the membership; the board screen reads it itself | Accepted |
 | [D71](#d71) | The app ignores unknown fields in HTTP answers; the server stays strict | Accepted |
 | [D72](#d72) | `hello` carries the protocol version; older apps get `UPDATE_REQUIRED` | Accepted |
-| [D73](#d73) | Release build: server address and signing key from environment variables, `https` only, R8 | Accepted |
+| [D73](#d73) | Release build: server address and signing key from environment variables, `https` only, R8 | Amended by D80 |
 | [D74](#d74) | Debug build has the application ID suffix `.debug` | Accepted |
 | [D75](#d75) | Server on Google Cloud Run, database on Neon's free PostgreSQL | Accepted |
 | [D76](#d76) | Server deployed by `deploy.yml` after server changes on `main`, signed in through Workload Identity Federation | Accepted |
 | [D77](#d77) | Google Cloud setup in Terraform in `infra/`, taken over with `import` blocks, state in a bucket, run locally | Accepted |
 | [D78](#d78) | Uptime alert in Google Cloud Monitoring, dashboard in Grafana Cloud through a read-only service account | Accepted |
 | [D79](#d79) | `terraform.yml` checks the format and configuration of `infra/`, without access to the cloud | Accepted |
+| [D80](#d80) | Release build has the Cloud Run address by default; the variable only overrides it | Accepted |
 
 ---
 
@@ -1097,6 +1098,7 @@ Server repositories sit behind interfaces (e.g. `OperationRepository`) with a Po
 - **Why:** environment variables are the usual way to give a build its secrets, the same locally and in GitHub Actions secrets (roadmap 5.7). Google recommends R8 for every release build: the APK is several times smaller and the app faster.
 - **Rejected:** keeping the release address and passwords in `local.properties` (machine only, no path to CI); release without R8 (larger and slower, against the official guidance).
 - **Accepted risk:** a crash in release shows shortened names; it is read back with the `mapping.txt` the build writes (roadmap 5.9).
+- **Amended by [D80](#d80):** the release build has the Cloud Run address by default; `FRIDGEBOARD_RELEASE_SERVER_URL` only overrides it, so a signed build no longer needs it.
 
 ### D74
 
@@ -1168,3 +1170,13 @@ Server repositories sit behind interfaces (e.g. `OperationRepository`) with a Po
 - `terraform init -backend=false` downloads the providers without reading the state, so the workflow needs no sign-in.
 - **Why:** a typo or a wrong format is caught before anyone runs `apply`, at no risk to the cloud.
 - **Rejected:** `plan` on every pull request and `apply` after a merge to `main`, the usual setup in teams. Its service account would need almost full control of the project and the billing budget, in a public repository, for changes one person makes every few weeks.
+
+### D80
+
+**The release build has the server's Cloud Run address in `app/build.gradle.kts`. `FRIDGEBOARD_RELEASE_SERVER_URL` only overrides it. Amends [D73](#d73).**
+
+- The address must still start with `https://`, also when it comes from the variable.
+- The override is for the fallback: the server on a laptop behind a Cloudflare tunnel ([T6](#t6)).
+- **Why:** the address is not a secret, since anyone can read it from the APK, and it no longer changes: Cloud Run keeps it for the life of the service ([D75](#d75)). It was a variable because the first server was a tunnel with a new address on every start. With it in the repository, any clone builds a working app, as with the production address of most Android apps.
+- **Rejected:** keeping only the variable (every build needs the address from somewhere outside the repository).
+- **Accepted risk:** a new server means a code change and a new build, which the history then shows.

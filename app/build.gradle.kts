@@ -16,21 +16,16 @@ if (localPropertiesFile.exists()) {
 }
 val debugServerUrl = localProperties.getProperty("fridgeboard.serverUrl") ?: emulatorServerUrl
 
-// The release build reads its server and signing key from environment variables,
-// so no address, key or password is kept in the repository (D73).
-val releaseServerUrl = providers.environmentVariable("FRIDGEBOARD_RELEASE_SERVER_URL").orNull
+val cloudServerUrl = "https://fridgeboard-server-302480944836.europe-west1.run.app"
+val releaseServerUrl = providers.environmentVariable("FRIDGEBOARD_RELEASE_SERVER_URL").orNull ?: cloudServerUrl
+if (!releaseServerUrl.startsWith("https://")) {
+    error("FRIDGEBOARD_RELEASE_SERVER_URL must start with https://")
+}
+
+// The signing key and its password stay outside the repository (D73).
 val keystorePath = providers.environmentVariable("FRIDGEBOARD_KEYSTORE_FILE").orNull
 val keystorePassword = providers.environmentVariable("FRIDGEBOARD_KEYSTORE_PASSWORD").orNull
 val canSignRelease = keystorePath != null && keystorePassword != null
-
-if (releaseServerUrl != null && !releaseServerUrl.startsWith("https://")) {
-    error("FRIDGEBOARD_RELEASE_SERVER_URL must start with https://")
-}
-if (canSignRelease && releaseServerUrl == null) {
-    error("Set FRIDGEBOARD_RELEASE_SERVER_URL to build a signed release")
-}
-// Without a signing key the release build is not for anyone's phone, only checked by CI, so a placeholder will do.
-val releaseServerUrlOrPlaceholder = releaseServerUrl ?: "https://server-address-not-set.invalid"
 
 android {
     namespace = "com.fridgeboard"
@@ -62,7 +57,7 @@ android {
             buildConfigField("String", "SERVER_URL", "\"$debugServerUrl\"")
         }
         release {
-            buildConfigField("String", "SERVER_URL", "\"$releaseServerUrlOrPlaceholder\"")
+            buildConfigField("String", "SERVER_URL", "\"$releaseServerUrl\"")
             optimization {
                 enable = true
             }
