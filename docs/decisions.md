@@ -106,6 +106,7 @@ This document records every significant technical decision made for Fridgeboard:
 | [D73](#d73) | Release build: server address and signing key from environment variables, `https` only, R8 | Accepted |
 | [D74](#d74) | Debug build has the application ID suffix `.debug` | Accepted |
 | [D75](#d75) | Server on Google Cloud Run, database on Neon's free PostgreSQL | Accepted |
+| [D76](#d76) | Server deployed by `deploy.yml` after server changes on `main`, signed in through Workload Identity Federation | Accepted |
 
 ---
 
@@ -1115,3 +1116,17 @@ Server repositories sit behind interfaces (e.g. `OperationRepository`) with a Po
 - **Why:** the goal of the cloud part is to learn how a service is deployed and run the way teams do it. Cloud Run is the simplest managed way to run a container with WebSockets. Neon is a managed PostgreSQL that is free for good, while the smallest Cloud SQL instance costs about $9 a month and the Google Cloud free trial credit was already used on this account.
 - **Rejected:** Cloud SQL (all in one provider, but paid every month); a free e2-micro virtual machine with Docker Compose (free and always one instance, but it teaches little about managed cloud services); AWS (App Runner does not support WebSockets and is closed to new customers; ECS Fargate with a load balancer needs more setup and costs money); Render's free plan (the server sleeps after 15 minutes and the free database expires after 30 days); Supabase's free plan (a project is paused after a week without use); Fly.io (unclear free allowance, paid PostgreSQL).
 - **Accepted risk:** Neon suspends the database after 5 minutes without use, so the first query after a pause is slower. Terraform needs two providers, Google and Neon, and Neon's is still in beta.
+
+### D76
+
+**The server is deployed by its own GitHub Actions workflow, `deploy.yml`, after a push to `main` that changes the server, `shared` or the build setup. The workflow signs in to Google Cloud without a stored key, through Workload Identity Federation.**
+
+- The workflow runs only for paths the server is built from: `server/`, `shared/`, `gradle/` and the Gradle build files. A change to the app alone does not deploy, so phones are not disconnected for nothing.
+- Before deploying it runs the server tests itself. Then it builds the image the same way as by hand ([D75](#d75)), tags it with the commit hash, pushes it to Artifact Registry and deploys it to Cloud Run.
+- The deploy changes only the image. The database settings, the secret and the limit of one instance stay as set on the service.
+- GitHub gets a short-lived token from Google that only this repository can use. It acts as its own service account, `github-deployer`, which may only push images to the repository and deploy the Cloud Run service as `fridgeboard-server`.
+- The project, the token provider and the service account are written at the top of the workflow, not kept as secrets: none of them gives access on its own, and they are reviewed with the workflow.
+- The app is not built by this workflow; the release build still needs the keystore password ([D73](#d73)).
+- **Why:** deploying after every reviewed merge is the usual continuous deployment. Workload Identity Federation is the way Google and GitHub recommend instead of a JSON key, which would never expire and could leak. A separate workflow keeps `ci.yml` unchanged and uses GitHub's built-in path filter instead of an extra action.
+- **Rejected:** a deploy job in `ci.yml` (it would deploy after every merge, also for app-only changes, or need an extra action to filter paths); a service account key in GitHub secrets (long-lived and easy to leak); deploying on every push to any branch (unreviewed code in the cloud).
+- **Accepted risk:** a change that affects the server through a path not on the list is not deployed until the next server change; the list is kept next to the workflow trigger.
