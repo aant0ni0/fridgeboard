@@ -109,6 +109,7 @@ This document records every significant technical decision made for Fridgeboard:
 | [D76](#d76) | Server deployed by `deploy.yml` after server changes on `main`, signed in through Workload Identity Federation | Accepted |
 | [D77](#d77) | Google Cloud setup in Terraform in `infra/`, taken over with `import` blocks, state in a bucket, run locally | Accepted |
 | [D78](#d78) | Uptime alert in Google Cloud Monitoring, dashboard in Grafana Cloud through a read-only service account | Accepted |
+| [D79](#d79) | `terraform.yml` checks the format and configuration of `infra/`, without access to the cloud | Accepted |
 
 ---
 
@@ -1159,3 +1160,11 @@ Server repositories sit behind interfaces (e.g. `OperationRepository`) with a Po
 - **Why:** the alert lives where the metrics are, so it works even when Grafana does not, and uptime checks and their alerts are free at this size. Grafana is the widely used tool for dashboards across providers. Google's Cloud Run page already shows the same charts, so Grafana is there to learn the usual tool, not because the project needs it.
 - **Rejected:** the alert in Grafana (one more part that has to work for the alert to fire); Grafana signing in through Workload Identity Federation (the dashboard would work only while someone is signed in, and Grafana's alerts not at all); crash reports from the app with Firebase Crashlytics (a separate platform and app changes, not part of learning the cloud); the server's own metrics through OpenTelemetry (its Ktor integration is still alpha).
 - **Accepted risk:** the Grafana key does not expire; it can only read metrics and is deleted with the service account.
+
+### D79
+
+**A `terraform.yml` workflow checks the Terraform code after every change in `infra/`: formatting (`terraform fmt -check`) and the configuration (`terraform validate`). It has no access to Google Cloud; `plan` and `apply` stay local ([D77](#d77)).**
+
+- `terraform init -backend=false` downloads the providers without reading the state, so the workflow needs no sign-in.
+- **Why:** a typo or a wrong format is caught before anyone runs `apply`, at no risk to the cloud.
+- **Rejected:** `plan` on every pull request and `apply` after a merge to `main`, the usual setup in teams. Its service account would need almost full control of the project and the billing budget, in a public repository, for changes one person makes every few weeks.

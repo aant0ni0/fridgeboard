@@ -1,0 +1,33 @@
+name: Terraform
+
+# Only checks the code: it has no access to Google Cloud, and changes are applied locally (D77, D79).
+on:
+  push:
+    paths:
+      - infra/**
+      - .github/workflows/terraform.yml
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: infra
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: hashicorp/setup-terraform@v4
+        with:
+          terraform_version: 1.17.2
+
+      - name: Check formatting
+        run: terraform fmt -check -recursive
+
+      - name: Download providers without the state
+        run: terraform init -backend=false
+
+      - name: Check the configuration
+        run: terraform validate
