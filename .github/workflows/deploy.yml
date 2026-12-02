@@ -58,7 +58,8 @@ jobs:
       - name: Build and push the image
         run: |
           gcloud auth configure-docker europe-west1-docker.pkg.dev --quiet
-          docker build --tag "$IMAGE" server
+          # Without build provenance the image is one entry in the registry, so the cleanup keeps five whole images (D77).
+          docker build --provenance=false --tag "$IMAGE" server
           docker push "$IMAGE"
 
       # Only the image changes; the database settings, the secret and the instance limit stay on the service.
