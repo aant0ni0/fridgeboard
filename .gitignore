@@ -43,6 +43,13 @@ hs_err_pid*
 *.log
 logs/
 
+# ─── Terraform ──────────────────────────────────────────────────────
+# Downloaded providers; the state itself is kept in a Cloud Storage bucket
+.terraform/
+*.tfstate
+*.tfstate.*
+*.tfplan
+
 # ─── Operating systems ──────────────────────────────────────────────
 .DS_Store
 Thumbs.db

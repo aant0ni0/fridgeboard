@@ -159,7 +159,7 @@ Stage 4 finished early, so stage 5 is larger. It is split into one branch and Pu
 - [x] **5.5 Cloud hosting decision** – recorded in `decisions.md` before the deployment; amends [T6](decisions.md#t6), where the demo runs on a laptop ([D75](decisions.md#d75))
 - [ ] **5.6 Manual deployment** – server and PostgreSQL in the cloud, set up by hand in the console first, to learn each piece
 - [ ] **5.7 Continuous deployment** – GitHub Actions builds the server image, pushes it to a registry and deploys it after every merge to `main`
-- [ ] **5.8 Infrastructure as code** – the same cloud setup described in Terraform
+- [x] **5.8 Infrastructure as code** – the same cloud setup described in Terraform ([D77](decisions.md#d77))
 - [ ] **5.9 Monitoring** – metrics and logs on a dashboard, an alert when the server is down, crash reports from the app
 
 ### Part E – UI polish and UI tests (`feat/ui-polish`)
