@@ -158,7 +158,7 @@ Stage 4 finished early, so stage 5 is larger. It is split into one branch and Pu
 - [x] **5.1d Release build** – the server address depends on the build; the release build uses only `https` and `wss` ([D73](decisions.md#d73), [D74](decisions.md#d74))
 - [x] **5.5 Cloud hosting decision** – recorded in `decisions.md` before the deployment; amends [T6](decisions.md#t6), where the demo runs on a laptop ([D75](decisions.md#d75))
 - [x] **5.6 Manual deployment** – server and PostgreSQL in the cloud, set up by hand in the console first, to learn each piece ([D75](decisions.md#d75))
-- [ ] **5.7 Continuous deployment** – GitHub Actions builds the server image, pushes it to a registry and deploys it after every merge to `main`
+- [x] **5.7 Continuous deployment** – GitHub Actions builds the server image, pushes it to a registry and deploys it after every merge to `main` ([D76](decisions.md#d76))
 - [x] **5.8 Infrastructure as code** – the same cloud setup described in Terraform ([D77](decisions.md#d77))
 - [x] **5.9 Monitoring** – server metrics on a Grafana Cloud dashboard and an email alert when the server is down; crash reports from the app are left out ([D78](decisions.md#d78))
 
