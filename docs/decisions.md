@@ -108,6 +108,7 @@ This document records every significant technical decision made for Fridgeboard:
 | [D75](#d75) | Server on Google Cloud Run, database on Neon's free PostgreSQL | Accepted |
 | [D76](#d76) | Server deployed by `deploy.yml` after server changes on `main`, signed in through Workload Identity Federation | Accepted |
 | [D77](#d77) | Google Cloud setup in Terraform in `infra/`, taken over with `import` blocks, state in a bucket, run locally | Accepted |
+| [D78](#d78) | Uptime alert in Google Cloud Monitoring, dashboard in Grafana Cloud through a read-only service account | Accepted |
 
 ---
 
@@ -1146,3 +1147,15 @@ Server repositories sit behind interfaces (e.g. `OperationRepository`) with a Po
 - **Why:** infrastructure as code is the usual way to keep cloud setup reviewable and repeatable; `import` blocks, available since Terraform 1.5, keep the takeover in the reviewed code instead of one-off commands. A shared state in a versioned bucket is what HashiCorp and Google recommend.
 - **Rejected:** creating everything again from Terraform (the service address and the deployed version would change); running Terraform in GitHub Actions (it would need wide permissions, with one person making infrastructure changes); Neon in Terraform (a beta provider for one database).
 - **Accepted risk:** a change made by hand in the console is not in the code until it is written into `infra/`; `terraform plan` shows such a difference.
+
+### D78
+
+**Monitoring has two parts: an alert in Google Cloud Monitoring when the server stops answering, and a dashboard in Grafana Cloud's free plan that reads the server's metrics from Google.** Both are set up in Terraform where Terraform can describe them ([D77](#d77)).
+
+- An uptime check calls `/health` every 5 minutes from three regions with a 10-second timeout, long enough for the server to start after sleeping ([D75](#d75)). An alert policy sends an email when the check fails for several minutes in a row.
+- The email address is a Terraform variable kept out of the repository.
+- Grafana reads Cloud Run's built-in metrics (requests, errors, response time, instances, memory) through Google Cloud Monitoring; the server's code does not change.
+- Grafana signs in as its own service account, `grafana-reader`, which may only read metrics, with a key stored only in Grafana. The dashboard is kept as a JSON file in `infra/grafana/`.
+- **Why:** the alert lives where the metrics are, so it works even when Grafana does not, and uptime checks and their alerts are free at this size. Grafana is the widely used tool for dashboards across providers. Google's Cloud Run page already shows the same charts, so Grafana is there to learn the usual tool, not because the project needs it.
+- **Rejected:** the alert in Grafana (one more part that has to work for the alert to fire); Grafana signing in through Workload Identity Federation (the dashboard would work only while someone is signed in, and Grafana's alerts not at all); crash reports from the app with Firebase Crashlytics (a separate platform and app changes, not part of learning the cloud); the server's own metrics through OpenTelemetry (its Ktor integration is still alpha).
+- **Accepted risk:** the Grafana key does not expire; it can only read metrics and is deleted with the service account.

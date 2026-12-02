@@ -49,6 +49,8 @@ logs/
 *.tfstate
 *.tfstate.*
 *.tfplan
+# Personal values such as the alert email
+*.tfvars
 
 # ─── Operating systems ──────────────────────────────────────────────
 .DS_Store

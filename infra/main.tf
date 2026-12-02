@@ -16,7 +16,14 @@ locals {
     "sts.googleapis.com",
     "billingbudgets.googleapis.com",
     "cloudresourcemanager.googleapis.com",
+    "monitoring.googleapis.com",
   ])
+}
+
+# Set in terraform.tfvars, which is not in the repository (D78).
+variable "alert_email" {
+  description = "Where the alert about the server not answering is sent"
+  type        = string
 }
 
 # Services
@@ -200,6 +207,67 @@ resource "google_service_account_iam_member" "deployer_runs_as_server" {
   service_account_id = google_service_account.server.name
   role               = "roles/iam.serviceAccountUser"
   member             = "serviceAccount:${google_service_account.github_deployer.email}"
+}
+
+# Alert when the server stops answering
+
+resource "google_monitoring_uptime_check_config" "server_health" {
+  display_name     = "Fridgeboard server health"
+  period           = "300s"
+  timeout          = "10s"
+  selected_regions = ["EUROPE", "USA_IOWA", "ASIA_PACIFIC"]
+
+  http_check {
+    path         = "/health"
+    port         = 443
+    use_ssl      = true
+    validate_ssl = true
+  }
+
+  monitored_resource {
+    type = "uptime_url"
+    labels = {
+      project_id = local.project_id
+      host       = trimprefix(google_cloud_run_v2_service.server.uri, "https://")
+    }
+  }
+}
+
+resource "google_monitoring_notification_channel" "email" {
+  display_name = "Fridgeboard alerts"
+  type         = "email"
+  labels = {
+    email_address = var.alert_email
+  }
+}
+
+# Fires when the check fails in more than one region for 10 minutes, so a single slow start does not count.
+resource "google_monitoring_alert_policy" "server_not_answering" {
+  display_name          = "Fridgeboard server is not answering"
+  combiner              = "OR"
+  notification_channels = [google_monitoring_notification_channel.email.id]
+
+  conditions {
+    display_name = "Health check fails"
+
+    condition_threshold {
+      filter          = "metric.type=\"monitoring.googleapis.com/uptime_check/check_passed\" AND metric.label.check_id=\"${google_monitoring_uptime_check_config.server_health.uptime_check_id}\" AND resource.type=\"uptime_url\""
+      comparison      = "COMPARISON_GT"
+      threshold_value = 1
+      duration        = "600s"
+
+      aggregations {
+        alignment_period     = "1200s"
+        per_series_aligner   = "ALIGN_NEXT_OLDER"
+        cross_series_reducer = "REDUCE_COUNT_FALSE"
+        group_by_fields      = ["resource.label.*"]
+      }
+
+      trigger {
+        count = 1
+      }
+    }
+  }
 }
 
 # Costs
