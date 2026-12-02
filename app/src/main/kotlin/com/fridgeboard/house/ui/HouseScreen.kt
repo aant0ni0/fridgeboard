@@ -37,6 +37,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -66,7 +67,8 @@ fun HouseScreen(viewModel: HouseViewModel = hiltViewModel()) {
                 .consumeWindowInsets(innerPadding)
                 .imePadding()
                 .verticalScroll(rememberScrollState()),
-            contentAlignment = Alignment.TopCenter,
+            // Centered on the screen; when the keyboard leaves too little room, the screen scrolls instead.
+            contentAlignment = Alignment.Center,
         ) {
             Column(
                 modifier = Modifier.widthIn(max = 480.dp).fillMaxWidth().padding(24.dp),
@@ -127,14 +129,23 @@ fun HouseScreen(viewModel: HouseViewModel = hiltViewModel()) {
 
 @Composable
 private fun HouseWelcome() {
-    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        FridgeIllustration(Modifier.size(96.dp, 128.dp))
+    Column(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        FridgeIllustration(Modifier.size(72.dp, 96.dp))
         Text(stringResource(R.string.app_name), style = MaterialTheme.typography.labelLarge)
-        Text(stringResource(R.string.house_title), style = MaterialTheme.typography.headlineLarge)
+        Text(
+            stringResource(R.string.house_title),
+            style = MaterialTheme.typography.headlineLarge,
+            textAlign = TextAlign.Center,
+        )
         Text(
             stringResource(R.string.house_description),
             style = MaterialTheme.typography.bodyLarge,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
+            textAlign = TextAlign.Center,
         )
     }
 }

@@ -65,6 +65,8 @@ Hold a card to move it. Pinch to zoom.</string>
     <string name="invite">Invite</string>
     <string name="invite_title">Invite to the house</string>
     <string name="invite_message">Give this code to the person who wants to join:</string>
+    <string name="copy_invite_code">Copy the code</string>
+    <string name="invite_code_copied">Code copied</string>
     <string name="close">Close</string>
     <string name="cancel">Cancel</string>
     <string name="house_menu">House menu</string>

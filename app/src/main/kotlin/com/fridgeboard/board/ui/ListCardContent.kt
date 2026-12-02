@@ -18,6 +18,7 @@ import androidx.compose.foundation.text.input.clearText
 import androidx.compose.foundation.text.input.maxLength
 import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
+import androidx.compose.foundation.text.input.then
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -93,7 +94,7 @@ fun ColumnScope.ListContent(
 
     TextFieldSentWhenDone(
         savedText = card.title,
-        maxLength = BoardRules.MAX_LIST_TITLE_LENGTH,
+        inputTransformation = InputTransformation.maxLength(BoardRules.MAX_LIST_TITLE_LENGTH),
         textStyle = MaterialTheme.typography.titleLarge,
         onTextFinished = onTitleChange,
         placeholder = stringResource(R.string.list_title_placeholder),
@@ -126,6 +127,15 @@ fun ColumnScope.ListContent(
 
 // Item ids are UUIDs, so this key never matches an item.
 private const val NEW_ITEM_FIELD_KEY = "new item"
+
+// A list item is one line of text that only wraps, so a pasted or typed line break becomes a space.
+private val LineBreaksAsSpaces = InputTransformation {
+    for (index in length - 1 downTo 0) {
+        if (charAt(index) == '\n') replace(index, index + 1, " ")
+    }
+}
+
+private val ListItemInput = InputTransformation.maxLength(BoardRules.MAX_LIST_ITEM_LENGTH).then(LineBreaksAsSpaces)
 
 // What a list shows on the board: the title and as many items as fit on the card.
 @Composable
@@ -178,9 +188,10 @@ private fun ListItemRow(
         Checkbox(checked = item.checked, onCheckedChange = onCheck)
         TextFieldSentWhenDone(
             savedText = item.text,
-            maxLength = BoardRules.MAX_LIST_ITEM_LENGTH,
+            inputTransformation = ListItemInput,
             textStyle = MaterialTheme.typography.bodyLarge.copy(textDecoration = item.textDecoration()),
             onTextFinished = onTextChange,
+            lineLimits = TextFieldLineLimits.MultiLine(),
             modifier = Modifier.weight(1f),
         )
         IconButton(onClick = onDelete) {
@@ -230,8 +241,9 @@ private fun NewItemField(onItemAdd: (text: String) -> Unit) {
         }
         TextField(
             state = textState,
-            inputTransformation = InputTransformation.maxLength(BoardRules.MAX_LIST_ITEM_LENGTH),
-            lineLimits = TextFieldLineLimits.SingleLine,
+            inputTransformation = ListItemInput,
+            // A long item wraps onto more lines; the keyboard still shows Done, so Enter adds the item.
+            lineLimits = TextFieldLineLimits.MultiLine(),
             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
             onKeyboardAction = { addTypedItem() },
             placeholder = { Text(stringResource(R.string.new_list_item)) },
@@ -251,11 +263,12 @@ private fun NewItemField(onItemAdd: (text: String) -> Unit) {
 @Composable
 private fun TextFieldSentWhenDone(
     savedText: String,
-    maxLength: Int,
+    inputTransformation: InputTransformation,
     textStyle: TextStyle,
     onTextFinished: (text: String) -> Unit,
     modifier: Modifier = Modifier,
     placeholder: String = "",
+    lineLimits: TextFieldLineLimits = TextFieldLineLimits.SingleLine,
 ) {
     val textState = rememberTextFieldState(initialText = savedText)
     // The text the field had when the person started typing; null while they are not typing.
@@ -290,8 +303,8 @@ private fun TextFieldSentWhenDone(
 
     TextField(
         state = textState,
-        inputTransformation = InputTransformation.maxLength(maxLength),
-        lineLimits = TextFieldLineLimits.SingleLine,
+        inputTransformation = inputTransformation,
+        lineLimits = lineLimits,
         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
         onKeyboardAction = { focusManager.clearFocus() },
         textStyle = textStyle,
