@@ -270,6 +270,20 @@ resource "google_monitoring_alert_policy" "server_not_answering" {
   }
 }
 
+# Dashboard in Grafana Cloud
+
+# Its key is created by hand and kept only in Grafana, so it never lands in the Terraform state (D78).
+resource "google_service_account" "grafana_reader" {
+  account_id   = "grafana-reader"
+  display_name = "Grafana Cloud dashboard (read-only)"
+}
+
+resource "google_project_iam_member" "grafana_reads_metrics" {
+  project = local.project_id
+  role    = "roles/monitoring.viewer"
+  member  = "serviceAccount:${google_service_account.grafana_reader.email}"
+}
+
 # Costs
 
 resource "google_billing_budget" "monthly" {
