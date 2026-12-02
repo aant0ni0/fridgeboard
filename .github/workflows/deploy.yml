@@ -1,0 +1,66 @@
+name: Deploy server
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "server/**"
+      - "shared/**"
+      - "gradle/**"
+      - "build.gradle.kts"
+      - "settings.gradle.kts"
+      - "gradle.properties"
+      - ".github/workflows/deploy.yml"
+
+# A deploy is never stopped halfway; a newer one waits for it.
+concurrency:
+  group: deploy
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+  id-token: write
+
+env:
+  PROJECT_ID: fridgeboard-516419
+  REGION: europe-west1
+  SERVICE: fridgeboard-server
+  IMAGE: europe-west1-docker.pkg.dev/fridgeboard-516419/fridgeboard/server:${{ github.sha }}
+  WORKLOAD_IDENTITY_PROVIDER: projects/302480944836/locations/global/workloadIdentityPools/github/providers/fridgeboard-repository
+  DEPLOYER_SERVICE_ACCOUNT: github-deployer@fridgeboard-516419.iam.gserviceaccount.com
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - uses: gradle/actions/setup-gradle@v6
+
+      - name: Test the server
+        run: ./gradlew :server:test
+
+      - name: Package the server
+        run: ./gradlew :server:installDist
+
+      - uses: google-github-actions/auth@v3
+        with:
+          workload_identity_provider: ${{ env.WORKLOAD_IDENTITY_PROVIDER }}
+          service_account: ${{ env.DEPLOYER_SERVICE_ACCOUNT }}
+
+      - uses: google-github-actions/setup-gcloud@v3
+
+      - name: Build and push the image
+        run: |
+          gcloud auth configure-docker europe-west1-docker.pkg.dev --quiet
+          docker build --tag "$IMAGE" server
+          docker push "$IMAGE"
+
+      # Only the image changes; the database settings, the secret and the instance limit stay on the service.
+      - name: Deploy to Cloud Run
+        run: gcloud run deploy "$SERVICE" --image="$IMAGE" --region="$REGION" --project="$PROJECT_ID" --quiet
