@@ -107,6 +107,7 @@ This document records every significant technical decision made for Fridgeboard:
 | [D74](#d74) | Debug build has the application ID suffix `.debug` | Accepted |
 | [D75](#d75) | Server on Google Cloud Run, database on Neon's free PostgreSQL | Accepted |
 | [D76](#d76) | Server deployed by `deploy.yml` after server changes on `main`, signed in through Workload Identity Federation | Accepted |
+| [D77](#d77) | Google Cloud setup in Terraform in `infra/`, taken over with `import` blocks, state in a bucket, run locally | Accepted |
 
 ---
 
@@ -1130,3 +1131,18 @@ Server repositories sit behind interfaces (e.g. `OperationRepository`) with a Po
 - **Why:** deploying after every reviewed merge is the usual continuous deployment. Workload Identity Federation is the way Google and GitHub recommend instead of a JSON key, which would never expire and could leak. A separate workflow keeps `ci.yml` unchanged and uses GitHub's built-in path filter instead of an extra action.
 - **Rejected:** a deploy job in `ci.yml` (it would deploy after every merge, also for app-only changes, or need an extra action to filter paths); a service account key in GitHub secrets (long-lived and easy to leak); deploying on every push to any branch (unreviewed code in the cloud).
 - **Accepted risk:** a change that affects the server through a path not on the list is not deployed until the next server change; the list is kept next to the workflow trigger.
+
+### D77
+
+**The Google Cloud setup is described in Terraform in the `infra/` folder. Terraform takes over the resources created by hand with `import` blocks, keeps its state in a Cloud Storage bucket, and is run locally.**
+
+- `infra/` sits next to the Gradle modules but is not one of them.
+- Terraform manages the enabled services, the image repository with a cleanup policy, both service accounts, the empty `database-password` secret, the permissions, the Workload Identity pool and provider for GitHub ([D76](#d76)), the Cloud Run service and the budget.
+- The secret's value is not in Terraform: Terraform would store it in plain text in its state. It is added by hand, as before ([D75](#d75)).
+- Neon is not in Terraform. Its provider is still in beta and the database is created once in Neon's console.
+- The image of the Cloud Run service is ignored by Terraform, because the deployment workflow changes it after every server change.
+- The state is kept in a versioned Cloud Storage bucket, created once by hand, because Terraform needs it before it can create anything.
+- The image repository keeps the five newest images and deletes older ones, so it stays within the free 0.5 GB.
+- **Why:** infrastructure as code is the usual way to keep cloud setup reviewable and repeatable; `import` blocks, available since Terraform 1.5, keep the takeover in the reviewed code instead of one-off commands. A shared state in a versioned bucket is what HashiCorp and Google recommend.
+- **Rejected:** creating everything again from Terraform (the service address and the deployed version would change); running Terraform in GitHub Actions (it would need wide permissions, with one person making infrastructure changes); Neon in Terraform (a beta provider for one database).
+- **Accepted risk:** a change made by hand in the console is not in the code until it is written into `infra/`; `terraform plan` shows such a difference.
