@@ -18,12 +18,12 @@ import com.fridgeboard.shared.protocol.requiredLockPurpose
 import kotlin.time.Duration
 import kotlin.time.TimeMark
 import kotlin.time.TimeSource
-import kotlinx.coroutines.channels.Channel
-import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 
@@ -58,14 +58,14 @@ class SyncEngine(
     private val mutableConfirmedSnapshot = MutableStateFlow(ConfirmedSnapshot())
     val confirmedSnapshot: StateFlow<ConfirmedSnapshot> = mutableConfirmedSnapshot.asStateFlow()
 
-    private val rejectionChannel = Channel<Rejection>(Channel.UNLIMITED)
-    val rejections: Flow<Rejection> = rejectionChannel.receiveAsFlow()
+    private val mutableRejections = eventsForEveryWindow<Rejection>()
+    val rejections: SharedFlow<Rejection> = mutableRejections.asSharedFlow()
 
-    private val lockDenialChannel = Channel<ServerMessage.LockDenied>(Channel.UNLIMITED)
-    val lockDenials: Flow<ServerMessage.LockDenied> = lockDenialChannel.receiveAsFlow()
+    private val mutableLockDenials = eventsForEveryWindow<ServerMessage.LockDenied>()
+    val lockDenials: SharedFlow<ServerMessage.LockDenied> = mutableLockDenials.asSharedFlow()
 
-    private val lockGrantChannel = Channel<String>(Channel.UNLIMITED)
-    val lockGrants: Flow<String> = lockGrantChannel.receiveAsFlow()
+    private val mutableLockGrants = eventsForEveryWindow<String>()
+    val lockGrants: SharedFlow<String> = mutableLockGrants.asSharedFlow()
 
     private val mutableCollaboration = MutableStateFlow(Collaboration())
     val collaboration: StateFlow<Collaboration> = mutableCollaboration.asStateFlow()
@@ -241,7 +241,7 @@ class SyncEngine(
 
                 is ServerMessage.LockChanged -> replaceLockHolders(message)
 
-                is ServerMessage.LockGranted -> lockGrantChannel.trySend(message.cardId)
+                is ServerMessage.LockGranted -> mutableLockGrants.tryEmit(message.cardId)
             }
             forgetStrokesTheBoardWouldRefuse()
             showCurrentState()
@@ -287,12 +287,12 @@ class SyncEngine(
         }
         dropPendingUpTo(message.mutationId)
         val cardId = rejectedMutation?.operation?.cardId
-        rejectionChannel.trySend(Rejection(message.reason, cardId))
+        mutableRejections.tryEmit(Rejection(message.reason, cardId))
     }
 
     private fun dropDeniedLock(message: ServerMessage.LockDenied) {
         requestedLockPurposeByCardId.remove(message.cardId)
-        lockDenialChannel.trySend(message)
+        mutableLockDenials.tryEmit(message)
     }
 
     private fun replaceCollaboration(onlineMembers: List<OnlineMember>, heldLocks: List<HeldLock>) {
@@ -460,3 +460,8 @@ class SyncEngine(
         mutableStrokesBeingDrawn.value = strokesBeingDrawnByCardId()
     }
 }
+
+// The app can have two windows at once, so every open board screen hears every answer; only the screen
+// waiting for a card opens it on a lock grant. The buffer has no limit, so no answer is lost while the
+// screens are busy, but an answer that comes while no screen is listening is not kept.
+private fun <T> eventsForEveryWindow() = MutableSharedFlow<T>(extraBufferCapacity = Int.MAX_VALUE)

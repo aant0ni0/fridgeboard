@@ -24,7 +24,11 @@ import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.TestTimeSource
-import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.toList
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.runTest
 
 private const val CLIENT_ID = "anna"
@@ -126,12 +130,13 @@ class SyncEngineTest {
 
     @Test
     fun `rejected change disappears and the reason is reported`() = runTest {
+        val rejections = collectedFrom(engine.rejections)
         engine.submit(addCard("milk"))
 
         engine.receive(ServerMessage.MutationRejected(mutationId = 1, reason = RejectionReason.CARD_LIMIT))
 
         assertEquals(emptyList(), visibleCardIds())
-        assertEquals(Rejection(RejectionReason.CARD_LIMIT, cardId = "milk"), engine.rejections.first())
+        assertEquals(listOf(Rejection(RejectionReason.CARD_LIMIT, cardId = "milk")), rejections)
     }
 
     @Test
@@ -374,13 +379,27 @@ class SyncEngineTest {
 
     @Test
     fun `denied lock is dropped and reported with the holder's name`() = runTest {
+        val lockDenials = collectedFrom(engine.lockDenials)
         engine.onConnected()
         engine.acquireLock("milk", LockPurpose.MOVE)
 
         engine.receive(ServerMessage.LockDenied("milk", holderName = "Ben"))
 
         assertFalse(engine.hasRequestedLock("milk"))
-        assertEquals(ServerMessage.LockDenied("milk", holderName = "Ben"), engine.lockDenials.first())
+        assertEquals(listOf(ServerMessage.LockDenied("milk", holderName = "Ben")), lockDenials)
+    }
+
+    @Test
+    fun `every listener hears a granted lock`() = runTest {
+        val firstWindowGrants = collectedFrom(engine.lockGrants)
+        val secondWindowGrants = collectedFrom(engine.lockGrants)
+        engine.onConnected()
+        engine.acquireLock("milk", LockPurpose.EDIT_TEXT)
+
+        engine.receive(ServerMessage.LockGranted("milk", expiresInMilliseconds = 15_000))
+
+        assertEquals(listOf("milk"), firstWindowGrants)
+        assertEquals(listOf("milk"), secondWindowGrants)
     }
 
     @Test
@@ -619,6 +638,15 @@ class SyncEngineTest {
 
     private suspend fun receiveDrawing() {
         engine.receive(accepted(sequenceNumber = 1, OTHER_CLIENT_ID, mutationId = 1, addDrawing()))
+    }
+
+    // Starts listening at once, like a board screen that is already open.
+    private fun <T> TestScope.collectedFrom(events: Flow<T>): List<T> {
+        val collectedEvents = mutableListOf<T>()
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
+            events.toList(collectedEvents)
+        }
+        return collectedEvents
     }
 
     private fun strokesBeingDrawnOnDrawing(): List<String> =

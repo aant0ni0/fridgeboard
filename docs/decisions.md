@@ -112,6 +112,7 @@ This document records every significant technical decision made for Fridgeboard:
 | [D79](#d79) | `terraform.yml` checks the format and configuration of `infra/`, without access to the cloud | Accepted |
 | [D80](#d80) | Release build has the Cloud Run address by default; the variable only overrides it | Accepted |
 | [D81](#d81) | Rate limits count the phone's address from the last `X-Forwarded-For` entry | Accepted |
+| [D82](#d82) | Lock answers reach every app window; a card held in one window does not open in another | Accepted |
 
 ---
 
@@ -1193,3 +1194,15 @@ Server repositories sit behind interfaces (e.g. `OperationRepository`) with a Po
 - **Why:** `XForwardedHeaders` is Ktor's own plugin for a server behind a proxy, and the last entry is the only one a client cannot write when the proxy appends to the header.
 - **Rejected:** the first entry, the plugin's default (anyone can reset their limit by sending a made-up address); limits per invite code instead of per address (a wrong code has no house to count against, so guessing would not be slowed down).
 - **Accepted risk:** phones on one mobile network can share one public address (carrier NAT) and then share a limit. Five wrong codes a minute is rare enough for a household board. Google does not describe the header's exact shape on Cloud Run's own address, so the fix is checked once on the deployed server.
+
+### D82
+
+**Answers about locks reach every open window of the app, and a card the phone holds in one window does not open or move in another.**
+
+- The phone's locks are kept per card in the one sync engine that all windows share; the server knows the phone, not the window.
+- Lock grants, lock denials and rejected changes reach every open board window. Only the window that waits for a card opens it on a grant. Before, each answer reached a single window, so with two windows a granted card could open nowhere while its lock was renewed forever (roadmap 5.15).
+- A closed window gives back the card it has open, waits for or moves, through a scope that lives as long as the app, because another open window keeps renewing all of the phone's locks.
+- A window does not open or move a card the phone holds for another window and shows "This card is open in another Fridgeboard window". Giving that lock back would take it from the window that is still editing, and its text would not be saved.
+- **Why:** Android lets one app have several windows (split screen, a second task), and they share one process. One lock per card for the phone keeps the protocol unchanged.
+- **Rejected:** locks per window, with a window ID in every lock message (more protocol for a rare case); allowing only one window with `launchMode="singleTask"` (hides the cause, and Google advises against changing launch modes without need).
+- **Accepted risk:** a rejection or a lock denial shows its message in every open window, not only in the one where it happened.

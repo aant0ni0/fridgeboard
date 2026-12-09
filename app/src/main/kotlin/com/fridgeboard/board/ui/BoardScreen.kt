@@ -191,7 +191,7 @@ fun BoardScreen(viewModel: BoardViewModel = hiltViewModel()) {
                         },
                         onMoveCard = { cardId, x, y ->
                             if (isFingerOverTrash) {
-                                viewModel.deleteCard(cardId)
+                                viewModel.deleteMovedCard(cardId)
                             } else {
                                 viewModel.moveCard(cardId, x, y)
                             }

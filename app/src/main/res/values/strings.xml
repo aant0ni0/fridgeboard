@@ -44,6 +44,7 @@ Hold a card to move it. Pinch to zoom.</string>
     <string name="change_not_allowed">This change is not allowed</string>
     <string name="card_locked">Someone else is using this card</string>
     <string name="card_used_by">%1$s is using this card</string>
+    <string name="card_open_in_another_window">This card is open in another Fridgeboard window</string>
     <string name="view_only_without_connection">Offline · View only</string>
     <string name="connecting">Connecting…</string>
     <string name="loading_board">Loading your fridge…</string>
