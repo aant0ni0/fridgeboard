@@ -12,8 +12,10 @@ import io.ktor.client.HttpClient
 import io.ktor.client.call.body
 import io.ktor.client.plugins.contentnegotiation.ContentNegotiation
 import io.ktor.client.request.bearerAuth
+import io.ktor.client.request.header
 import io.ktor.client.request.post
 import io.ktor.client.request.setBody
+import io.ktor.client.statement.HttpResponse
 import io.ktor.http.ContentType
 import io.ktor.http.HttpStatusCode
 import io.ktor.http.contentType
@@ -134,6 +136,30 @@ class HouseRoutesTest {
     }
 
     @Test
+    fun `wrong codes from one phone do not block joining from another phone`() = testApplication {
+        val client = startServer()
+        repeat(6) {
+            client.joinWithWrongCode(forwardedFor = "203.0.113.1")
+        }
+
+        val response = client.joinWithWrongCode(forwardedFor = "203.0.113.2")
+
+        assertEquals(HttpStatusCode.NotFound, response.status)
+    }
+
+    @Test
+    fun `a made-up address in front of the proxy's entry does not reset the limit`() = testApplication {
+        val client = startServer()
+        repeat(5) { attempt ->
+            client.joinWithWrongCode(forwardedFor = "10.0.0.$attempt, 203.0.113.1")
+        }
+
+        val response = client.joinWithWrongCode(forwardedFor = "10.0.0.99, 203.0.113.1")
+
+        assertEquals(HttpStatusCode.TooManyRequests, response.status)
+    }
+
+    @Test
     fun `too large request body returns 413`() = testApplication {
         val client = startServer()
         val hugeName = "a".repeat(100_000)
@@ -145,6 +171,12 @@ class HouseRoutesTest {
 
         assertEquals(HttpStatusCode.PayloadTooLarge, response.status)
         assertEquals(ErrorCode.REQUEST_TOO_LARGE, response.body<ErrorResponse>().error)
+    }
+
+    private suspend fun HttpClient.joinWithWrongCode(forwardedFor: String): HttpResponse = post("/api/houses/join") {
+        header("X-Forwarded-For", forwardedFor)
+        contentType(ContentType.Application.Json)
+        setBody(JoinHouseRequest(inviteCode = "AAAAAAAA", displayName = "Ben"))
     }
 
     private fun ApplicationTestBuilder.startServer(): HttpClient {

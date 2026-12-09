@@ -65,7 +65,7 @@ This document records every significant technical decision made for Fridgeboard:
 | [D32](#d32) | Load a house from the `card` table, not by replaying the log | Accepted |
 | [D33](#d33) | Server repositories with Exposed DSL queries, no DAO layer yet | Accepted |
 | [D34](#d34) | Security of device tokens, invite codes and house creation | Amended by D35 |
-| [D35](#d35) | Request body limit and per-address rate limits, IPv6 risk accepted | Amended by D36 |
+| [D35](#d35) | Request body limit and per-address rate limits, IPv6 risk accepted | Amended by D36, D81 |
 | [D36](#d36) | WebSocket message limit, `clientId` not tied to a member | Accepted |
 | [D37](#d37) | Server address from `local.properties`, emulator address by default | Accepted |
 | [D38](#d38) | Stable `datastore-tink`, keyset excluded from backups, invite code in the join response | Amended by D70 |
@@ -111,6 +111,7 @@ This document records every significant technical decision made for Fridgeboard:
 | [D78](#d78) | Uptime alert in Google Cloud Monitoring, dashboard in Grafana Cloud through a read-only service account | Accepted |
 | [D79](#d79) | `terraform.yml` checks the format and configuration of `infra/`, without access to the cloud | Accepted |
 | [D80](#d80) | Release build has the Cloud Run address by default; the variable only overrides it | Accepted |
+| [D81](#d81) | Rate limits count the phone's address from the last `X-Forwarded-For` entry | Accepted |
 
 ---
 
@@ -658,6 +659,7 @@ Server repositories sit behind interfaces (e.g. `OperationRepository`) with a Po
 - **Accepted risk:** an IPv6 home connection gets a whole `/64` block of addresses, so an attacker can switch addresses and get around the per-address limit. For a household board this risk is accepted, because the fix (counting per `/64` block) adds address parsing for a small gain.
 - **Rejected:** counting IPv6 attempts per `/64` block (more code that is easy to get wrong).
 - **Amended by [D36](#d36):** the 16 KB limit covers only HTTP request bodies; WebSocket messages get their own limit of the same size.
+- **Amended by [D81](#d81):** the client address comes from the last `X-Forwarded-For` entry (Ktor `XForwardedHeaders`), the one Cloud Run adds.
 
 ### D36
 
@@ -1180,3 +1182,14 @@ Server repositories sit behind interfaces (e.g. `OperationRepository`) with a Po
 - **Why:** the address is not a secret, since anyone can read it from the APK, and it no longer changes: Cloud Run keeps it for the life of the service ([D75](#d75)). It was a variable because the first server was a tunnel with a new address on every start. With it in the repository, any clone builds a working app, as with the production address of most Android apps.
 - **Rejected:** keeping only the variable (every build needs the address from somewhere outside the repository).
 - **Accepted risk:** a new server means a code change and a new build, which the history then shows.
+
+### D81
+
+**Rate limits count the phone's address taken from the last entry of the `X-Forwarded-For` header, through Ktor's `XForwardedHeaders` plugin with `useLastProxy()`.** Amends [D35](#d35).
+
+- On Cloud Run every request reaches the server through Google's proxy, so the server saw the proxy's address for every phone. All phones shared one limit: five wrong invite codes from one person blocked joining for everyone for a minute.
+- Google's proxy adds the address it was called from at the end of `X-Forwarded-For`. Entries before it are sent by the phone itself and could be made up to get a fresh limit, so only the last one is used.
+- Without the header, for example on a laptop with Docker Compose, the server uses the address of the connection, as before.
+- **Why:** `XForwardedHeaders` is Ktor's own plugin for a server behind a proxy, and the last entry is the only one a client cannot write when the proxy appends to the header.
+- **Rejected:** the first entry, the plugin's default (anyone can reset their limit by sending a made-up address); limits per invite code instead of per address (a wrong code has no house to count against, so guessing would not be slowed down).
+- **Accepted risk:** phones on one mobile network can share one public address (carrier NAT) and then share a limit. Five wrong codes a minute is rare enough for a household board. Google does not describe the header's exact shape on Cloud Run's own address, so the fix is checked once on the deployed server.
