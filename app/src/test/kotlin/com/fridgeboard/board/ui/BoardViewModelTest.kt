@@ -1,7 +1,11 @@
 package com.fridgeboard.board.ui
 
 import androidx.compose.ui.geometry.Offset
+import androidx.lifecycle.ViewModelProvider
+import androidx.lifecycle.ViewModelStore
 import androidx.lifecycle.viewModelScope
+import androidx.lifecycle.viewmodel.initializer
+import androidx.lifecycle.viewmodel.viewModelFactory
 import com.fridgeboard.R
 import com.fridgeboard.board.data.BoardRepository
 import com.fridgeboard.board.data.ConnectionState
@@ -198,6 +202,88 @@ class BoardViewModelTest {
     }
 
     @Test
+    fun `granted lock opens the card in the window that asked when a second window is open`() = runTest {
+        val boardRepository = boardRepositoryWithoutServer(syncEngine)
+        val firstWindow = startedViewModel(boardRepository)
+        val secondWindow = startedViewModel(boardRepository)
+        secondWindow.addCard(visibleCenter, CardType.TEXT)
+        val card = secondWindow.uiState.value.cards.first()
+
+        secondWindow.openCard(card.id)
+        syncEngine.receive(ServerMessage.LockGranted(card.id, expiresInMilliseconds = 15_000))
+
+        assertEquals(card, secondWindow.uiState.value.openCard)
+        assertNull(firstWindow.uiState.value.openCard)
+    }
+
+    @Test
+    fun `closed window gives back the lock of its open card`() = runTest {
+        val boardRepository = boardRepositoryWithoutServer(syncEngine)
+        val firstWindow = startedViewModel(boardRepository)
+        firstWindow.addCard(visibleCenter, CardType.TEXT)
+        val card = firstWindow.uiState.value.cards.first()
+        val secondWindowStore = ViewModelStore()
+        val secondWindow = viewModelIn(secondWindowStore, boardRepository)
+        openCardWithLock(secondWindow, card.id)
+
+        secondWindowStore.clear()
+        runCurrent()
+
+        assertFalse(boardRepository.hasRequestedLock(card.id))
+    }
+
+    @Test
+    fun `window closed before the server answers gives back the lock it asked for`() = runTest {
+        val boardRepository = boardRepositoryWithoutServer(syncEngine)
+        val firstWindow = startedViewModel(boardRepository)
+        firstWindow.addCard(visibleCenter, CardType.TEXT)
+        val card = firstWindow.uiState.value.cards.first()
+        val secondWindowStore = ViewModelStore()
+        val secondWindow = viewModelIn(secondWindowStore, boardRepository)
+        secondWindow.openCard(card.id)
+
+        secondWindowStore.clear()
+        runCurrent()
+
+        assertFalse(boardRepository.hasRequestedLock(card.id))
+    }
+
+    @Test
+    fun `closed window gives back the lock of the card it is moving`() = runTest {
+        val boardRepository = boardRepositoryWithoutServer(syncEngine)
+        val firstWindow = startedViewModel(boardRepository)
+        firstWindow.addCard(visibleCenter, CardType.TEXT)
+        val card = firstWindow.uiState.value.cards.first()
+        val secondWindowStore = ViewModelStore()
+        val secondWindow = viewModelIn(secondWindowStore, boardRepository)
+        secondWindow.startMovingCard(card.id)
+
+        secondWindowStore.clear()
+        runCurrent()
+
+        assertFalse(boardRepository.hasRequestedLock(card.id))
+    }
+
+    @Test
+    fun `card open in one window does not open or move in another window`() = runTest {
+        val boardRepository = boardRepositoryWithoutServer(syncEngine)
+        val firstWindow = startedViewModel(boardRepository)
+        val secondWindow = startedViewModel(boardRepository)
+        firstWindow.addCard(visibleCenter, CardType.TEXT)
+        val card = firstWindow.uiState.value.cards.first()
+        openCardWithLock(firstWindow, card.id)
+
+        secondWindow.openCard(card.id)
+        secondWindow.startMovingCard(card.id)
+        secondWindow.moveCard(card.id, x = 10f, y = 20f)
+
+        assertNull(secondWindow.uiState.value.openCard)
+        assertEquals(BoardMessage(R.string.card_open_in_another_window), secondWindow.uiState.value.message)
+        assertEquals(card, firstWindow.uiState.value.openCard)
+        assertTrue(boardRepository.hasRequestedLock(card.id))
+    }
+
+    @Test
     fun `drawing is opened with the shared lock and a text card with its own`() = runTest {
         val viewModel = startedViewModel()
         viewModel.addCard(visibleCenter, CardType.DRAWING)
@@ -369,7 +455,7 @@ class BoardViewModelTest {
         val card = viewModel.uiState.value.cards.first()
         viewModel.startMovingCard(card.id)
 
-        viewModel.deleteCard(card.id)
+        viewModel.deleteMovedCard(card.id)
 
         assertEquals(emptyList(), viewModel.uiState.value.cards)
         assertEquals(ClientMessage.ReleaseLock(card.id), transport.sentMessages.last())
@@ -384,7 +470,7 @@ class BoardViewModelTest {
         syncEngine.onDisconnected()
         transport.sentMessages.clear()
 
-        viewModel.deleteCard(card.id)
+        viewModel.deleteMovedCard(card.id)
 
         assertEquals(listOf(card.id), viewModel.uiState.value.cards.map { boardCard -> boardCard.id })
         assertEquals(emptyList(), transport.sentMessages.filterIsInstance<ClientMessage.Mutation>())
@@ -719,6 +805,15 @@ class BoardViewModelTest {
         syncEngine.receive(ServerMessage.LockGranted(cardId, expiresInMilliseconds = 15_000))
     }
 
+    // A window's view model lives in the window's store; clearing the store is like closing the window.
+    private fun TestScope.viewModelIn(windowStore: ViewModelStore, boardRepository: BoardRepository): BoardViewModel {
+        val houseRepository = houseRepositoryAnswering { respondJson(HttpStatusCode.NotFound, "") }
+        val factory = viewModelFactory {
+            initializer { BoardViewModel(boardRepository, houseRepository, applicationScope = backgroundScope) }
+        }
+        return ViewModelProvider.create(windowStore, factory)[BoardViewModel::class]
+    }
+
     // uiState is only updated while someone collects it, like the screen does.
     // The phone starts connected, because cards open only with a lock from the server.
     private suspend fun TestScope.startedViewModel(
@@ -726,7 +821,7 @@ class BoardViewModelTest {
         houseRepository: HouseRepository = houseRepositoryAnswering { respondJson(HttpStatusCode.NotFound, "") },
     ): BoardViewModel {
         syncEngine.onConnected()
-        val viewModel = BoardViewModel(boardRepository, houseRepository)
+        val viewModel = BoardViewModel(boardRepository, houseRepository, applicationScope = backgroundScope)
         backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
             try {
                 viewModel.uiState.collect()

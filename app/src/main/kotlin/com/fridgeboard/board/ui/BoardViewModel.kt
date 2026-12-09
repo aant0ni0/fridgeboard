@@ -7,6 +7,7 @@ import androidx.lifecycle.viewModelScope
 import com.fridgeboard.R
 import com.fridgeboard.board.data.BoardRepository
 import com.fridgeboard.board.data.ConnectionState
+import com.fridgeboard.di.ApplicationScope
 import com.fridgeboard.house.data.HouseFailure
 import com.fridgeboard.house.data.HouseRepository
 import com.fridgeboard.house.data.HouseResult
@@ -29,6 +30,7 @@ import com.fridgeboard.sync.SyncStatus
 import dagger.hilt.android.lifecycle.HiltViewModel
 import java.util.UUID
 import javax.inject.Inject
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -77,10 +79,12 @@ private data class Diagnostics(val connectionState: ConnectionState, val syncSta
 class BoardViewModel @Inject constructor(
     private val boardRepository: BoardRepository,
     houseRepository: HouseRepository,
+    @ApplicationScope private val applicationScope: CoroutineScope,
 ) : ViewModel() {
     private val openCardId = MutableStateFlow<String?>(null)
     private val message = MutableStateFlow<BoardMessage?>(null)
     private var cardIdWaitingForLock: String? = null
+    private var movingCardId: String? = null
     private var lockRenewal: Job? = null
     private var textSaving: Job? = null
 
@@ -171,11 +175,18 @@ class BoardViewModel @Inject constructor(
     fun startMovingCard(cardId: String) {
         if (isReadOnly(boardRepository.syncStatus.value)) return
 
-        // Moving asks for the card's lock again, so a grant that follows is for moving, not for opening.
-        if (cardIdWaitingForLock == cardId) {
-            cardIdWaitingForLock = null
+        viewModelScope.launch {
+            if (isUsedInAnotherWindow(cardId)) {
+                message.value = BoardMessage(R.string.card_open_in_another_window)
+                return@launch
+            }
+            // Moving asks for the card's lock again, so a grant that follows is for moving, not for opening.
+            if (cardIdWaitingForLock == cardId) {
+                cardIdWaitingForLock = null
+            }
+            movingCardId = cardId
+            takeLock(cardId, LockPurpose.MOVE)
         }
-        takeLock(cardId, LockPurpose.MOVE)
     }
 
     fun dragCard(cardId: String, x: Float, y: Float) {
@@ -184,6 +195,9 @@ class BoardViewModel @Inject constructor(
 
     // A card dropped just after the connection was lost goes back to its place: nothing may change offline.
     fun moveCard(cardId: String, x: Float, y: Float) {
+        if (movingCardId != cardId) return
+        movingCardId = null
+
         viewModelScope.launch {
             val isOnline = !isReadOnly(boardRepository.syncStatus.value)
             if (isOnline && boardRepository.hasRequestedLock(cardId)) {
@@ -194,6 +208,9 @@ class BoardViewModel @Inject constructor(
     }
 
     fun cancelMovingCard(cardId: String) {
+        if (movingCardId != cardId) return
+        movingCardId = null
+
         viewModelScope.launch { boardRepository.releaseLock(cardId) }
     }
 
@@ -203,11 +220,27 @@ class BoardViewModel @Inject constructor(
         if (openCardId.value != null) return
         if (cardIdWaitingForLock == cardId) return
 
-        // The last tap wins: a card that got no answer, for example because it was just deleted, is given up.
-        stopWaitingForLock()
-        cardIdWaitingForLock = cardId
-        takeLock(cardId, editingPurposeOf(cardId))
+        viewModelScope.launch {
+            if (isUsedInAnotherWindow(cardId)) {
+                message.value = BoardMessage(R.string.card_open_in_another_window)
+                return@launch
+            }
+            // The last tap wins: a card that got no answer, for example because it was just deleted, is given up.
+            stopWaitingForLock()
+            cardIdWaitingForLock = cardId
+            takeLock(cardId, editingPurposeOf(cardId))
+        }
     }
+
+    // The phone holds one lock per card for all its windows, so a second window must not take the card:
+    // giving the lock back there would take it from the window that is still editing.
+    private suspend fun isUsedInAnotherWindow(cardId: String): Boolean {
+        if (cardId in cardIdsUsedByThisWindow()) return false
+        return boardRepository.hasRequestedLock(cardId)
+    }
+
+    private fun cardIdsUsedByThisWindow(): List<String> =
+        listOfNotNull(openCardId.value, cardIdWaitingForLock, movingCardId)
 
     // Several people may draw on one card or edit one list at once, but only one may write a card's text (D48).
     private fun editingPurposeOf(cardId: String): LockPurpose {
@@ -323,12 +356,20 @@ class BoardViewModel @Inject constructor(
         val cardId = openCardId.value ?: return
         openCardId.value = null
         textSaving?.cancel()
-        deleteCard(cardId)
+        deleteAndGiveBackLock(cardId)
     }
 
-    // Also called when a moved card is dropped on the trash; the lock taken for opening or moving is given back.
+    // A moved card dropped on the trash.
+    fun deleteMovedCard(cardId: String) {
+        if (movingCardId != cardId) return
+        movingCardId = null
+
+        deleteAndGiveBackLock(cardId)
+    }
+
+    // The lock taken for opening or moving is given back.
     // A card dropped just after the connection was lost stays, because nothing may change offline (S6).
-    fun deleteCard(cardId: String) {
+    private fun deleteAndGiveBackLock(cardId: String) {
         viewModelScope.launch {
             if (!isReadOnly(boardRepository.syncStatus.value)) {
                 deleteAndOfferUndo(cardId)
@@ -409,6 +450,17 @@ class BoardViewModel @Inject constructor(
             while (boardRepository.hasRequestedAnyLock()) {
                 delay(SyncTimings.LOCK_RENEW_INTERVAL)
                 boardRepository.renewLocks()
+            }
+        }
+    }
+
+    // The locks belong to the phone and another open window keeps renewing them, so a closed window
+    // gives back the card it has open, is waiting for or is moving. Its own scope has already stopped by now.
+    override fun onCleared() {
+        val cardIdsOfThisWindow = cardIdsUsedByThisWindow()
+        applicationScope.launch {
+            for (cardId in cardIdsOfThisWindow) {
+                boardRepository.releaseLock(cardId)
             }
         }
     }
