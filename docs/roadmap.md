@@ -176,6 +176,27 @@ The look is required for the defense. The first pass, a light fridge-door look, 
 - [ ] **5.3 Demo rehearsal** on 3 devices with the cloud server; fallback: the server on a laptop with a tunnel ([T6](decisions.md#t6))
 - [ ] **5.4 README** – setup instructions, screenshots and an architecture diagram
 
+### Part G – Review fixes (`fix/bugs-and-polish`)
+
+Fixes from the lecturer's review of the finished project, in the order of the review. One commit per fix.
+
+Required:
+
+- [ ] **5.14 Join limit per phone** – behind Cloud Run the server sees Google's proxy instead of the phone, so five wrong codes from one person block joining for everyone for a minute; the limit counts each phone's address on its own
+- [ ] **5.15 Lock without an editor** – with two `MainActivity` instances the server grants a card lock but no editor opens, the lock is renewed forever and others see the card as in use
+- [ ] **5.16 Expired text lock after reconnecting** – A loses the network, B changes the same text, A comes back, takes over its expired lock and overwrites B's change
+- [ ] **5.17 Diagnostics panel in release** – the panel is in the debug build only; the release build opens it too, for example by holding the status bar
+- [ ] **5.18 App version** – the release APK still has `versionName` 0.1.0 and `versionCode` 1; both are raised with every release
+- [ ] **5.19 UI tests and accessibility labels** – cards and list checkboxes have no description; UI Automator tests for joining a house, adding and editing every kind of card, and offline mode (covers 5.12 and 5.13)
+- [ ] **5.20 Interface** – the members bar goes under the system buttons with three-button navigation (window insets); new cards cascade and almost cover the previous ones; touching a card locked by someone else shows a short message
+- [ ] **5.21 Documentation** – the README still says "stage 0 of 5" and the protocol is marked "draft"
+
+Not required, but worth fixing:
+
+- [ ] **5.22 Retry loop after a permanent save error** – the server closes the connection and the app sends the same change again, forever
+- [ ] **5.23 Container user** – the server container runs as root
+- [ ] **5.24 Polish translation** – the app has English text only
+
 If time runs short, the cloud part is cut from the end: Terraform (5.8) first, then monitoring (5.9). UI polish and the product features always stay.
 
 **Outcome:** the finished project, ready for the defense.
@@ -200,3 +221,4 @@ Added in this order if there is time left. None of them is part of the MVP commi
 12. ~~Production logging: JSON logs, a request ID in every line (Ktor `CallId`) and metrics with alerts~~ – moved to stage 5 (5.9)
 13. Eraser that removes parts of a stroke – the stroke is replaced by the pieces that are left; two people erasing parts of the same stroke at once need a rule so the erased parts do not come back ([S3](decisions.md#s3))
 14. Several server instances sharing one house through Redis pub/sub
+15. Web and iOS apps next to Android, for example with Kotlin Multiplatform (suggested in the lecturer's review)
