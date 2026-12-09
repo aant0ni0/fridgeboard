@@ -28,6 +28,7 @@ import io.ktor.server.plugins.PayloadTooLargeException
 import io.ktor.server.plugins.bodylimit.RequestBodyLimit
 import io.ktor.server.plugins.calllogging.CallLogging
 import io.ktor.server.plugins.contentnegotiation.ContentNegotiation
+import io.ktor.server.plugins.forwardedheaders.XForwardedHeaders
 import io.ktor.server.plugins.ratelimit.RateLimit
 import io.ktor.server.plugins.statuspages.StatusPages
 import io.ktor.server.request.path
@@ -103,6 +104,11 @@ private fun Application.installPlugins() {
         pingPeriod = SyncTimings.SERVER_PING_PERIOD
         timeout = SyncTimings.SERVER_PING_TIMEOUT
         maxFrameSize = MAX_MESSAGE_BYTES
+    }
+    // Cloud Run passes requests on through Google's proxy and adds the phone's address as the last
+    // X-Forwarded-For entry. Earlier entries come from the phone itself and could be made up (D81).
+    install(XForwardedHeaders) {
+        useLastProxy()
     }
     install(RateLimit) {
         registerHouseRateLimits()
