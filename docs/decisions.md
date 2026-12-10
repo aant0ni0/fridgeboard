@@ -118,6 +118,7 @@ This document records every significant technical decision made for Fridgeboard:
 | [D85](#d85) | Cards and list checkboxes are described for TalkBack; UI Automator tests drive the main paths against the local server | Accepted |
 | [D86](#d86) | The app runs in portrait, keeps clear of system bars, puts new cards next to each other and says who uses a card on tap | Accepted |
 | [D87](#d87) | A change the database refuses is rejected instead of dropping the connection; other save errors still drop it | Accepted |
+| [D88](#d88) | The server container runs as a system user without root rights | Accepted |
 
 ---
 
@@ -1271,3 +1272,12 @@ Server repositories sit behind interfaces (e.g. `OperationRepository`) with a Po
 - Any other error, such as class `08` for a lost database connection, may pass on a retry. It still drops the connection, and the phone sends the change again after it reconnects, so nothing is lost while the database is down.
 - `INVALID` and not a new reason: older apps cannot read a reason they do not know.
 - **Rejected:** rejecting every failed save (a short database outage would throw away changes); a limit of resends on the phone (it cannot tell a refused change from a network problem); the Java `SQLTransientException` classes (the PostgreSQL driver does not use them).
+
+### D88
+
+**The server container runs as `fridgeboard`, a system user without root rights.** Fixes roadmap 5.23.
+
+- The case it fixes: the `Dockerfile` had no `USER` line, so the server ran as root inside the container. Someone who took over the server process through a security hole would have had full rights in the container and an easier way out of it.
+- The server only reads its own files and listens on port 8080, above 1024, so it needs no root rights. The files copied into the image stay owned by root and are only readable and runnable for the server, so it cannot change itself.
+- The same image runs in Docker Compose and on Cloud Run ([D75](#d75)); neither needs a change.
+- **Rejected:** a distroless image (a bigger change to the image and no shell for checking problems).
