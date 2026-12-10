@@ -22,7 +22,6 @@ import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -30,10 +29,6 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.shadow
@@ -53,7 +48,6 @@ import androidx.compose.ui.unit.dp
 import com.fridgeboard.BuildConfig
 import com.fridgeboard.R
 import com.fridgeboard.board.data.ConnectionState
-import com.fridgeboard.sync.SyncStatus
 
 private val MagnetColors = listOf(
     Color(0xFFD8E8C9),
@@ -67,9 +61,8 @@ fun BoardStatusBar(
     onlineNames: List<String>,
     isReadOnly: Boolean,
     connectionState: ConnectionState,
-    syncStatus: SyncStatus,
+    onShowDiagnostics: () -> Unit,
 ) {
-    var isDiagnosticsShown by rememberSaveable { mutableStateOf(false) }
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -110,13 +103,10 @@ fun BoardStatusBar(
             }
         }
         if (BuildConfig.DEBUG) {
-            TextButton(onClick = { isDiagnosticsShown = true }) {
+            TextButton(onClick = onShowDiagnostics) {
                 Text(stringResource(R.string.debug))
             }
         }
-    }
-    if (BuildConfig.DEBUG && isDiagnosticsShown) {
-        DiagnosticsDialog(connectionState, syncStatus, onClose = { isDiagnosticsShown = false })
     }
 }
 
@@ -200,38 +190,5 @@ private fun MemberMagnet(name: String) {
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.widthIn(max = 64.dp),
         )
-    }
-}
-
-@Composable
-private fun DiagnosticsDialog(connectionState: ConnectionState, syncStatus: SyncStatus, onClose: () -> Unit) {
-    val latency = syncStatus.latency
-    val latencyText = if (latency == null) {
-        stringResource(R.string.latency_unknown)
-    } else {
-        stringResource(R.string.latency_milliseconds, latency.inWholeMilliseconds)
-    }
-    AlertDialog(
-        onDismissRequest = onClose,
-        title = { Text(stringResource(R.string.diagnostics_title)) },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                DiagnosticValue(stringResource(R.string.connection_label), connectionState.name)
-                DiagnosticValue(stringResource(R.string.sequence_label), syncStatus.lastSequenceNumber.toString())
-                DiagnosticValue(stringResource(R.string.pending_label), syncStatus.pendingMutationCount.toString())
-                DiagnosticValue(stringResource(R.string.latency_label), latencyText)
-            }
-        },
-        confirmButton = {
-            TextButton(onClick = onClose) { Text(stringResource(R.string.close)) }
-        },
-    )
-}
-
-@Composable
-private fun DiagnosticValue(label: String, value: String) {
-    Column {
-        Text(label, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        Text(value, style = MaterialTheme.typography.bodyLarge)
     }
 }
