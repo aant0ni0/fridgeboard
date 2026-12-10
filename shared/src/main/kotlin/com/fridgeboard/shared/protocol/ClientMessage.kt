@@ -19,7 +19,13 @@ sealed interface ClientMessage {
 
     @Serializable
     @SerialName("mutation")
-    data class Mutation(val mutationId: Long, @SerialName("op") val operation: BoardOperation) : ClientMessage
+    data class Mutation(
+        val mutationId: Long,
+        @SerialName("op") val operation: BoardOperation,
+        // For a text change: the text the phone saw before it. The server refuses the change when the card's
+        // text is different by then, so a change sent again after a lost connection overwrites no one (D83).
+        val expectedText: String? = null,
+    ) : ClientMessage
 
     @Serializable
     @SerialName("lock.acquire")

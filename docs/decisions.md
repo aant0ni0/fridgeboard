@@ -113,6 +113,7 @@ This document records every significant technical decision made for Fridgeboard:
 | [D80](#d80) | Release build has the Cloud Run address by default; the variable only overrides it | Accepted |
 | [D81](#d81) | Rate limits count the phone's address from the last `X-Forwarded-For` entry | Accepted |
 | [D82](#d82) | Lock answers reach every app window; a card held in one window does not open in another | Accepted |
+| [D83](#d83) | A text change carries the text it expects; the server refuses it when the text changed meanwhile | Accepted |
 
 ---
 
@@ -1206,3 +1207,16 @@ Server repositories sit behind interfaces (e.g. `OperationRepository`) with a Po
 - **Why:** Android lets one app have several windows (split screen, a second task), and they share one process. One lock per card for the phone keeps the protocol unchanged.
 - **Rejected:** locks per window, with a window ID in every lock message (more protocol for a rare case); allowing only one window with `launchMode="singleTask"` (hides the cause, and Google advises against changing launch modes without need).
 - **Accepted risk:** a rejection or a lock denial shows its message in every open window, not only in the one where it happened.
+
+### D83
+
+**A text change carries the text the phone saw before it (`expectedText`). The server refuses the change with `TEXT_CHANGED` when the card's text is different by then.** This is optimistic concurrency control, the same idea as HTTP `If-Match` or a version column in a database, with the text itself as the version.
+
+- The case it fixes: A loses the connection with a text change not yet confirmed. A's lock expires, B changes the same text and gives the lock back. A comes back and sends the old change again ([S1](#s1)); it took the free lock for itself and overwrote B's text (roadmap 5.16).
+- The phone fills in `expectedText` from the board it shows, its own unconfirmed changes included, so a person typing in several steps is never refused by their own earlier change.
+- A refused change disappears from the phone, which shows "Someone else changed this card first, so your text was not saved". B's text stays.
+- `expectedText` belongs to the mutation, not to the operation: the server neither saves nor sends it to the others, so older apps see no new field. Older apps do not send it and are not checked, so they never get `TEXT_CHANGED` either. The protocol version stays the same ([D72](#d72)). The server must be deployed before the app that sends the field, which the deployment on every merge already does ([D76](#d76)).
+- Only text is checked. Moves need no check, because the later move simply wins; lists and drawings merge item by item and stroke by stroke ([S3](#s3), [D51](#d51)).
+- **Why:** the server stays the only judge ([S1](#s1)) and keeps every other change unchanged. Comparing the text needs no new column or version number per card, and a card's text is at most 500 characters.
+- **Rejected:** dropping every unconfirmed text change after a reconnect (A would lose text after every short network break, also when no one else changed anything); checking only on the phone (the catch-up does not say who made each change, so the phone could not tell its own changes from others'); a version number per card (a new column and a protocol change for the same result).
+- **Accepted risk:** what A typed while the connection was failing is lost when someone else changed the text in the meantime.

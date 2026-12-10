@@ -327,7 +327,23 @@ class SyncEngineTest {
             ClientMessage.Hello(CLIENT_ID, 0, PROTOCOL_VERSION),
             ClientMessage.AcquireLock("milk", LockPurpose.EDIT_TEXT),
             ClientMessage.Mutation(1, addCard("milk")),
-            ClientMessage.Mutation(2, BoardOperation.SetCardText("milk", "2 l")),
+            ClientMessage.Mutation(2, BoardOperation.SetCardText("milk", "2 l"), expectedText = ""),
+        )
+        assertEquals(expected, transport.sentMessages)
+    }
+
+    @Test
+    fun `text change carries the text the phone saw, its own unconfirmed change included`() = runTest {
+        engine.onConnected()
+        engine.submit(addCard("milk"))
+        transport.sentMessages.clear()
+
+        engine.submit(BoardOperation.SetCardText("milk", "2 l"))
+        engine.submit(BoardOperation.SetCardText("milk", "3 l"))
+
+        val expected = listOf<ClientMessage>(
+            ClientMessage.Mutation(2, BoardOperation.SetCardText("milk", "2 l"), expectedText = ""),
+            ClientMessage.Mutation(3, BoardOperation.SetCardText("milk", "3 l"), expectedText = "2 l"),
         )
         assertEquals(expected, transport.sentMessages)
     }

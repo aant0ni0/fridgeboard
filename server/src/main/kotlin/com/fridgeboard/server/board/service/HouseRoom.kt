@@ -69,6 +69,7 @@ class HouseRoom private constructor(
             val operation = withDeletedCardFilledIn(mutation.operation)
             val rejectionReason = missingRestoredCardReason(operation)
                 ?: BoardRules.validate(board, operation)
+                ?: textChangedMeanwhileReason(mutation)
                 ?: lockRejectionReason(clientId, operation)
             if (rejectionReason != null) {
                 lastMutationIdByClient[clientId] = mutation.mutationId
@@ -115,6 +116,14 @@ class HouseRoom private constructor(
         if (operation !is BoardOperation.RestoreCard) return null
         if (operation.card == null) return RejectionReason.NOT_FOUND
         return null
+    }
+
+    // Someone else changed the text after this phone saw it, for example while the phone was offline (D83).
+    private fun textChangedMeanwhileReason(mutation: ClientMessage.Mutation): RejectionReason? {
+        val expectedText = mutation.expectedText ?: return null
+        val card = board.cards.find { boardCard -> boardCard.id == mutation.operation.cardId } ?: return null
+        if (card.text == expectedText) return null
+        return RejectionReason.TEXT_CHANGED
     }
 
     private fun lockRejectionReason(clientId: String, operation: BoardOperation): RejectionReason? {

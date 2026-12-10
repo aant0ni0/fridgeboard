@@ -567,6 +567,7 @@ class BoardViewModel @Inject constructor(
         RejectionReason.LOCKED -> R.string.card_locked
         RejectionReason.NOT_FOUND -> R.string.card_not_found
         RejectionReason.INVALID -> R.string.change_not_allowed
+        RejectionReason.TEXT_CHANGED -> R.string.text_changed_meanwhile
     }
 
     // Cards later in the list are drawn on top, so the order follows z.

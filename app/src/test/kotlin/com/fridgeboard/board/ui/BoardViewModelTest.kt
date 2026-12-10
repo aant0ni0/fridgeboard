@@ -493,6 +493,21 @@ class BoardViewModelTest {
     }
 
     @Test
+    fun `text refused because someone else changed it first says so`() = runTest {
+        val viewModel = startedViewModel()
+        viewModel.addCard(visibleCenter, CardType.TEXT)
+        val card = viewModel.uiState.value.cards.first()
+        openCardWithLock(viewModel, card.id)
+        viewModel.changeOpenCardText("Buy")
+        advanceTimeBy(1.seconds)
+        val textChange = transport.sentMessages.filterIsInstance<ClientMessage.Mutation>().last()
+
+        syncEngine.receive(ServerMessage.MutationRejected(textChange.mutationId, reason = RejectionReason.TEXT_CHANGED))
+
+        assertEquals(BoardMessage(R.string.text_changed_meanwhile), viewModel.uiState.value.message)
+    }
+
+    @Test
     fun `open card whose lock was lost is closed`() = runTest {
         val viewModel = startedViewModel()
         viewModel.addCard(visibleCenter, CardType.TEXT)

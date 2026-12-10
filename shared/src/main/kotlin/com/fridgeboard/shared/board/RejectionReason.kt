@@ -10,4 +10,7 @@ enum class RejectionReason {
     LOCKED,
     NOT_FOUND,
     INVALID,
+
+    // Sent only for a change that carries the text it expects, which only newer apps send (D83).
+    TEXT_CHANGED,
 }

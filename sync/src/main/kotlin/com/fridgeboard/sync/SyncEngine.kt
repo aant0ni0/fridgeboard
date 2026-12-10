@@ -108,7 +108,11 @@ class SyncEngine(
             if (rejectionReason != null) return rejectionReason
 
             lastCreatedMutationId++
-            val mutation = ClientMessage.Mutation(lastCreatedMutationId, operation)
+            val mutation = ClientMessage.Mutation(
+                lastCreatedMutationId,
+                operation,
+                expectedText = textBefore(operation),
+            )
             pendingMutations.add(mutation)
             showCurrentState()
             if (isConnected) {
@@ -116,6 +120,13 @@ class SyncEngine(
             }
             return null
         }
+    }
+
+    // The text this phone sees now, its own unconfirmed changes included, so its next change still matches.
+    private fun textBefore(operation: BoardOperation): String? {
+        if (operation !is BoardOperation.SetCardText) return null
+        val card = visibleBoard.value.cards.find { boardCard -> boardCard.id == operation.cardId }
+        return card?.text
     }
 
     suspend fun acquireLock(cardId: String, purpose: LockPurpose) {

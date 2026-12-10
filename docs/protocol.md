@@ -146,6 +146,12 @@ A change to the board. The `op` field is one of the [operations](#6-operations).
 }
 ```
 
+A `card.setText` mutation also carries `expectedText`, the text the phone saw before the change, its own unconfirmed changes included. The server refuses the change with `TEXT_CHANGED` when the card's text is different by then, so a change sent again after a lost connection cannot overwrite someone else's ([D83](decisions.md#d83)). A mutation without `expectedText`, from an older app, is not checked. The field stays in the mutation; the operation the server saves and sends to the others does not have it.
+
+```json
+{ "type": "mutation", "mutationId": 9, "op": { "type": "card.setText", "cardId": "9a8b…", "text": "Buy milk" }, "expectedText": "Buy" }
+```
+
 ### `lock.acquire` / `lock.renew` / `lock.release`
 
 Locks protect text editing, drawing, list editing and moving a card ([S2](decisions.md#s2)). The holder renews every 5 s; a lock expires after 15 s without renewal ([D16](decisions.md#d16)).
@@ -314,7 +320,7 @@ Operations are the only way to change the board. They are sent inside `mutation`
 |---|---|---|
 | `card.add` | `cardId`, `cardType` (`TEXT` / `DRAWING` / `LIST`), `x`, `y`, `color` | Rejected when the board has 40 cards ([D7](decisions.md#d7)) |
 | `card.move` | `cardId`, `x`, `y` | Requires the `MOVE` lock; position is clamped to the board |
-| `card.setText` | `cardId`, `text` | Text cards only; at most 500 characters ([D27](decisions.md#d27)); requires the `EDIT_TEXT` lock |
+| `card.setText` | `cardId`, `text` | Text cards only; at most 500 characters ([D27](decisions.md#d27)); requires the `EDIT_TEXT` lock; refused with `TEXT_CHANGED` when the mutation's `expectedText` is not the current text ([D83](decisions.md#d83)) |
 | `card.setColor` | `cardId`, `color` (`YELLOW` / `PINK` / `BLUE` / `GREEN`) | Any card type; no lock, last write wins ([D29](decisions.md#d29)) |
 | `card.setTitle` | `cardId`, `title` | List cards only; at most 100 characters ([D50](decisions.md#d50)); no lock needed, last write wins ([D51](decisions.md#d51)) |
 | `card.delete` | `cardId` | Refused with `LOCKED` while another phone holds a valid lock on the card, for editing or moving ([S4](decisions.md#s4), [D45](decisions.md#d45)); soft delete |
@@ -352,6 +358,7 @@ Example – adding a stroke:
 | `LOCKED` | The required lock is held by someone else or has expired |
 | `NOT_FOUND` | The card, stroke or item does not exist or was deleted |
 | `INVALID` | The operation does not fit the card type or has invalid values |
+| `TEXT_CHANGED` | The card's text is not the `expectedText` of the mutation: someone changed it after the phone saw it ([D83](decisions.md#d83)). Sent only to apps that send `expectedText` |
 
 ## 8. Example session
 
