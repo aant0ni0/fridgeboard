@@ -72,6 +72,11 @@ android {
         buildConfig = true
     }
 
+    // Lists the languages of the app for Android 13 and newer, so the system settings can switch it (D89).
+    androidResources {
+        generateLocaleConfig = true
+    }
+
     testOptions {
         unitTests.all { test -> test.useJUnitPlatform() }
         unitTests.isReturnDefaultValues = true

@@ -195,7 +195,7 @@ Not required, but worth fixing:
 
 - [x] **5.22 Retry loop after a permanent save error** – the server closes the connection and the app sends the same change again, forever ([D87](decisions.md#d87))
 - [x] **5.23 Container user** – the server container runs as root ([D88](decisions.md#d88))
-- [ ] **5.24 Polish translation** – the app has English text only
+- [x] **5.24 Polish translation** – the app has English text only ([D89](decisions.md#d89))
 
 If time runs short, the cloud part is cut from the end: Terraform (5.8) first, then monitoring (5.9). UI polish and the product features always stay.
 

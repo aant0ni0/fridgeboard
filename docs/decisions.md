@@ -119,6 +119,7 @@ This document records every significant technical decision made for Fridgeboard:
 | [D86](#d86) | The app runs in portrait, keeps clear of system bars, puts new cards next to each other and says who uses a card on tap | Accepted |
 | [D87](#d87) | A change the database refuses is rejected instead of dropping the connection; other save errors still drop it | Accepted |
 | [D88](#d88) | The server container runs as a system user without root rights | Accepted |
+| [D89](#d89) | The app is also in Polish and follows the phone's language, which Android 13 and newer let people change per app | Accepted |
 
 ---
 
@@ -1281,3 +1282,13 @@ Server repositories sit behind interfaces (e.g. `OperationRepository`) with a Po
 - The server only reads its own files and listens on port 8080, above 1024, so it needs no root rights. The files copied into the image stay owned by root and are only readable and runnable for the server, so it cannot change itself.
 - The same image runs in Docker Compose and on Cloud Run ([D75](#d75)); neither needs a change.
 - **Rejected:** a distroless image (a bigger change to the image and no shell for checking problems).
+
+### D89
+
+**The app has a Polish translation of every text and follows the language of the phone. Android 13 and newer also let people pick the app's language in the system settings; the app has no language switch of its own.** Fixes roadmap 5.24.
+
+- The case it fixes: every text was in English only.
+- The Polish texts are in `values-pl/strings.xml`. Android picks them by itself on a phone set to Polish; any other language gets English. Counted texts use Polish plural forms ("1 kreska", "2 kreski", "5 kresek").
+- `generateLocaleConfig` lists the app's languages for Android 13 and newer, so Settings → Apps → Fridgeboard → Language can switch the app to Polish or English on its own. `res/resources.properties` names English as the language of the default texts.
+- The app name, the Debug button and the numbers in the connection details are not translated.
+- **Rejected:** a language switch in the app (Google's own apps also leave it to the system, the app has no settings screen, and a switch on every Android version needs `AppCompatActivity`); a link from the About dialog to the system language page (rarely seen in apps, and only for Android 13 and newer).

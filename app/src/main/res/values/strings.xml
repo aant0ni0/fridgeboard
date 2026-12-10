@@ -1,7 +1,7 @@
 <resources>
     <string name="house_description">Notes, lists and drawings. One shared space for everyone at home.</string>
     <string name="invite_code_help">Ask someone at home for the 8-character code.</string>
-    <string name="debug">Debug</string>
+    <string name="debug" translatable="false">Debug</string>
     <string name="about">About</string>
     <string name="open_card">Open</string>
     <string name="text_card_description">Text card: %1$s</string>
@@ -23,7 +23,7 @@
     <string name="pending_label">Pending changes</string>
     <string name="latency_label">Latency</string>
     <string name="member_online">%1$s is online</string>
-    <string name="app_name">Fridgeboard</string>
+    <string name="app_name" translatable="false">Fridgeboard</string>
     <string name="board_subtitle">Leave a note. Make someone smile.</string>
     <string name="empty_board_title">Your fridge, together</string>
     <string name="empty_board_hint">Tap + to add a note, list or drawing.
@@ -94,6 +94,6 @@ Hold a card to move it. Pinch to zoom.</string>
     <string name="card_deleted">Card deleted</string>
     <string name="undo">Undo</string>
     <string name="trash">Drop here to delete</string>
-    <string name="latency_milliseconds">%1$d ms</string>
-    <string name="latency_unknown">—</string>
+    <string name="latency_milliseconds" translatable="false">%1$d ms</string>
+    <string name="latency_unknown" translatable="false">—</string>
 </resources>
