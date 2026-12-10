@@ -3,6 +3,16 @@
     <string name="invite_code_help">Ask someone at home for the 8-character code.</string>
     <string name="debug">Debug</string>
     <string name="about">About</string>
+    <string name="open_card">Open</string>
+    <string name="text_card_description">Text card: %1$s</string>
+    <string name="drawing_card_description">Drawing card</string>
+    <string name="list_card_description">List card: %1$s, %2$d of %3$d checked</string>
+    <string name="untitled_list_card_description">List card, %1$d of %2$d checked</string>
+    <string name="empty_text_card_description">Empty text card</string>
+    <string name="empty_drawing_card_description">Empty drawing card</string>
+    <string name="empty_list_card_description">Empty list card</string>
+    <string name="card_used_by_description">%1$s, used by %2$s</string>
+    <string name="empty_list_item">Empty item</string>
     <string name="app_version">Version %1$s</string>
     <string name="diagnostics_title">Connection details</string>
     <string name="connection_label">Connection</string>

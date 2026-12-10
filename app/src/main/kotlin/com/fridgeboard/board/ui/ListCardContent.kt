@@ -45,6 +45,8 @@ import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextDecoration
@@ -185,7 +187,12 @@ private fun ListItemRow(
             modifier = handleModifier.size(48.dp).padding(12.dp),
             tint = MaterialTheme.colorScheme.onSurfaceVariant,
         )
-        Checkbox(checked = item.checked, onCheckedChange = onCheck)
+        val checkboxDescription = item.text.ifEmpty { stringResource(R.string.empty_list_item) }
+        Checkbox(
+            checked = item.checked,
+            onCheckedChange = onCheck,
+            modifier = Modifier.semantics { contentDescription = checkboxDescription },
+        )
         TextFieldSentWhenDone(
             savedText = item.text,
             inputTransformation = ListItemInput,
