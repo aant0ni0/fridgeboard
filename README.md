@@ -36,7 +36,7 @@ Housemates, couples and families pin notes, drawings and lists to a common board
 | Server | Ktor (Netty), Exposed, Flyway |
 | Database | PostgreSQL |
 | Infrastructure | Docker Compose, GitHub Actions |
-| Testing | JUnit, Ktor `testApplication`, Testcontainers |
+| Testing | JUnit, Ktor `testApplication`, Testcontainers, UI Automator |
 
 ## How it works
 
@@ -105,6 +105,19 @@ Tests that use the database start PostgreSQL in Docker by themselves (Testcontai
 
 ```bash
 ./gradlew build
+```
+
+The UI tests drive the real debug app with [UI Automator](https://developer.android.com/training/testing/other-components/ui-automator): joining a house, adding and editing a text, drawing and list card, and the view-only board without a network. They need the local server running (see Getting started) and a phone or emulator with Android 13 or newer that reaches it. They make a new house on the server, and the app leaves the house it was in:
+
+```bash
+./gradlew :app:connectedDebugAndroidTest
+```
+
+The offline test cuts only the app off the network and gives it back at the end. If the run is stopped halfway, give the network back by hand:
+
+```bash
+adb shell cmd connectivity set-package-networking-enabled true com.fridgeboard.debug
+adb shell cmd connectivity set-chain3-enabled false
 ```
 
 ## Documentation
