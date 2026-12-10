@@ -2,6 +2,8 @@
     <string name="house_description">Notes, lists and drawings. One shared space for everyone at home.</string>
     <string name="invite_code_help">Ask someone at home for the 8-character code.</string>
     <string name="debug">Debug</string>
+    <string name="about">About</string>
+    <string name="app_version">Version %1$s</string>
     <string name="diagnostics_title">Connection details</string>
     <string name="connection_label">Connection</string>
     <string name="sequence_label">Last change</string>

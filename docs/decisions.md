@@ -91,7 +91,7 @@ This document records every significant technical decision made for Fridgeboard:
 | [D58](#d58) | Leaving a house revokes the phone's token on the server; the phone forgets its data only after that | Amended by D69 |
 | [D59](#d59) | Undo after deleting a card sends `card.restore` with the card's ID; the server restores the card from its database | Accepted |
 | [D60](#d60) | Warm, minimal fridge-door UI with unchanged board behavior | Accepted |
-| [D61](#d61) | Compact drawing editor, member initials and debug-only connection details | Accepted |
+| [D61](#d61) | Compact drawing editor, member initials and debug-only connection details | Amended by D84 |
 | [D62](#d62) | Shared enamel-door decoration across the board, entry and invitations | Amended by D64 |
 | [D63](#d63) | Paper cards pinned with a small red magnet | Accepted |
 | [D64](#d64) | Fridge door fills the viewport with equal margins | Accepted |
@@ -114,6 +114,7 @@ This document records every significant technical decision made for Fridgeboard:
 | [D81](#d81) | Rate limits count the phone's address from the last `X-Forwarded-For` entry | Accepted |
 | [D82](#d82) | Lock answers reach every app window; a card held in one window does not open in another | Accepted |
 | [D83](#d83) | A text change carries the text it expects; the server refuses it when the text changed meanwhile | Accepted |
+| [D84](#d84) | An About dialog shows the app version; tapping it 7 times opens the connection details, also in release | Accepted |
 
 ---
 
@@ -970,6 +971,7 @@ Server repositories sit behind interfaces (e.g. `OperationRepository`) with a Po
 - Member magnets use existing display names, with a stable background color derived from the name. Photos and avatar uploads are outside this change.
 - A small Debug button opens connection details in a dialog. Both are available only in debug builds.
 - Why: remove unused space and keep technical information from competing with the shared board.
+- **Amended by [D84](#d84):** the connection details open in the release build too, behind the app version.
 
 
 ### D62
@@ -1220,3 +1222,14 @@ Server repositories sit behind interfaces (e.g. `OperationRepository`) with a Po
 - **Why:** the server stays the only judge ([S1](#s1)) and keeps every other change unchanged. Comparing the text needs no new column or version number per card, and a card's text is at most 500 characters.
 - **Rejected:** dropping every unconfirmed text change after a reconnect (A would lose text after every short network break, also when no one else changed anything); checking only on the phone (the catch-up does not say who made each change, so the phone could not tell its own changes from others'); a version number per card (a new column and a protocol change for the same result).
 - **Accepted risk:** what A typed while the connection was failing is lost when someone else changed the text in the meantime.
+
+### D84
+
+**The house menu has an About item. Its dialog shows the app name and version; tapping the version 7 times opens the connection details (diagnostics), also in the release build.** Amends [D61](#d61).
+
+- The case it fixes: the diagnostics panel is a course requirement, but it existed only in the debug build, so the reviewed release APK had none (roadmap 5.17). The release APK also still had `versionName` 0.1.0 and `versionCode` 1 (roadmap 5.18).
+- The app is meant to go to the store, so everyday users should not stumble on technical details. Tapping the version several times is the pattern Android itself uses for its developer options, so it is known and hard to trigger by accident. The tap gives no ripple, so nothing invites tapping.
+- The debug build keeps its visible Debug button for daily work. Both open the same dialog, whose open state lives in `BoardScreen`.
+- `versionName` follows semantic versioning and `versionCode` grows by one with every release. The GitHub release v0.8.0 still carried 0.1.0 inside the APK; this release is 0.8.5 (2), and 1.0.0 is kept for the store release.
+- **Rejected:** a visible Diagnostics menu item (every store user would see it); holding the status bar or the house name (an unknown gesture, easier to trigger by accident, and the house name may get a real action later); a debug-only panel (the reviewer cannot see it).
+- **Accepted risk:** the panel is hidden, so the reviewer has to be told how to open it.

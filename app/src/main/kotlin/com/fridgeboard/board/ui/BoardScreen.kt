@@ -99,6 +99,8 @@ fun BoardScreen(viewModel: BoardViewModel = hiltViewModel()) {
     val snackbarHostState = remember { SnackbarHostState() }
     var isInviteShown by rememberSaveable { mutableStateOf(false) }
     var isLeaveConfirmationShown by rememberSaveable { mutableStateOf(false) }
+    var isAboutShown by rememberSaveable { mutableStateOf(false) }
+    var isDiagnosticsShown by rememberSaveable { mutableStateOf(false) }
 
     // While a card is dragged, the trash replaces the footer below the fridge. The card on the fridge hides,
     // and a copy of it follows the finger above the whole screen, so it can reach the trash while the fridge
@@ -140,6 +142,7 @@ fun BoardScreen(viewModel: BoardViewModel = hiltViewModel()) {
                 BoardHeader(
                     houseName = uiState.houseName,
                     onInvite = { isInviteShown = true },
+                    onShowAbout = { isAboutShown = true },
                     onLeaveHouse = { isLeaveConfirmationShown = true },
                 )
             },
@@ -149,7 +152,7 @@ fun BoardScreen(viewModel: BoardViewModel = hiltViewModel()) {
                         onlineNames = uiState.onlineNames,
                         isReadOnly = uiState.isReadOnly,
                         connectionState = uiState.connectionState,
-                        syncStatus = uiState.syncStatus,
+                        onShowDiagnostics = { isDiagnosticsShown = true },
                     )
                     // Covers the footer without changing its height, so the fridge does not resize mid-drag.
                     if (draggedCard != null) {
@@ -224,6 +227,20 @@ fun BoardScreen(viewModel: BoardViewModel = hiltViewModel()) {
         InviteDialog(inviteCode = uiState.inviteCode, onClose = { isInviteShown = false })
     }
 
+    if (isAboutShown) {
+        AboutDialog(
+            onShowDiagnostics = {
+                isAboutShown = false
+                isDiagnosticsShown = true
+            },
+            onClose = { isAboutShown = false },
+        )
+    }
+
+    if (isDiagnosticsShown) {
+        DiagnosticsDialog(uiState.connectionState, uiState.syncStatus, onClose = { isDiagnosticsShown = false })
+    }
+
     if (isLeaveConfirmationShown) {
         LeaveHouseDialog(
             onLeave = {
@@ -257,7 +274,7 @@ fun BoardScreen(viewModel: BoardViewModel = hiltViewModel()) {
 }
 
 @Composable
-private fun BoardHeader(houseName: String?, onInvite: () -> Unit, onLeaveHouse: () -> Unit) {
+private fun BoardHeader(houseName: String?, onInvite: () -> Unit, onShowAbout: () -> Unit, onLeaveHouse: () -> Unit) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -282,7 +299,7 @@ private fun BoardHeader(houseName: String?, onInvite: () -> Unit, onLeaveHouse: 
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
-        HouseMenu(onInvite = onInvite, onLeaveHouse = onLeaveHouse)
+        HouseMenu(onInvite = onInvite, onShowAbout = onShowAbout, onLeaveHouse = onLeaveHouse)
     }
 }
 
@@ -598,7 +615,7 @@ private fun Card.isEmpty(): Boolean = when (type) {
 }
 
 @Composable
-private fun HouseMenu(onInvite: () -> Unit, onLeaveHouse: () -> Unit) {
+private fun HouseMenu(onInvite: () -> Unit, onShowAbout: () -> Unit, onLeaveHouse: () -> Unit) {
     var isExpanded by remember { mutableStateOf(false) }
     Box {
         IconButton(onClick = { isExpanded = true }) {
@@ -613,6 +630,13 @@ private fun HouseMenu(onInvite: () -> Unit, onLeaveHouse: () -> Unit) {
                 onClick = {
                     isExpanded = false
                     onInvite()
+                },
+            )
+            DropdownMenuItem(
+                text = { Text(stringResource(R.string.about)) },
+                onClick = {
+                    isExpanded = false
+                    onShowAbout()
                 },
             )
             DropdownMenuItem(
