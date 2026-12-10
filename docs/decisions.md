@@ -115,6 +115,7 @@ This document records every significant technical decision made for Fridgeboard:
 | [D82](#d82) | Lock answers reach every app window; a card held in one window does not open in another | Accepted |
 | [D83](#d83) | A text change carries the text it expects; the server refuses it when the text changed meanwhile | Accepted |
 | [D84](#d84) | An About dialog shows the app version; tapping it 7 times opens the connection details, also in release | Accepted |
+| [D85](#d85) | Cards and list checkboxes are described for TalkBack; UI Automator tests drive the main paths against the local server | Accepted |
 
 ---
 
@@ -1233,3 +1234,16 @@ Server repositories sit behind interfaces (e.g. `OperationRepository`) with a Po
 - `versionName` follows semantic versioning and `versionCode` grows by one with every release. The GitHub release v0.8.0 still carried 0.1.0 inside the APK; this release is 0.8.5 (2), and 1.0.0 is kept for the store release.
 - **Rejected:** a visible Diagnostics menu item (every store user would see it); holding the status bar or the house name (an unknown gesture, easier to trigger by accident, and the house name may get a real action later); a debug-only panel (the reviewer cannot see it).
 - **Accepted risk:** the panel is hidden, so the reviewer has to be told how to open it.
+
+### D85
+
+**Every card on the board is one accessibility element with a description and an Open action, and every list checkbox is named after its item. UI Automator tests drive the main paths of the real debug app against the local server.**
+
+- The case it fixes: cards and list checkboxes had no description, so TalkBack read nothing useful and a card could be opened only by a tap gesture. There were no UI tests (roadmap 5.19).
+- A card reads as its type and content, for example "List card: Shopping, 1 of 3 checked" or "Drawing card, 2 strokes", followed by who uses it. The Open action is there only when the card may be opened. A list row keeps its text field, so only the checkbox gets the item's name; the whole row as one checkbox would check the item on every tap into its text.
+- UI Automator, Google's tool for tests across the whole app and the system, runs the app as a person would: joining a house with an invite code, adding and editing a text, drawing and list card, and the view-only board without a network. The tests find elements by the same descriptions TalkBack reads.
+- All tests share one house made through the server's API at the start, because the server allows only 10 new houses per address per hour ([D34](#d34)). Each test opens that house's board and joins it if needed, so the tests do not depend on their order.
+- Without a network: only the app loses it, through `cmd connectivity set-package-networking-enabled` (Android 13 and newer). Airplane mode was tried first, but a test phone did not join its Wi-Fi again by itself afterwards.
+- The tests run by hand with `./gradlew :app:connectedDebugAndroidTest`, because they need a device and the server. CI keeps running the other tests on every push.
+- **Rejected:** Compose UI tests alone (they test one screen without the server and the system); Maestro (a separate tool outside Gradle and Kotlin); clearing the app's data before each test with the test orchestrator (every test would make a house and reach the server's limit).
+- **Accepted risk:** moving a card is still a drag gesture only, so TalkBack users cannot move cards. The UI tests leave test houses on the local server.

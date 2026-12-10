@@ -64,6 +64,7 @@ import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -626,7 +627,13 @@ private fun cardContentDescription(card: Card): String {
     }
     return when (card.type) {
         CardType.TEXT -> stringResource(R.string.text_card_description, card.text)
-        CardType.DRAWING -> stringResource(R.string.drawing_card_description)
+
+        CardType.DRAWING -> pluralStringResource(
+            R.plurals.drawing_card_description,
+            card.strokes.size,
+            card.strokes.size,
+        )
+
         CardType.LIST -> listCardDescription(card)
     }
 }

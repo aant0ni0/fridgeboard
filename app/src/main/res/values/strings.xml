@@ -5,7 +5,10 @@
     <string name="about">About</string>
     <string name="open_card">Open</string>
     <string name="text_card_description">Text card: %1$s</string>
-    <string name="drawing_card_description">Drawing card</string>
+    <plurals name="drawing_card_description">
+        <item quantity="one">Drawing card, %1$d stroke</item>
+        <item quantity="other">Drawing card, %1$d strokes</item>
+    </plurals>
     <string name="list_card_description">List card: %1$s, %2$d of %3$d checked</string>
     <string name="untitled_list_card_description">List card, %1$d of %2$d checked</string>
     <string name="empty_text_card_description">Empty text card</string>

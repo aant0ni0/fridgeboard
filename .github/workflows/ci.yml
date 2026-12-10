@@ -27,3 +27,8 @@ jobs:
 
       - name: Build and test
         run: ./gradlew build
+
+      # The UI tests need a device and the server, so they run by hand (D85). Compiling them here
+      # still catches a renamed text or a broken import before anyone runs them.
+      - name: Compile the UI tests
+        run: ./gradlew :app:assembleDebugAndroidTest
