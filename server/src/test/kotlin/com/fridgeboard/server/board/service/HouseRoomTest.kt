@@ -295,6 +295,48 @@ class HouseRoomTest {
     }
 
     @Test
+    fun `text change made on a text someone changed since is refused`() = runTest {
+        val room = roomWithMilkCard()
+        val annaOutbox = joinedOutbox(room, clientId = "anna")
+        joinedOutbox(room, clientId = "ben")
+        room.acquireLock("ben", BEN, acquireLock("milk", LockPurpose.EDIT_TEXT))
+        room.receive("ben", setText(mutationId = 1, text = "Ben's text", expectedText = ""))
+        room.releaseLock("ben", "milk")
+        room.acquireLock("anna", ANNA, acquireLock("milk", LockPurpose.EDIT_TEXT))
+        annaOutbox.receivedMessages()
+
+        room.receive("anna", setText(mutationId = 1, text = "Anna's text", expectedText = ""))
+
+        val rejection = assertIs<ServerMessage.MutationRejected>(annaOutbox.receivedMessages().single())
+        assertEquals(RejectionReason.TEXT_CHANGED, rejection.reason)
+    }
+
+    @Test
+    fun `text change made on the current text is accepted`() = runTest {
+        val room = roomWithMilkCard()
+        val annaOutbox = joinedOutbox(room, clientId = "anna")
+        room.acquireLock("anna", ANNA, acquireLock("milk", LockPurpose.EDIT_TEXT))
+        room.receive("anna", setText(mutationId = 1, text = "2 l", expectedText = ""))
+        annaOutbox.receivedMessages()
+
+        room.receive("anna", setText(mutationId = 2, text = "3 l", expectedText = "2 l"))
+
+        assertIs<ServerMessage.OperationAccepted>(annaOutbox.receivedMessages().single())
+    }
+
+    @Test
+    fun `text change from an older app without the expected text is accepted`() = runTest {
+        val room = roomWithMilkCard()
+        val annaOutbox = joinedOutbox(room, clientId = "anna")
+        room.acquireLock("anna", ANNA, acquireLock("milk", LockPurpose.EDIT_TEXT))
+        annaOutbox.receivedMessages()
+
+        room.receive("anna", setText(mutationId = 1, text = "2 l", expectedText = null))
+
+        assertIs<ServerMessage.OperationAccepted>(annaOutbox.receivedMessages().single())
+    }
+
+    @Test
     fun `lock that is not renewed expires after 15 seconds`() = runTest {
         val timeSource = TestTimeSource()
         val room = roomWithMilkCard(timeSource)
@@ -779,6 +821,9 @@ class HouseRoomTest {
     }
 
     private fun acquireLock(cardId: String, purpose: LockPurpose) = ClientMessage.AcquireLock(cardId, purpose)
+
+    private fun setText(mutationId: Long, text: String, expectedText: String?) =
+        ClientMessage.Mutation(mutationId, BoardOperation.SetCardText("milk", text), expectedText)
 
     private fun moveCard(mutationId: Long, cardId: String) =
         ClientMessage.Mutation(mutationId, BoardOperation.MoveCard(cardId, x = 10f, y = 10f))

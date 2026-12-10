@@ -184,7 +184,7 @@ Required:
 
 - [ ] **5.14 Join limit per phone** – behind Cloud Run the server sees Google's proxy instead of the phone, so five wrong codes from one person block joining for everyone for a minute; the limit counts each phone's address on its own ([D81](decisions.md#d81))
 - [x] **5.15 Lock without an editor** – with two `MainActivity` instances the server grants a card lock but no editor opens, the lock is renewed forever and others see the card as in use ([D82](decisions.md#d82))
-- [ ] **5.16 Expired text lock after reconnecting** – A loses the network, B changes the same text, A comes back, takes over its expired lock and overwrites B's change
+- [x] **5.16 Expired text lock after reconnecting** – A loses the network, B changes the same text, A comes back, takes over its expired lock and overwrites B's change ([D83](decisions.md#d83))
 - [ ] **5.17 Diagnostics panel in release** – the panel is in the debug build only; the release build opens it too, for example by holding the status bar
 - [ ] **5.18 App version** – the release APK still has `versionName` 0.1.0 and `versionCode` 1; both are raised with every release
 - [ ] **5.19 UI tests and accessibility labels** – cards and list checkboxes have no description; UI Automator tests for joining a house, adding and editing every kind of card, and offline mode (covers 5.12 and 5.13)
