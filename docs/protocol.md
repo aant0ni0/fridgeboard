@@ -2,7 +2,7 @@
 
 This document defines how the Android app and the server talk to each other: the HTTP endpoints, the WebSocket connection and every message, with JSON examples. The Kotlin types live in the `shared` module, so client and server always agree on the format ([T3](decisions.md#t3)).
 
-> **Status:** draft. The message set follows the accepted decisions; field names and details will be finalized during stage 2 and this document updated with them.
+> **Status:** implemented – protocol version 1. This document matches the messages in the `shared` module.
 
 ## Contents
 

@@ -189,7 +189,7 @@ Required:
 - [x] **5.18 App version** – the release APK still has `versionName` 0.1.0 and `versionCode` 1; both are raised with every release ([D84](decisions.md#d84))
 - [x] **5.19 UI tests and accessibility labels** – cards and list checkboxes have no description; UI Automator tests for joining a house, adding and editing every kind of card, and offline mode (covers 5.12 and 5.13) ([D85](decisions.md#d85))
 - [x] **5.20 Interface** – the members bar goes under the system buttons with three-button navigation (window insets); new cards cascade and almost cover the previous ones; touching a card locked by someone else shows a short message ([D86](decisions.md#d86))
-- [ ] **5.21 Documentation** – the README still says "stage 0 of 5" and the protocol is marked "draft"
+- [x] **5.21 Documentation** – the README still says "stage 0 of 5" and the protocol is marked "draft"
 
 Not required, but worth fixing:
 

@@ -2,7 +2,7 @@
 
 This document explains how Fridgeboard works as a whole: the parts of the system, how a change travels between devices, and how conflicts, disconnects and offline mode are handled. Every rule here comes from a decision in [`decisions.md`](decisions.md), linked in brackets.
 
-> **Status:** design – implementation starts in stage 1. Class and package names are indicative and may change during implementation.
+> **Status:** describes the system as built.
 
 ## Contents
 
@@ -245,8 +245,8 @@ erDiagram
 ```
 
 - **One house, one board in the MVP**, but `BOARD` already allows several boards per house (future extension).
-- **Strokes and list items have their own tables** – one protocol operation maps to one row operation ([D13](decisions.md#d13)). `STROKE` and `LIST_ITEM` arrive in migration `V2` in stage 4.
-- **Deletes are soft** (`deleted = true`) to make a future "Undo" easy ([S4](decisions.md#s4)).
+- **Strokes and list items have their own tables** – one protocol operation maps to one row operation ([D13](decisions.md#d13)). `STROKE` and `LIST_ITEM` come in migration `V3`.
+- **Deletes are soft** (`deleted = true`), so a deleted card can be brought back with Undo ([S4](decisions.md#s4)).
 - **`OPERATION`** is the ordered log used for catch-up after a reconnect. `seq` is unique per house.
 - `sort_key` uses a byte-wise collation (`COLLATE "C"`) so the database sorts exactly like the app ([D20](decisions.md#d20)).
 
@@ -297,7 +297,7 @@ If the server rejects the change (e.g. the board already has 40 cards), Anna's p
 2. After connecting, the app sends `hello { lastSeq }` and right after it all its pending mutations, in order; duplicates are skipped by `mutationId` ([D10](decisions.md#d10)).
 3. The server replies with the missed operations from the log, or with the **full board** if more than 500 changes are missing.
 
-**Offline mode is read-only in the MVP** ([S6](decisions.md#s6)). Without a connection, the app shows the last confirmed board from Room with a "No connection – view only" banner and blocks editing. This removes offline edit conflicts. Offline editing can be added later with a persisted queue of pending mutations.
+**Offline mode is read-only in the MVP** ([S6](decisions.md#s6)). Without a connection, the app shows the last confirmed board from Room with "Offline · View only" in the bottom bar and blocks editing. This removes offline edit conflicts. Offline editing can be added later with a persisted queue of pending mutations.
 
 **Diagnostics panel** – shows the connection state, the last received `seq`, the number of pending mutations and the latency. It helps debugging and demonstrates the behaviour after a connection loss.
 
@@ -319,7 +319,7 @@ The convergence test passes when, after all clients finish and reconnect, **ever
 - **Physical devices:** laptop and phones on the same network (e.g. a phone hotspot). Cleartext HTTP is allowed only in debug builds through `network_security_config`.
 - **Fallback** if the network isolates devices: Cloudflare Tunnel or ngrok.
 
-Exact commands will be added to the README once the build is set up.
+The commands are in the README under [Getting started](../README.md#getting-started).
 
 ## 12. Known limitations
 
