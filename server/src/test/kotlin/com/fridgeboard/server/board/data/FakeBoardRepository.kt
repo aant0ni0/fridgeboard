@@ -10,6 +10,7 @@ class FakeBoardRepository : BoardRepository {
     private val operationsByHouse = mutableMapOf<String, MutableList<LoggedOperation>>()
     private val deletedCardsByHouse = mutableMapOf<String, MutableMap<String, Card>>()
     var isSaveFailing = false
+    var isChangeRefused = false
     var pauseAfterSaving: CompletableDeferred<Unit>? = null
     val pauseLoadingByHouse = mutableMapOf<String, CompletableDeferred<Unit>>()
 
@@ -20,6 +21,7 @@ class FakeBoardRepository : BoardRepository {
 
     override suspend fun save(houseId: String, loggedOperation: LoggedOperation, updatedBoard: BoardState) {
         if (isSaveFailing) error("Saving failed")
+        if (isChangeRefused) throw ChangeRefusedException(errorCode = "22001")
 
         val savedBoard = savedBoardByHouse[houseId] ?: SavedBoard()
         rememberDeletedCard(houseId, loggedOperation.operation, savedBoard.board)

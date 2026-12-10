@@ -1,11 +1,13 @@
 package com.fridgeboard.server.board.service
 
 import com.fridgeboard.server.board.data.BoardRepository
+import com.fridgeboard.server.board.data.ChangeRefusedException
 import com.fridgeboard.server.board.data.LoggedOperation
 import com.fridgeboard.server.board.data.SavedBoard
 import com.fridgeboard.server.house.data.Member
 import com.fridgeboard.shared.board.BoardOperation
 import com.fridgeboard.shared.board.BoardRules
+import com.fridgeboard.shared.board.BoardState
 import com.fridgeboard.shared.board.CardType
 import com.fridgeboard.shared.board.RejectionReason
 import com.fridgeboard.shared.protocol.ClientMessage
@@ -20,8 +22,11 @@ import kotlinx.coroutines.channels.SendChannel
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import org.slf4j.LoggerFactory
 
 private const val MAX_CATCH_UP_OPERATIONS = 500
+
+private val logger = LoggerFactory.getLogger(HouseRoom::class.java)
 
 class HouseRoom private constructor(
     private val houseId: String,
@@ -87,21 +92,36 @@ class HouseRoom private constructor(
             // Once saving starts, it must finish even if this phone disconnects meanwhile.
             // Otherwise the database would have a change that this room does not remember.
             withContext(NonCancellable) {
-                // Saved before anyone is told, so no phone ever sees a change that could be lost.
-                boardRepository.save(houseId, loggedOperation, updatedBoard)
-                board = updatedBoard
-                lastSequenceNumber = loggedOperation.sequenceNumber
-                lastMutationIdByClient[clientId] = mutation.mutationId
-                sendToEveryone(
-                    ServerMessage.OperationAccepted(
-                        sequenceNumber = loggedOperation.sequenceNumber,
-                        clientId = clientId,
-                        mutationId = mutation.mutationId,
-                        operation = operation,
-                    ),
-                )
+                saveAndAnnounce(loggedOperation, updatedBoard)
             }
         }
+    }
+
+    // Saved before anyone is told, so no phone ever sees a change that could be lost.
+    private suspend fun saveAndAnnounce(loggedOperation: LoggedOperation, updatedBoard: BoardState) {
+        val clientId = loggedOperation.clientId
+        val mutationId = loggedOperation.mutationId
+        try {
+            boardRepository.save(houseId, loggedOperation, updatedBoard)
+        } catch (exception: ChangeRefusedException) {
+            // Refused instead of dropping the connection, so the phone does not send it again forever.
+            logger.error("House $houseId refused change $mutationId from $clientId: ${exception.message}")
+            lastMutationIdByClient[clientId] = mutationId
+            sendTo(clientId, ServerMessage.MutationRejected(mutationId, RejectionReason.INVALID))
+            return
+        }
+
+        board = updatedBoard
+        lastSequenceNumber = loggedOperation.sequenceNumber
+        lastMutationIdByClient[clientId] = mutationId
+        sendToEveryone(
+            ServerMessage.OperationAccepted(
+                sequenceNumber = loggedOperation.sequenceNumber,
+                clientId = clientId,
+                mutationId = mutationId,
+                operation = loggedOperation.operation,
+            ),
+        )
     }
 
     // A restore names only the card; the card itself always comes from the database, never from the phone,

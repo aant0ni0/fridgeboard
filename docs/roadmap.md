@@ -193,7 +193,7 @@ Required:
 
 Not required, but worth fixing:
 
-- [ ] **5.22 Retry loop after a permanent save error** – the server closes the connection and the app sends the same change again, forever
+- [x] **5.22 Retry loop after a permanent save error** – the server closes the connection and the app sends the same change again, forever ([D87](decisions.md#d87))
 - [ ] **5.23 Container user** – the server container runs as root
 - [ ] **5.24 Polish translation** – the app has English text only
 
