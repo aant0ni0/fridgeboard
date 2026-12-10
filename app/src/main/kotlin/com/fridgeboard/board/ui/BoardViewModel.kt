@@ -2,6 +2,8 @@ package com.fridgeboard.board.ui
 
 import androidx.annotation.StringRes
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.Size
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.fridgeboard.R
@@ -42,8 +44,13 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
 private const val NEW_CARD_SHIFT = 30f
+private const val GAP_BETWEEN_NEW_CARDS = 20f
 
 // A message about a deleted card offers Undo, which brings the card back (D59).
+// Others may join a drawing or a list someone is using (D48); a text card is theirs alone.
+val CardType.canBeJoined: Boolean
+    get() = this == CardType.DRAWING || this == CardType.LIST
+
 data class BoardMessage(
     @StringRes val textId: Int,
     val holderName: String? = null,
@@ -154,14 +161,10 @@ class BoardViewModel @Inject constructor(
         }
     }
 
-    fun addCard(visibleCenter: Offset, cardType: CardType) {
+    fun addCard(visibleArea: Rect, cardType: CardType) {
         if (isReadOnly(boardRepository.syncStatus.value)) return
 
-        val centeredSpot = Offset(
-            x = visibleCenter.x - BoardRules.CARD_SIZE / 2,
-            y = visibleCenter.y - BoardRules.CARD_SIZE / 2,
-        )
-        val spot = findFreeSpot(startingAt = clampToBoard(centeredSpot))
+        val spot = findUncoveredSpot(visibleArea) ?: findFreeSpot(startingAt = spotCenteredOn(visibleArea.center))
         val newCard = BoardOperation.AddCard(
             cardId = UUID.randomUUID().toString(),
             cardType = cardType,
@@ -217,6 +220,11 @@ class BoardViewModel @Inject constructor(
     // The card opens only when the server grants its lock, so a card that someone else took never flashes open.
     fun openCard(cardId: String) {
         if (isReadOnly(boardRepository.syncStatus.value)) return
+        val blockingUserName = nameOfUserBlocking(cardId)
+        if (blockingUserName != null) {
+            message.value = BoardMessage(R.string.card_used_by, blockingUserName)
+            return
+        }
         if (openCardId.value != null) return
         if (cardIdWaitingForLock == cardId) return
 
@@ -230,6 +238,12 @@ class BoardViewModel @Inject constructor(
             cardIdWaitingForLock = cardId
             takeLock(cardId, editingPurposeOf(cardId))
         }
+    }
+
+    private fun nameOfUserBlocking(cardId: String): String? {
+        val card = boardRepository.state.value.cards.find { boardCard -> boardCard.id == cardId } ?: return null
+        if (card.type.canBeJoined) return null
+        return uiState.value.cardUserNames[cardId]?.firstOrNull()
     }
 
     // The phone holds one lock per card for all its windows, so a second window must not take the card:
@@ -526,7 +540,49 @@ class BoardViewModel @Inject constructor(
         message.value = BoardMessage(messageFor(rejectionReason))
     }
 
-    // A new card is shifted so it does not hide another one at exactly the same spot (D7).
+    // Tries spots next to each other around the middle of the visible part of the board, nearest first, and takes
+    // the first one where the new card covers no other card. Null when the visible part has no such spot (D86).
+    private fun findUncoveredSpot(visibleArea: Rect): Offset? {
+        val middleSpot = spotCenteredOn(visibleArea.center)
+        val spotsNearestFirst = spotsAround(middleSpot).sortedBy { spot -> (spot - middleSpot).getDistance() }
+        return spotsNearestFirst.firstOrNull { spot -> fitsInside(spot, visibleArea) && !coversAnyCard(spot) }
+    }
+
+    private fun spotsAround(middleSpot: Offset): List<Offset> {
+        val step = BoardRules.CARD_SIZE + GAP_BETWEEN_NEW_CARDS
+        val stepsAcrossBoard = (BoardRules.BOARD_HEIGHT / step).toInt()
+        val spots = mutableListOf<Offset>()
+        for (row in -stepsAcrossBoard..stepsAcrossBoard) {
+            for (column in -stepsAcrossBoard..stepsAcrossBoard) {
+                spots += Offset(middleSpot.x + column * step, middleSpot.y + row * step)
+            }
+        }
+        return spots
+    }
+
+    private fun fitsInside(spot: Offset, visibleArea: Rect): Boolean {
+        val cardArea = cardAreaAt(spot)
+        return cardArea.left >= visibleArea.left &&
+            cardArea.top >= visibleArea.top &&
+            cardArea.right <= visibleArea.right &&
+            cardArea.bottom <= visibleArea.bottom
+    }
+
+    private fun coversAnyCard(spot: Offset): Boolean {
+        val newCardArea = cardAreaAt(spot)
+        val cards = boardRepository.state.value.cards
+        return cards.any { card -> newCardArea.overlaps(cardAreaAt(Offset(card.x, card.y))) }
+    }
+
+    private fun cardAreaAt(spot: Offset) = Rect(spot, Size(BoardRules.CARD_SIZE, BoardRules.CARD_SIZE))
+
+    private fun spotCenteredOn(center: Offset): Offset {
+        val centeredSpot = Offset(x = center.x - BoardRules.CARD_SIZE / 2, y = center.y - BoardRules.CARD_SIZE / 2)
+        return clampToBoard(centeredSpot)
+    }
+
+    // When the visible part is full, a new card is shifted so it does not hide another one
+    // at exactly the same spot (D7).
     // The board holds at most MAX_CARDS cards, so one of that many different spots is always free.
     private fun findFreeSpot(startingAt: Offset): Offset {
         var spot = startingAt
