@@ -66,7 +66,10 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -481,6 +484,8 @@ private fun CardNote(
     // A dragged card follows the finger also off the board; what the others see stays inside the board.
     val shownX = card.x + dragDistance.x
     val shownY = card.y + dragDistance.y
+    val description = cardDescription(card, userNames)
+    val openLabel = stringResource(R.string.open_card)
 
     Box(
         modifier = Modifier
@@ -488,6 +493,16 @@ private fun CardNote(
             .zIndex(if (isDragged) 1f else 0f)
             .size(BoardRules.CARD_SIZE.dp)
             .onGloballyPositioned { coordinates -> cardCoordinates = coordinates }
+            // TalkBack and UI tests see one element with a description; a tap gesture alone is not announced.
+            .clearAndSetSemantics {
+                contentDescription = description
+                if (canOpen) {
+                    onClick(label = openLabel) {
+                        onOpen()
+                        true
+                    }
+                }
+            }
             // Restarts when the card changes, so a drag always starts from its current position.
             .pointerInput(card, canMove) {
                 if (!canMove) return@pointerInput
@@ -591,6 +606,37 @@ private fun CardNoteLook(
             )
         }
     }
+}
+
+@Composable
+private fun cardDescription(card: Card, userNames: List<String>): String {
+    val content = cardContentDescription(card)
+    if (userNames.isEmpty()) return content
+    return stringResource(R.string.card_used_by_description, content, userNames.joinToString())
+}
+
+@Composable
+private fun cardContentDescription(card: Card): String {
+    if (card.isEmpty()) {
+        return when (card.type) {
+            CardType.TEXT -> stringResource(R.string.empty_text_card_description)
+            CardType.DRAWING -> stringResource(R.string.empty_drawing_card_description)
+            CardType.LIST -> stringResource(R.string.empty_list_card_description)
+        }
+    }
+    return when (card.type) {
+        CardType.TEXT -> stringResource(R.string.text_card_description, card.text)
+        CardType.DRAWING -> stringResource(R.string.drawing_card_description)
+        CardType.LIST -> listCardDescription(card)
+    }
+}
+
+@Composable
+private fun listCardDescription(card: Card): String {
+    val checkedCount = card.items.count { item -> item.checked }
+    val itemCount = card.items.size
+    if (card.title.isEmpty()) return stringResource(R.string.untitled_list_card_description, checkedCount, itemCount)
+    return stringResource(R.string.list_card_description, card.title, checkedCount, itemCount)
 }
 
 private fun usersBorder(isUsed: Boolean, canBeJoined: Boolean): Modifier {
