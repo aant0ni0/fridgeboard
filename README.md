@@ -4,7 +4,7 @@
 
 Housemates, couples and families pin notes, drawings and lists to a common board. Every change appears on everyone's phone in real time, and several people can draw or edit a list at the same time.
 
-> **Status:** in development – stage 0 of 5. See the [roadmap](docs/roadmap.md).
+> **Status:** version 0.8.5 – all stages of the plan are done; fixes after the review are in progress. See the [roadmap](docs/roadmap.md).
 
 ## Features
 
