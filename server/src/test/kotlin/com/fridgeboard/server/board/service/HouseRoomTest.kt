@@ -98,6 +98,24 @@ class HouseRoomTest {
     }
 
     @Test
+    fun `change the database refuses is rejected and the house keeps working`() = runTest {
+        val room = HouseRoom.load(HOUSE_ID, boardRepository)
+        val annaOutbox = joinedOutbox(room, clientId = "anna")
+        boardRepository.isChangeRefused = true
+
+        room.receive("anna", addCard(mutationId = 1, cardId = "milk"))
+
+        val rejection = assertIs<ServerMessage.MutationRejected>(annaOutbox.receivedMessages().single())
+        assertEquals(1, rejection.mutationId)
+        assertEquals(RejectionReason.INVALID, rejection.reason)
+
+        boardRepository.isChangeRefused = false
+        room.receive("anna", addCard(mutationId = 2, cardId = "eggs"))
+        val accepted = assertIs<ServerMessage.OperationAccepted>(annaOutbox.receivedMessages().single())
+        assertEquals(1, accepted.sequenceNumber)
+    }
+
+    @Test
     fun `change saved while its phone disconnects is still remembered`() = runTest {
         val room = HouseRoom.load(HOUSE_ID, boardRepository)
         val annaOutbox = joinedOutbox(room, clientId = "anna")

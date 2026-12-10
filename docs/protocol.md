@@ -357,7 +357,7 @@ Example – adding a stroke:
 | `BOARD_STROKE_LIMIT` | The whole board already has 600 strokes ([D50](decisions.md#d50)) |
 | `LOCKED` | The required lock is held by someone else or has expired |
 | `NOT_FOUND` | The card, stroke or item does not exist or was deleted |
-| `INVALID` | The operation does not fit the card type or has invalid values |
+| `INVALID` | The operation does not fit the card type or has invalid values, or the database refused to save it ([D87](decisions.md#d87)) |
 | `TEXT_CHANGED` | The card's text is not the `expectedText` of the mutation: someone changed it after the phone saw it ([D83](decisions.md#d83)). Sent only to apps that send `expectedText` |
 
 ## 8. Example session

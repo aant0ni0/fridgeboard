@@ -117,6 +117,7 @@ This document records every significant technical decision made for Fridgeboard:
 | [D84](#d84) | An About dialog shows the app version; tapping it 7 times opens the connection details, also in release | Accepted |
 | [D85](#d85) | Cards and list checkboxes are described for TalkBack; UI Automator tests drive the main paths against the local server | Accepted |
 | [D86](#d86) | The app runs in portrait, keeps clear of system bars, puts new cards next to each other and says who uses a card on tap | Accepted |
+| [D87](#d87) | A change the database refuses is rejected instead of dropping the connection; other save errors still drop it | Accepted |
 
 ---
 
@@ -1259,3 +1260,14 @@ Server repositories sit behind interfaces (e.g. `OperationRepository`) with a Po
 - **Card in use:** a text card someone else is using now takes a tap and shows "Anna is using this card" in the snackbar, like the other board messages ([D3](#d3)). The lock is not asked for. A drawing or a list can still be joined ([D48](#d48)).
 - **Rejected:** a bigger cascade shift (cards still cover each other); the nearest free spot on the whole board (it may be off the screen); a grid that arranges cards by itself (cards are magnets you put anywhere); a Toast (the app shows its messages in the snackbar).
 - **Accepted risk:** spots are tried on a grid around the middle, so a free space between cards that does not match the grid is not used. Moving cards stays a drag gesture only.
+
+### D87
+
+**When the database refuses a change itself, the server rejects that change with `INVALID` instead of dropping the connection. Any other save error still drops the connection, as before.** Fixes roadmap 5.22.
+
+- The case it fixes: a failed save dropped the connection without an answer. The phone took it for a network problem, connected again and sent the same change, which failed the same way, forever. The house of that phone kept reconnecting and its later changes waited behind the refused one.
+- PostgreSQL gives every error a five-character SQLSTATE code. Class `22` (data the database cannot take) and class `23` (a broken table rule, such as a duplicate key) fail the same way on every try. `PostgresBoardRepository` turns them into `ChangeRefusedException`, so `HouseRoom` does not need to know the database.
+- `HouseRoom` then logs the house, the change and the error code, but not the database message, which may quote the card text. It remembers the mutation ID like any rejected change and sends `reject` with `INVALID`. The phone already undoes a rejected change and shows "This change is not allowed".
+- Any other error, such as class `08` for a lost database connection, may pass on a retry. It still drops the connection, and the phone sends the change again after it reconnects, so nothing is lost while the database is down.
+- `INVALID` and not a new reason: older apps cannot read a reason they do not know.
+- **Rejected:** rejecting every failed save (a short database outage would throw away changes); a limit of resends on the phone (it cannot tell a refused change from a network problem); the Java `SQLTransientException` classes (the PostgreSQL driver does not use them).

@@ -16,6 +16,8 @@ import com.fridgeboard.shared.board.sortKeyBetween
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFails
+import kotlin.test.assertFailsWith
+import kotlin.test.assertIsNot
 import kotlin.test.assertNull
 import kotlin.uuid.Uuid
 import kotlinx.coroutines.test.runTest
@@ -251,6 +253,39 @@ class PostgresBoardRepositoryTest {
         }
 
         assertEquals(emptyList(), repository.loadOperationsAfter(houseWithoutBoardId, sequenceNumber = 0))
+    }
+
+    @Test
+    fun `change that breaks a table rule is refused`() = runTest {
+        save(sequenceNumber = 1, annaId, mutationId = 1, addCard(milkId))
+
+        assertFailsWith<ChangeRefusedException> {
+            save(sequenceNumber = 1, benId, mutationId = 1, addCard(eggsId))
+        }
+    }
+
+    // PostgreSQL text cannot hold the zero character, so it refuses such data with an error of class 22.
+    @Test
+    fun `change with data the database cannot take is refused`() = runTest {
+        save(sequenceNumber = 1, annaId, mutationId = 1, addCard(milkId))
+
+        assertFailsWith<ChangeRefusedException> {
+            save(sequenceNumber = 2, annaId, mutationId = 2, BoardOperation.SetCardText(milkId, "Milk\u0000"))
+        }
+    }
+
+    @Test
+    fun `failed save that the database did not refuse is not called refused`() = runTest {
+        val houseWithoutBoardId = createHouse()
+        val operation = addCard(milkId)
+        val loggedOperation = LoggedOperation(sequenceNumber = 1, annaId, mutationId = 1, operation)
+        val updatedBoard = BoardRules.applyOperation(BoardState(), operation, sequenceNumber = 1)
+
+        val failure = assertFails {
+            repository.save(houseWithoutBoardId, loggedOperation, updatedBoard)
+        }
+
+        assertIsNot<ChangeRefusedException>(failure)
     }
 
     @Test

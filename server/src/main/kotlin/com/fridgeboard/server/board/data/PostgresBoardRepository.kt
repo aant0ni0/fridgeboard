@@ -5,6 +5,7 @@ import com.fridgeboard.server.database.inTransaction
 import com.fridgeboard.shared.board.BoardOperation
 import com.fridgeboard.shared.board.BoardState
 import com.fridgeboard.shared.board.Card
+import java.sql.SQLException
 import kotlin.uuid.Uuid
 import org.jetbrains.exposed.v1.core.eq
 import org.jetbrains.exposed.v1.jdbc.Database
@@ -24,10 +25,15 @@ class PostgresBoardRepository(private val database: Database) : BoardRepository 
 
     override suspend fun save(houseId: String, loggedOperation: LoggedOperation, updatedBoard: BoardState) {
         val houseUuid = Uuid.parse(houseId)
-        database.inTransaction {
-            OperationDao.insertOperation(houseUuid, loggedOperation)
-            val boardId = findBoardId(houseUuid) ?: error("House $houseUuid has no board")
-            saveChange(boardId, loggedOperation.operation, updatedBoard)
+        try {
+            database.inTransaction {
+                OperationDao.insertOperation(houseUuid, loggedOperation)
+                val boardId = findBoardId(houseUuid) ?: error("House $houseUuid has no board")
+                saveChange(boardId, loggedOperation.operation, updatedBoard)
+            }
+        } catch (exception: SQLException) {
+            if (!isRefusedData(exception)) throw exception
+            throw ChangeRefusedException(exception.sqlState)
         }
     }
 
@@ -48,6 +54,13 @@ class PostgresBoardRepository(private val database: Database) : BoardRepository 
             val items = ListItemDao.loadItemsByCardId(boardId)[cardId] ?: emptyList()
             card.copy(strokes = strokes, items = items)
         }
+    }
+
+    // SQLSTATE class 22 means data the database cannot take and 23 a broken table rule. Other classes,
+    // such as 08 for a lost connection, may pass on a retry.
+    private fun isRefusedData(exception: SQLException): Boolean {
+        val errorClass = exception.sqlState?.take(2)
+        return errorClass == "22" || errorClass == "23"
     }
 
     private fun loadCardsWithContent(houseUuid: Uuid): List<Card> {
