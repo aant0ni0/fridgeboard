@@ -1,6 +1,7 @@
 package com.fridgeboard.board.ui
 
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -18,10 +19,10 @@ class BoardViewportTest {
     }
 
     @Test
-    fun `center of the fitted board is the center of the board`() {
+    fun `visible part of the fitted board is the whole board`() {
         val viewport = BoardViewport(screenSize, boardSize).fitWholeBoard()
 
-        assertEquals(Offset(x = 500f, y = 800f), viewport.visibleBoardCenter())
+        assertEquals(Rect(Offset.Zero, boardSize), viewport.visibleBoardArea())
     }
 
     @Test

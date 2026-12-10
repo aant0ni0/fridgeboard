@@ -1,6 +1,8 @@
 package com.fridgeboard.board.ui
 
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.Size
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.ViewModelStore
 import androidx.lifecycle.viewModelScope
@@ -55,7 +57,7 @@ import kotlinx.coroutines.test.setMain
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class BoardViewModelTest {
-    private val visibleCenter = Offset(x = 500f, y = 800f)
+    private val wholeBoard = Rect(left = 0f, top = 0f, right = 1000f, bottom = 1600f)
     private val transport = RecordingTransport()
     private val syncEngine = SyncEngine(clientId = "anna-phone", transport = transport)
 
@@ -73,7 +75,7 @@ class BoardViewModelTest {
     fun `new card appears in the middle of the visible part of the board`() = runTest {
         val viewModel = startedViewModel()
 
-        viewModel.addCard(visibleCenter, CardType.TEXT)
+        viewModel.addCard(wholeBoard, CardType.TEXT)
 
         val newCard = viewModel.uiState.value.cards.last()
         assertEquals(400f, newCard.x)
@@ -81,11 +83,39 @@ class BoardViewModelTest {
     }
 
     @Test
-    fun `second new card is shifted so it does not hide the first one`() = runTest {
+    fun `second new card lies next to the first one`() = runTest {
         val viewModel = startedViewModel()
 
-        viewModel.addCard(visibleCenter, CardType.TEXT)
-        viewModel.addCard(visibleCenter, CardType.TEXT)
+        viewModel.addCard(wholeBoard, CardType.TEXT)
+        viewModel.addCard(wholeBoard, CardType.TEXT)
+
+        val secondCard = viewModel.uiState.value.cards.last()
+        val distanceBetweenCards = Offset(secondCard.x - 400f, secondCard.y - 700f).getDistance()
+        assertEquals(220f, distanceBetweenCards)
+    }
+
+    @Test
+    fun `new cards cover no other card while the visible part has room`() = runTest {
+        val viewModel = startedViewModel()
+
+        repeat(10) {
+            viewModel.addCard(wholeBoard, CardType.TEXT)
+        }
+
+        val cardAreas = viewModel.uiState.value.cards.map { card -> Rect(Offset(card.x, card.y), Size(200f, 200f)) }
+        for (cardArea in cardAreas) {
+            val coveredAreas = cardAreas.filter { otherArea -> otherArea != cardArea && otherArea.overlaps(cardArea) }
+            assertTrue(coveredAreas.isEmpty())
+        }
+    }
+
+    @Test
+    fun `new card stays in the visible part and is shifted when that part is full`() = runTest {
+        val viewModel = startedViewModel()
+        val roomForOneCard = Rect(left = 400f, top = 700f, right = 600f, bottom = 900f)
+
+        viewModel.addCard(roomForOneCard, CardType.TEXT)
+        viewModel.addCard(roomForOneCard, CardType.TEXT)
 
         val secondCard = viewModel.uiState.value.cards.last()
         assertEquals(430f, secondCard.x)
@@ -97,7 +127,7 @@ class BoardViewModelTest {
         val viewModel = startedViewModel()
 
         repeat(30) {
-            viewModel.addCard(visibleCenter, CardType.TEXT)
+            viewModel.addCard(wholeBoard, CardType.TEXT)
         }
 
         val cards = viewModel.uiState.value.cards
@@ -108,8 +138,8 @@ class BoardViewModelTest {
     @Test
     fun `moved card is drawn on top`() = runTest {
         val viewModel = startedViewModel()
-        viewModel.addCard(visibleCenter, CardType.TEXT)
-        viewModel.addCard(visibleCenter, CardType.TEXT)
+        viewModel.addCard(wholeBoard, CardType.TEXT)
+        viewModel.addCard(wholeBoard, CardType.TEXT)
         val bottomCard = viewModel.uiState.value.cards.first()
 
         viewModel.startMovingCard(bottomCard.id)
@@ -124,7 +154,7 @@ class BoardViewModelTest {
     @Test
     fun `card dropped without its lock stays where it was`() = runTest {
         val viewModel = startedViewModel()
-        viewModel.addCard(visibleCenter, CardType.TEXT)
+        viewModel.addCard(wholeBoard, CardType.TEXT)
         val card = viewModel.uiState.value.cards.first()
 
         viewModel.moveCard(card.id, x = 10f, y = 20f)
@@ -136,7 +166,7 @@ class BoardViewModelTest {
     fun `dropped card gives its lock back`() = runTest {
         val boardRepository = boardRepositoryWithoutServer(syncEngine)
         val viewModel = startedViewModel(boardRepository)
-        viewModel.addCard(visibleCenter, CardType.TEXT)
+        viewModel.addCard(wholeBoard, CardType.TEXT)
         val card = viewModel.uiState.value.cards.first()
         viewModel.startMovingCard(card.id)
         assertTrue(boardRepository.hasRequestedLock(card.id))
@@ -150,7 +180,7 @@ class BoardViewModelTest {
     fun `cancelled move gives the lock back`() = runTest {
         val boardRepository = boardRepositoryWithoutServer(syncEngine)
         val viewModel = startedViewModel(boardRepository)
-        viewModel.addCard(visibleCenter, CardType.TEXT)
+        viewModel.addCard(wholeBoard, CardType.TEXT)
         val card = viewModel.uiState.value.cards.first()
         viewModel.startMovingCard(card.id)
 
@@ -163,7 +193,7 @@ class BoardViewModelTest {
     fun `opened card holds its lock until it is closed`() = runTest {
         val boardRepository = boardRepositoryWithoutServer(syncEngine)
         val viewModel = startedViewModel(boardRepository)
-        viewModel.addCard(visibleCenter, CardType.TEXT)
+        viewModel.addCard(wholeBoard, CardType.TEXT)
         val card = viewModel.uiState.value.cards.first()
 
         openCardWithLock(viewModel, card.id)
@@ -177,10 +207,10 @@ class BoardViewModelTest {
     fun `full fridge shows a message until it is shown`() = runTest {
         val viewModel = startedViewModel()
         while (viewModel.uiState.value.cards.size < BoardRules.MAX_CARDS) {
-            viewModel.addCard(visibleCenter, CardType.TEXT)
+            viewModel.addCard(wholeBoard, CardType.TEXT)
         }
 
-        viewModel.addCard(visibleCenter, CardType.TEXT)
+        viewModel.addCard(wholeBoard, CardType.TEXT)
 
         assertEquals(BoardRules.MAX_CARDS, viewModel.uiState.value.cards.size)
         assertEquals(R.string.fridge_full, viewModel.uiState.value.message?.textId)
@@ -191,7 +221,7 @@ class BoardViewModelTest {
     @Test
     fun `tapped card opens only when the server grants its lock`() = runTest {
         val viewModel = startedViewModel()
-        viewModel.addCard(visibleCenter, CardType.TEXT)
+        viewModel.addCard(wholeBoard, CardType.TEXT)
         val card = viewModel.uiState.value.cards.first()
 
         viewModel.openCard(card.id)
@@ -206,7 +236,7 @@ class BoardViewModelTest {
         val boardRepository = boardRepositoryWithoutServer(syncEngine)
         val firstWindow = startedViewModel(boardRepository)
         val secondWindow = startedViewModel(boardRepository)
-        secondWindow.addCard(visibleCenter, CardType.TEXT)
+        secondWindow.addCard(wholeBoard, CardType.TEXT)
         val card = secondWindow.uiState.value.cards.first()
 
         secondWindow.openCard(card.id)
@@ -220,7 +250,7 @@ class BoardViewModelTest {
     fun `closed window gives back the lock of its open card`() = runTest {
         val boardRepository = boardRepositoryWithoutServer(syncEngine)
         val firstWindow = startedViewModel(boardRepository)
-        firstWindow.addCard(visibleCenter, CardType.TEXT)
+        firstWindow.addCard(wholeBoard, CardType.TEXT)
         val card = firstWindow.uiState.value.cards.first()
         val secondWindowStore = ViewModelStore()
         val secondWindow = viewModelIn(secondWindowStore, boardRepository)
@@ -236,7 +266,7 @@ class BoardViewModelTest {
     fun `window closed before the server answers gives back the lock it asked for`() = runTest {
         val boardRepository = boardRepositoryWithoutServer(syncEngine)
         val firstWindow = startedViewModel(boardRepository)
-        firstWindow.addCard(visibleCenter, CardType.TEXT)
+        firstWindow.addCard(wholeBoard, CardType.TEXT)
         val card = firstWindow.uiState.value.cards.first()
         val secondWindowStore = ViewModelStore()
         val secondWindow = viewModelIn(secondWindowStore, boardRepository)
@@ -252,7 +282,7 @@ class BoardViewModelTest {
     fun `closed window gives back the lock of the card it is moving`() = runTest {
         val boardRepository = boardRepositoryWithoutServer(syncEngine)
         val firstWindow = startedViewModel(boardRepository)
-        firstWindow.addCard(visibleCenter, CardType.TEXT)
+        firstWindow.addCard(wholeBoard, CardType.TEXT)
         val card = firstWindow.uiState.value.cards.first()
         val secondWindowStore = ViewModelStore()
         val secondWindow = viewModelIn(secondWindowStore, boardRepository)
@@ -269,7 +299,7 @@ class BoardViewModelTest {
         val boardRepository = boardRepositoryWithoutServer(syncEngine)
         val firstWindow = startedViewModel(boardRepository)
         val secondWindow = startedViewModel(boardRepository)
-        firstWindow.addCard(visibleCenter, CardType.TEXT)
+        firstWindow.addCard(wholeBoard, CardType.TEXT)
         val card = firstWindow.uiState.value.cards.first()
         openCardWithLock(firstWindow, card.id)
 
@@ -286,8 +316,8 @@ class BoardViewModelTest {
     @Test
     fun `drawing is opened with the shared lock and a text card with its own`() = runTest {
         val viewModel = startedViewModel()
-        viewModel.addCard(visibleCenter, CardType.DRAWING)
-        viewModel.addCard(visibleCenter, CardType.TEXT)
+        viewModel.addCard(wholeBoard, CardType.DRAWING)
+        viewModel.addCard(wholeBoard, CardType.TEXT)
         val (drawing, textCard) = viewModel.uiState.value.cards
 
         viewModel.openCard(drawing.id)
@@ -305,7 +335,7 @@ class BoardViewModelTest {
     @Test
     fun `card taken by someone else does not open and says who has it`() = runTest {
         val viewModel = startedViewModel()
-        viewModel.addCard(visibleCenter, CardType.TEXT)
+        viewModel.addCard(wholeBoard, CardType.TEXT)
         val card = viewModel.uiState.value.cards.first()
 
         viewModel.openCard(card.id)
@@ -318,8 +348,8 @@ class BoardViewModelTest {
     @Test
     fun `card that got no answer is given up when another card is tapped`() = runTest {
         val viewModel = startedViewModel()
-        viewModel.addCard(visibleCenter, CardType.TEXT)
-        viewModel.addCard(visibleCenter, CardType.TEXT)
+        viewModel.addCard(wholeBoard, CardType.TEXT)
+        viewModel.addCard(wholeBoard, CardType.TEXT)
         val (firstCard, secondCard) = viewModel.uiState.value.cards
 
         viewModel.openCard(firstCard.id)
@@ -335,7 +365,7 @@ class BoardViewModelTest {
         val houseRepository = joinedHouseRepository(leaveStatus = HttpStatusCode.Unauthorized)
         val boardRepository = boardRepositoryWithoutServer(syncEngine, houseRepository = houseRepository)
         val viewModel = startedViewModel(boardRepository)
-        viewModel.addCard(visibleCenter, CardType.TEXT)
+        viewModel.addCard(wholeBoard, CardType.TEXT)
         syncEngine.onDisconnected()
 
         viewModel.leaveHouse()
@@ -351,7 +381,7 @@ class BoardViewModelTest {
         val houseRepository = joinedHouseRepository(leaveStatus = HttpStatusCode.InternalServerError)
         val boardRepository = boardRepositoryWithoutServer(syncEngine, houseRepository = houseRepository)
         val viewModel = startedViewModel(boardRepository)
-        viewModel.addCard(visibleCenter, CardType.TEXT)
+        viewModel.addCard(wholeBoard, CardType.TEXT)
 
         viewModel.leaveHouse()
 
@@ -364,11 +394,11 @@ class BoardViewModelTest {
     @Test
     fun `without a connection the board is view only`() = runTest {
         val viewModel = startedViewModel()
-        viewModel.addCard(visibleCenter, CardType.TEXT)
+        viewModel.addCard(wholeBoard, CardType.TEXT)
         val card = viewModel.uiState.value.cards.first()
         syncEngine.onDisconnected()
 
-        viewModel.addCard(visibleCenter, CardType.TEXT)
+        viewModel.addCard(wholeBoard, CardType.TEXT)
         viewModel.startMovingCard(card.id)
 
         assertTrue(viewModel.uiState.value.isReadOnly)
@@ -379,7 +409,7 @@ class BoardViewModelTest {
     @Test
     fun `open card is closed when the connection is lost`() = runTest {
         val viewModel = startedViewModel()
-        viewModel.addCard(visibleCenter, CardType.TEXT)
+        viewModel.addCard(wholeBoard, CardType.TEXT)
         val card = viewModel.uiState.value.cards.first()
         openCardWithLock(viewModel, card.id)
         viewModel.changeOpenCardText("Buy")
@@ -395,7 +425,7 @@ class BoardViewModelTest {
     @Test
     fun `card dropped after the connection was lost stays where it was`() = runTest {
         val viewModel = startedViewModel()
-        viewModel.addCard(visibleCenter, CardType.TEXT)
+        viewModel.addCard(wholeBoard, CardType.TEXT)
         val card = viewModel.uiState.value.cards.first()
         viewModel.startMovingCard(card.id)
         syncEngine.onDisconnected()
@@ -410,7 +440,7 @@ class BoardViewModelTest {
     @Test
     fun `card is not opened without a connection`() = runTest {
         val viewModel = startedViewModel()
-        viewModel.addCard(visibleCenter, CardType.TEXT)
+        viewModel.addCard(wholeBoard, CardType.TEXT)
         val card = viewModel.uiState.value.cards.first()
         syncEngine.onDisconnected()
 
@@ -422,7 +452,7 @@ class BoardViewModelTest {
     @Test
     fun `grant of the lock for moving does not open the card`() = runTest {
         val viewModel = startedViewModel()
-        viewModel.addCard(visibleCenter, CardType.TEXT)
+        viewModel.addCard(wholeBoard, CardType.TEXT)
         val card = viewModel.uiState.value.cards.first()
 
         viewModel.openCard(card.id)
@@ -435,7 +465,7 @@ class BoardViewModelTest {
     @Test
     fun `deleted card offers undo, which asks the server to bring it back`() = runTest {
         val viewModel = startedViewModel()
-        viewModel.addCard(visibleCenter, CardType.TEXT)
+        viewModel.addCard(wholeBoard, CardType.TEXT)
         val card = viewModel.uiState.value.cards.first()
         openCardWithLock(viewModel, card.id)
 
@@ -451,7 +481,7 @@ class BoardViewModelTest {
     @Test
     fun `card dropped on the trash is deleted and its lock given back`() = runTest {
         val viewModel = startedViewModel()
-        viewModel.addCard(visibleCenter, CardType.TEXT)
+        viewModel.addCard(wholeBoard, CardType.TEXT)
         val card = viewModel.uiState.value.cards.first()
         viewModel.startMovingCard(card.id)
 
@@ -464,7 +494,7 @@ class BoardViewModelTest {
     @Test
     fun `card dropped on the trash just after the connection was lost stays`() = runTest {
         val viewModel = startedViewModel()
-        viewModel.addCard(visibleCenter, CardType.TEXT)
+        viewModel.addCard(wholeBoard, CardType.TEXT)
         val card = viewModel.uiState.value.cards.first()
         viewModel.startMovingCard(card.id)
         syncEngine.onDisconnected()
@@ -479,7 +509,7 @@ class BoardViewModelTest {
     @Test
     fun `delete refused because someone else took the card says who has it`() = runTest {
         val viewModel = startedViewModel()
-        viewModel.addCard(visibleCenter, CardType.TEXT)
+        viewModel.addCard(wholeBoard, CardType.TEXT)
         val card = viewModel.uiState.value.cards.first()
         openCardWithLock(viewModel, card.id)
         viewModel.deleteOpenCard()
@@ -495,7 +525,7 @@ class BoardViewModelTest {
     @Test
     fun `text refused because someone else changed it first says so`() = runTest {
         val viewModel = startedViewModel()
-        viewModel.addCard(visibleCenter, CardType.TEXT)
+        viewModel.addCard(wholeBoard, CardType.TEXT)
         val card = viewModel.uiState.value.cards.first()
         openCardWithLock(viewModel, card.id)
         viewModel.changeOpenCardText("Buy")
@@ -510,7 +540,7 @@ class BoardViewModelTest {
     @Test
     fun `open card whose lock was lost is closed`() = runTest {
         val viewModel = startedViewModel()
-        viewModel.addCard(visibleCenter, CardType.TEXT)
+        viewModel.addCard(wholeBoard, CardType.TEXT)
         val card = viewModel.uiState.value.cards.first()
         openCardWithLock(viewModel, card.id)
 
@@ -523,7 +553,7 @@ class BoardViewModelTest {
     @Test
     fun `card used by someone else shows their name`() = runTest {
         val viewModel = startedViewModel()
-        viewModel.addCard(visibleCenter, CardType.TEXT)
+        viewModel.addCard(wholeBoard, CardType.TEXT)
         val card = viewModel.uiState.value.cards.first()
 
         syncEngine.receive(ServerMessage.Presence(listOf(OnlineMember("ben-member", "Ben"))))
@@ -534,9 +564,42 @@ class BoardViewModelTest {
     }
 
     @Test
+    fun `tapping a text card someone else is using says who uses it`() = runTest {
+        val viewModel = startedViewModel()
+        viewModel.addCard(wholeBoard, CardType.TEXT)
+        val card = viewModel.uiState.value.cards.first()
+        syncEngine.receive(ServerMessage.Presence(listOf(OnlineMember("ben-member", "Ben"))))
+        syncEngine.receive(ServerMessage.LockChanged(card.id, listOf("ben-member")))
+        transport.sentMessages.clear()
+
+        viewModel.openCard(card.id)
+
+        assertEquals(BoardMessage(R.string.card_used_by, holderName = "Ben"), viewModel.uiState.value.message)
+        assertEquals(emptyList(), transport.sentMessages)
+    }
+
+    @Test
+    fun `tapping a drawing someone else is using asks to join it`() = runTest {
+        val viewModel = startedViewModel()
+        viewModel.addCard(wholeBoard, CardType.DRAWING)
+        val drawing = viewModel.uiState.value.cards.first()
+        syncEngine.receive(ServerMessage.Presence(listOf(OnlineMember("ben-member", "Ben"))))
+        syncEngine.receive(ServerMessage.LockChanged(drawing.id, listOf("ben-member")))
+        transport.sentMessages.clear()
+
+        viewModel.openCard(drawing.id)
+
+        assertEquals(
+            listOf<ClientMessage>(ClientMessage.AcquireLock(drawing.id, LockPurpose.DRAW)),
+            transport.sentMessages,
+        )
+        assertNull(viewModel.uiState.value.message)
+    }
+
+    @Test
     fun `lock of an open card is renewed every 5 seconds`() = runTest {
         val viewModel = startedViewModel()
-        viewModel.addCard(visibleCenter, CardType.TEXT)
+        viewModel.addCard(wholeBoard, CardType.TEXT)
         val card = viewModel.uiState.value.cards.first()
         openCardWithLock(viewModel, card.id)
         transport.sentMessages.clear()
@@ -553,7 +616,7 @@ class BoardViewModelTest {
     @Test
     fun `closing a card saves its new text`() = runTest {
         val viewModel = startedViewModel()
-        viewModel.addCard(visibleCenter, CardType.TEXT)
+        viewModel.addCard(wholeBoard, CardType.TEXT)
         val card = viewModel.uiState.value.cards.first()
         openCardWithLock(viewModel, card.id)
 
@@ -567,7 +630,7 @@ class BoardViewModelTest {
     @Test
     fun `typed text is saved half a second after the last keystroke`() = runTest {
         val viewModel = startedViewModel()
-        viewModel.addCard(visibleCenter, CardType.TEXT)
+        viewModel.addCard(wholeBoard, CardType.TEXT)
         val card = viewModel.uiState.value.cards.first()
         openCardWithLock(viewModel, card.id)
 
@@ -590,7 +653,7 @@ class BoardViewModelTest {
     @Test
     fun `stroke drawn on an open drawing card is added to it`() = runTest {
         val viewModel = startedViewModel()
-        viewModel.addCard(visibleCenter, CardType.DRAWING)
+        viewModel.addCard(wholeBoard, CardType.DRAWING)
         val drawing = viewModel.uiState.value.cards.first()
         openCardWithLock(viewModel, drawing.id)
         val points = listOf(StrokePoint(x = 10, y = 20), StrokePoint(x = 30, y = 40))
@@ -606,7 +669,7 @@ class BoardViewModelTest {
     @Test
     fun `erased stroke disappears from the open drawing and is sent to the server`() = runTest {
         val viewModel = startedViewModel()
-        viewModel.addCard(visibleCenter, CardType.DRAWING)
+        viewModel.addCard(wholeBoard, CardType.DRAWING)
         val drawing = viewModel.uiState.value.cards.first()
         openCardWithLock(viewModel, drawing.id)
         val points = listOf(StrokePoint(x = 10, y = 20), StrokePoint(x = 30, y = 40))
@@ -626,7 +689,7 @@ class BoardViewModelTest {
     @Test
     fun `list items are added at the end of the list and sent to the server`() = runTest {
         val viewModel = startedViewModel()
-        viewModel.addCard(visibleCenter, CardType.LIST)
+        viewModel.addCard(wholeBoard, CardType.LIST)
         val list = viewModel.uiState.value.cards.first()
 
         viewModel.addListItem(list.id, "milk")
@@ -645,7 +708,7 @@ class BoardViewModelTest {
     @Test
     fun `moved list item gets a sort key between its new neighbours`() = runTest {
         val viewModel = startedViewModel()
-        viewModel.addCard(visibleCenter, CardType.LIST)
+        viewModel.addCard(wholeBoard, CardType.LIST)
         val list = viewModel.uiState.value.cards.first()
         for (text in listOf("milk", "bread", "eggs")) {
             viewModel.addListItem(list.id, text)
@@ -667,7 +730,7 @@ class BoardViewModelTest {
     @Test
     fun `list item dropped where it was is not sent`() = runTest {
         val viewModel = startedViewModel()
-        viewModel.addCard(visibleCenter, CardType.LIST)
+        viewModel.addCard(wholeBoard, CardType.LIST)
         val list = viewModel.uiState.value.cards.first()
         viewModel.addListItem(list.id, "milk")
         runCurrent()
@@ -685,7 +748,7 @@ class BoardViewModelTest {
     @Test
     fun `list item dropped under an item that someone deleted meanwhile stays where it was`() = runTest {
         val viewModel = startedViewModel()
-        viewModel.addCard(visibleCenter, CardType.LIST)
+        viewModel.addCard(wholeBoard, CardType.LIST)
         val list = viewModel.uiState.value.cards.first()
         viewModel.addListItem(list.id, "milk")
         runCurrent()
@@ -728,7 +791,7 @@ class BoardViewModelTest {
     @Test
     fun `list change without a connection is not made`() = runTest {
         val viewModel = startedViewModel()
-        viewModel.addCard(visibleCenter, CardType.LIST)
+        viewModel.addCard(wholeBoard, CardType.LIST)
         val list = viewModel.uiState.value.cards.first()
         syncEngine.onDisconnected()
 
@@ -741,7 +804,7 @@ class BoardViewModelTest {
     @Test
     fun `list title changed after the list was deleted is not sent and shows no other message`() = runTest {
         val viewModel = startedViewModel()
-        viewModel.addCard(visibleCenter, CardType.LIST)
+        viewModel.addCard(wholeBoard, CardType.LIST)
         val list = viewModel.uiState.value.cards.first()
         viewModel.openCard(list.id)
         syncEngine.receive(ServerMessage.LockGranted(list.id, expiresInMilliseconds = 15_000))
@@ -762,8 +825,8 @@ class BoardViewModelTest {
     fun `cards added one after another get different colors`() = runTest {
         val viewModel = startedViewModel()
 
-        viewModel.addCard(Offset(500f, 800f), CardType.TEXT)
-        viewModel.addCard(Offset(500f, 800f), CardType.TEXT)
+        viewModel.addCard(wholeBoard, CardType.TEXT)
+        viewModel.addCard(wholeBoard, CardType.TEXT)
 
         val newestCards = viewModel.uiState.value.cards.takeLast(2)
         assertNotEquals(newestCards[0].color, newestCards[1].color)
@@ -772,7 +835,7 @@ class BoardViewModelTest {
     @Test
     fun `open card gets the chosen color and stays open`() = runTest {
         val viewModel = startedViewModel()
-        viewModel.addCard(visibleCenter, CardType.TEXT)
+        viewModel.addCard(wholeBoard, CardType.TEXT)
         val card = viewModel.uiState.value.cards.first()
         openCardWithLock(viewModel, card.id)
 
@@ -784,7 +847,7 @@ class BoardViewModelTest {
     @Test
     fun `deleted card is closed and removed from the board`() = runTest {
         val viewModel = startedViewModel()
-        viewModel.addCard(visibleCenter, CardType.TEXT)
+        viewModel.addCard(wholeBoard, CardType.TEXT)
         val card = viewModel.uiState.value.cards.first()
         openCardWithLock(viewModel, card.id)
 
@@ -798,7 +861,7 @@ class BoardViewModelTest {
     fun `diagnostics show a change waiting for the server while offline`() = runTest {
         val viewModel = startedViewModel()
 
-        viewModel.addCard(visibleCenter, CardType.TEXT)
+        viewModel.addCard(wholeBoard, CardType.TEXT)
 
         assertEquals(ConnectionState.DISCONNECTED, viewModel.uiState.value.connectionState)
         assertEquals(1, viewModel.uiState.value.syncStatus.pendingMutationCount)

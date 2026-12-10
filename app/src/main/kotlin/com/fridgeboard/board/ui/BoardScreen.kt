@@ -12,14 +12,16 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.wrapContentSize
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -283,7 +285,7 @@ private fun BoardHeader(houseName: String?, onInvite: () -> Unit, onShowAbout: (
         modifier = Modifier
             .fillMaxWidth()
             .background(MaterialTheme.colorScheme.background)
-            .statusBarsPadding()
+            .windowInsetsPadding(systemBarsAndCutout.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))
             .padding(horizontal = 20.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(16.dp),
@@ -334,7 +336,7 @@ private fun Board(
     cardUserNames: Map<String, List<String>>,
     strokesBeingDrawn: Map<String, List<Stroke>>,
     isReadOnly: Boolean,
-    onAddCard: (visibleCenter: Offset, cardType: CardType) -> Unit,
+    onAddCard: (visibleArea: Rect, cardType: CardType) -> Unit,
     onStartMovingCard: (cardId: String, cardOnScreen: CardOnScreen) -> Unit,
     onDragCard: (cardId: String, x: Float, y: Float, fingerOnScreen: Offset, cardOnScreen: CardOnScreen) -> Unit,
     onMoveCard: (cardId: String, x: Float, y: Float) -> Unit,
@@ -389,7 +391,7 @@ private fun Board(
 
         if (!isReadOnly) {
             CardTypeMenu(
-                onAddCard = { cardType -> onAddCard(viewport.visibleBoardCenter().toBoardUnits(density), cardType) },
+                onAddCard = { cardType -> onAddCard(viewport.visibleBoardArea().toBoardUnits(density), cardType) },
             )
         }
     }
@@ -428,14 +430,14 @@ private fun BoardSurface(
             key(card.id) {
                 val userNames = cardUserNames[card.id].orEmpty()
                 val isUsedByOthers = userNames.isNotEmpty()
-                // Others may join a drawing or a list (D48), but nobody can move a card someone is using.
-                val isShared = card.type == CardType.DRAWING || card.type == CardType.LIST
+                // Nobody can move a card someone else is using, even one that may be joined.
                 CardNote(
                     card = card,
                     userNames = userNames,
                     strokesBeingDrawn = strokesBeingDrawn[card.id].orEmpty(),
                     canMove = !isReadOnly && !isUsedByOthers,
-                    canOpen = !isReadOnly && (!isUsedByOthers || isShared),
+                    canOpen = !isReadOnly && (!isUsedByOthers || card.type.canBeJoined),
+                    canTap = !isReadOnly,
                     onStartMove = { cardOnScreen -> onStartMovingCard(card.id, cardOnScreen) },
                     onDrag = { x, y, fingerOnScreen, cardOnScreen ->
                         onDragCard(card.id, x, y, fingerOnScreen, cardOnScreen)
@@ -458,6 +460,7 @@ private fun CardNote(
     strokesBeingDrawn: List<Stroke>,
     canMove: Boolean,
     canOpen: Boolean,
+    canTap: Boolean,
     onStartMove: (cardOnScreen: CardOnScreen) -> Unit,
     onDrag: (x: Float, y: Float, fingerOnScreen: Offset, cardOnScreen: CardOnScreen) -> Unit,
     onMove: (x: Float, y: Float) -> Unit,
@@ -533,8 +536,9 @@ private fun CardNote(
                     cancelDrag()
                 }
             }
-            .pointerInput(card.id, canOpen) {
-                if (!canOpen) return@pointerInput
+            // A card someone else is using also takes the tap, so the board can say who is using it.
+            .pointerInput(card.id, canTap) {
+                if (!canTap) return@pointerInput
                 detectTapGestures(onTap = { onOpen() })
             }
             // Hidden while dragged: its copy above the screen is shown instead (DraggedCardCopy).
@@ -661,6 +665,8 @@ private fun BoardMessage.toText(): String {
 // One board unit is 1 dp.
 private fun Offset.toBoardUnits(density: Density) = with(density) { Offset(x.toDp().value, y.toDp().value) }
 
+private fun Rect.toBoardUnits(density: Density) = Rect(topLeft.toBoardUnits(density), bottomRight.toBoardUnits(density))
+
 private fun Card.isEmpty(): Boolean = when (type) {
     CardType.TEXT -> text.isEmpty()
     CardType.DRAWING -> strokes.isEmpty()
@@ -728,7 +734,7 @@ private fun TrashBar(isFingerOver: Boolean, modifier: Modifier = Modifier) {
     Box(
         modifier = modifier
             .background(colors.secondaryContainer)
-            .navigationBarsPadding()
+            .windowInsetsPadding(systemBarsAndCutout.only(WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal))
             .padding(horizontal = 16.dp, vertical = 4.dp),
     ) {
         Row(

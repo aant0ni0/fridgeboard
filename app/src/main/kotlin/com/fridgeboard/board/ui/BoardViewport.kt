@@ -1,6 +1,7 @@
 package com.fridgeboard.board.ui
 
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import kotlin.math.min
 
@@ -24,9 +25,11 @@ data class BoardViewport(
         return copy(scale = wholeBoardScale, offset = keepBoardOnScreen(Offset.Zero, wholeBoardScale))
     }
 
-    fun visibleBoardCenter(): Offset {
-        val screenCenter = Offset(screenSize.width / 2, screenSize.height / 2)
-        return (screenCenter - offset) / scale
+    fun visibleBoardArea(): Rect {
+        val screenTopLeft = (Offset.Zero - offset) / scale
+        val screenBottomRight = (Offset(screenSize.width, screenSize.height) - offset) / scale
+        val wholeBoard = Rect(Offset.Zero, boardSize)
+        return Rect(screenTopLeft, screenBottomRight).intersect(wholeBoard)
     }
 
     private fun fitScale(): Float = min(screenSize.width / boardSize.width, screenSize.height / boardSize.height)

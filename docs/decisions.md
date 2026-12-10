@@ -116,6 +116,7 @@ This document records every significant technical decision made for Fridgeboard:
 | [D83](#d83) | A text change carries the text it expects; the server refuses it when the text changed meanwhile | Accepted |
 | [D84](#d84) | An About dialog shows the app version; tapping it 7 times opens the connection details, also in release | Accepted |
 | [D85](#d85) | Cards and list checkboxes are described for TalkBack; UI Automator tests drive the main paths against the local server | Accepted |
+| [D86](#d86) | The app runs in portrait, keeps clear of system bars, puts new cards next to each other and says who uses a card on tap | Accepted |
 
 ---
 
@@ -1247,3 +1248,14 @@ Server repositories sit behind interfaces (e.g. `OperationRepository`) with a Po
 - The tests run by hand with `./gradlew :app:connectedDebugAndroidTest`, because they need a device and the server. CI keeps running the other tests on every push.
 - **Rejected:** Compose UI tests alone (they test one screen without the server and the system); Maestro (a separate tool outside Gradle and Kotlin); clearing the app's data before each test with the test orchestrator (every test would make a house and reach the server's limit).
 - **Accepted risk:** moving a card is still a drag gesture only, so TalkBack users cannot move cards. The UI tests leave test houses on the local server.
+
+### D86
+
+**The board screen runs in portrait and keeps clear of the system bars. A new card lands next to the others without covering them, and tapping a card someone else is using says who uses it.** Fixes roadmap 5.20.
+
+- **Portrait only:** the board is tall like a fridge door (1000 × 1600), so in landscape it shrank to a strip in the middle of the screen. `MainActivity` is locked to portrait. Android 16 and newer ignore the lock on large screens such as tablets, so the layout still has to work in landscape there.
+- **System bars:** in landscape the header went under the navigation buttons and the camera cutout. The header and the bottom bars now keep clear of the system bars and the camera cutout (`WindowInsets.systemBars.union(WindowInsets.displayCutout)`) on their sides; not `safeDrawing`, which also holds the keyboard, as Google recommends for edge-to-edge apps.
+- **New cards:** before, a new card moved only 30 units when another card lay at exactly the same spot, so it covered most of the card before it. Now the app tries spots next to each other around the middle of the visible part of the board, nearest first, 20 units apart, and takes the first one where the new card covers no other card. When the visible part has no such spot, the card lands in the middle shifted as before ([D7](#d7)), so a new card is always on the screen.
+- **Card in use:** a text card someone else is using now takes a tap and shows "Anna is using this card" in the snackbar, like the other board messages ([D3](#d3)). The lock is not asked for. A drawing or a list can still be joined ([D48](#d48)).
+- **Rejected:** a bigger cascade shift (cards still cover each other); the nearest free spot on the whole board (it may be off the screen); a grid that arranges cards by itself (cards are magnets you put anywhere); a Toast (the app shows its messages in the snackbar).
+- **Accepted risk:** spots are tried on a grid around the middle, so a free space between cards that does not match the grid is not used. Moving cards stays a drag gesture only.
