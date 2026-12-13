@@ -128,6 +128,7 @@ adb shell cmd connectivity set-chain3-enabled false
 | [Protocol](docs/protocol.md) | HTTP endpoints and WebSocket messages with JSON examples |
 | [Decisions](docs/decisions.md) | Every design decision with its reasons and rejected alternatives |
 | [Roadmap](docs/roadmap.md) | Stages, tasks and stretch goals |
+| [Presentation](docs/presentation/fridgeboard.pdf) | The project in 15 slides, with screenshots |
 | [Technical discovery](docs/technical-discovery.pdf) | The original project proposal (in Polish) |
 
 ## About
